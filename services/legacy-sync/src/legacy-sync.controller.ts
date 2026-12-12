@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, Post } from '@nestjs/common';
 import { LegacySyncService } from './legacy-sync.service.js';
 
 @Controller('internal')
@@ -23,6 +23,12 @@ export class LegacySyncController {
   @Get('legacy/export')
   exportCsv() {
     return this.svc.exportReconciledManifest();
+  }
+
+  @Get('metrics')
+  @Header('Content-Type', 'text/plain; version=0.0.4; charset=utf-8')
+  metrics() {
+    return this.svc.metricsText();
   }
 
   @Get('legacy/status')

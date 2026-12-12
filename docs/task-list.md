@@ -41,7 +41,9 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] **Live verification (2026-12-12)**: `make up` 14/14 + BFF health ok; SQL seed×2 idempotent (2-seats scenario present); `make demo` ok; legacy valid/malformed/resent live; booking+QR+idempotent replay live; GPS→Redpanda consumed via rpk; Prometheus/Grafana healthy; Debezium CDC real event consumed (`cdc.public.tours`); Playwright E2E 2/2; 3 real screenshots in `docs/submission/screenshots/`
 - [x] Java Docker image built + container smoke (non-root USER); security scans executed locally (gitleaks pass, Trivy 9→0 via overrides, Semgrep 25→0 via SHA pins/pnpm policies); automated demo WebMs recorded (`docs/recordings/` + `docs/submission/demo-walkthrough.webm`)
 - [x] `make verify-live` clean-slate: **ALL LIVE CHECKS PASSED** (after fixing env-leak / producer-disconnect / auto-seed ordering defects found by running it)
-- [!] GitHub Actions execution (first push) + human-narrated demo video
+- [x] legacy-sync `/internal/metrics` (DB gauges) + Prometheus scrape verified live + Grafana legacy panel; `verify-live` steps 7–8 (monitoring + CDC) — clean-slate **ALL PASSED**
+- [x] CR-002 v1.1 proposal drafted (`docs/contracts-v1-1-proposal.md`, additive 4 event types; awaiting owner approval)
+- [!] GitHub Actions execution (first push) + human-narrated demo video + booking-domain metrics emitters (service owners)
 
 ## Slice 6–7: Verification & Submission Pack
 - [x] `pnpm typecheck`, `pnpm lint`, `pnpm build` (12/12 packages), `javac` compilation

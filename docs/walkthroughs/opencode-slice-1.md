@@ -234,3 +234,25 @@ metrics), dark-mode/visual regression.
 Still NOT VERIFIED: GitHub Actions execution itself (first push),
 human-narrated demo video, Grafana panel data (needs `excursions_*`
 emitters), CR-002 v1.1 event additions, demo-credential alignment.
+
+## Addendum 4 — Metrics endpoint, verify-live profiles, v1.1 proposal (2026-12-12)
+
+- **legacy-sync `/internal/metrics`** (owned service): DB-derived Prometheus
+  gauges (`excursions_legacy_import_files`, `excursions_legacy_rows_imported`,
+  `excursions_legacy_dead_letters`, `excursions_service_up`). Unit test added
+  (suite 24/24). Live: rebuilt container serves real counts; Prometheus
+  (metrics_path configured) scrapes it — instant query returned
+  `legacy-sync → 2`. Grafana dashboard gained a legacy panel (id 10).
+  Booking-domain panels still await `excursions_*` emitters in the other
+  services (their owners) — pattern now proven end-to-end by legacy-sync.
+- **`verify-live.sh` steps 7–8** (default on, `VERIFY_PROFILES=0` skips):
+  monitoring health + scrape assert; Debezium connector register (env-filled
+  payload, secrets never printed) + RUNNING assert + real-event consume.
+  Clean-slate rerun: **ALL LIVE CHECKS PASSED (8/8 steps, exit 0)**.
+- **CR-002 v1.1 proposal** drafted in `docs/contracts-v1-1-proposal.md`
+  (additive 4 event types on existing envelope; emission points named;
+  approval checklist). No contract files changed.
+
+Still NOT VERIFIED: GitHub Actions execution (first push), human-narrated
+video, booking-domain Grafana panels (other services' emitters), CR-002
+approval, credential alignment, remote push (none configured).

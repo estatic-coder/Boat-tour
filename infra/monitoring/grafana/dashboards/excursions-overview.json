@@ -94,6 +94,20 @@
       "title": "Consumer lag (max)",
       "type": "timeseries",
       "targets": [{ "expr": "max(kafka_consumergroup_lag)", "legendFormat": "lag", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Legacy CSV sync health from legacy-sync /internal/metrics (DB-derived gauges): registered files, imported rows, dead-letter rows.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 40 },
+      "id": 10,
+      "title": "Legacy imports (files / rows / dead letters)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "excursions_legacy_import_files", "legendFormat": "files", "refId": "A" },
+        { "expr": "excursions_legacy_rows_imported", "legendFormat": "rows imported", "refId": "B" },
+        { "expr": "excursions_legacy_dead_letters", "legendFormat": "dead letters", "refId": "C" }
+      ]
     }
   ],
   "schemaVersion": 39,

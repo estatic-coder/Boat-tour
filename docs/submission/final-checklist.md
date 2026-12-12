@@ -24,5 +24,6 @@ Every item is marked strictly based on observed execution in this session:
 | `make verify-live` clean-slate script | **VERIFIED (live)** | ALL LIVE CHECKS PASSED exit 0 (after fixing env-leak, producer-disconnect, auto-seed ordering defects found by running it) |
 | Stage 1 `make up`/`make seed`×2/`make demo` live | **VERIFIED (live)** | Clean-volume seed×2: run2 all `INSERT 0 0`, seats2 count=1; warm-up 12 keys; `make demo` exit 0 |
 | Debezium CDC (`cdc` profile) real event | **VERIFIED (live)** | Connect 2.7.3.Final RUNNING; consumed real `cdc.public.tours` change event. Default path stays transactional outbox |
-| Monitoring containers live | **VERIFIED (live)** | Prometheus healthy, Grafana `/api/health` ok. Panel data pending `excursions_*` metrics emission |
+| Monitoring containers live | **VERIFIED (live, partial data)** | Prometheus/Grafana healthy; legacy-sync `/internal/metrics` scraped (query returns live gauges, dashboard panel 10). Booking-domain panels pending `excursions_*` emitters in other services |
+| `verify-live` with profiles (steps 7–8) | **VERIFIED (live)** | Clean-slate run ALL PASS incl. monitoring scrape assert + Debezium real-event consume |
 | Screenshots from the real app | **VERIFIED** | `docs/submission/screenshots/` web-shell-home.png, mfe-tour-search.png, mfe-live-pickup.png (Chromium, live stack) |
