@@ -29,7 +29,12 @@ export const Icon: React.FC<{
     | 'bell'
     | 'camera'
     | 'wifiOff'
-    | 'chevronRight';
+    | 'chevronRight'
+    | 'sun'
+    | 'moon'
+    | 'share'
+    | 'sliders'
+    | 'bolt';
   className?: string;
 }> = ({ name, className = 'w-4 h-4' }) => {
   const common = {
@@ -207,29 +212,74 @@ export const Icon: React.FC<{
           <path d="m9 18 6-6-6-6" />
         </svg>
       );
+    case 'sun':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      );
+    case 'moon':
+      return (
+        <svg {...common}>
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+        </svg>
+      );
+    case 'share':
+      return (
+        <svg {...common}>
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+        </svg>
+      );
+    case 'sliders':
+      return (
+        <svg {...common}>
+          <line x1="4" y1="21" x2="4" y2="14" />
+          <line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" />
+          <line x1="20" y1="12" x2="20" y2="3" />
+          <line x1="1" y1="14" x2="7" y2="14" />
+          <line x1="9" y1="8" x2="15" y2="8" />
+          <line x1="17" y1="16" x2="23" y2="16" />
+        </svg>
+      );
+    case 'bolt':
+      return (
+        <svg {...common}>
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+        </svg>
+      );
   }
 };
 
 export const Button: React.FC<
   React.ButtonHTMLAttributes<HTMLButtonElement> & {
-    variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
+    variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost' | 'accent';
     size?: 'sm' | 'md' | 'lg';
     loading?: boolean;
   }
 > = ({ variant = 'primary', size = 'md', loading = false, disabled, className = '', children, ...rest }) => {
   const base =
-    'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 font-bold rounded-2xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed';
+    'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 font-bold rounded-2xl ke-ease focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed';
   const variants: Record<string, string> = {
-    primary: 'bg-emerald-800 hover:bg-emerald-900 text-white shadow-sm',
-    secondary: 'bg-slate-900 hover:bg-slate-800 text-white shadow-sm',
-    outline: 'border border-slate-300 bg-white hover:bg-slate-50 text-slate-800',
-    danger: 'bg-rose-700 hover:bg-rose-800 text-white shadow-sm',
-    ghost: 'bg-transparent hover:bg-stone-100 text-slate-700',
+    primary: 'bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-ink)] shadow-sm',
+    secondary: 'bg-[var(--text-primary)] hover:opacity-90 text-[var(--bg-canvas)] shadow-sm',
+    outline:
+      'border border-[var(--border-strong)] bg-[var(--bg-surface-card)] hover:bg-[var(--bg-surface-warm)] text-[var(--text-primary)]',
+    danger: 'bg-[var(--danger-btn)] hover:opacity-90 text-[var(--danger-btn-ink)] shadow-sm',
+    ghost: 'bg-transparent hover:bg-[var(--bg-surface-warm)] text-[var(--text-primary)]',
+    accent: 'bg-[var(--accent)] hover:opacity-90 text-[var(--accent-ink)] shadow-sm',
   };
   const sizes: Record<string, string> = {
-    sm: 'px-3 py-1.5 text-xs',
-    md: 'px-4 py-2.5 text-sm',
-    lg: 'px-5 py-3.5 text-sm',
+    sm: 'px-3.5 py-2 min-h-[44px] text-xs',
+    md: 'px-4 py-2.5 min-h-[44px] text-sm',
+    lg: 'px-5 py-3.5 min-h-[48px] text-sm',
   };
   return (
     <button
@@ -247,7 +297,11 @@ export const Button: React.FC<
 };
 
 export const Card: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = '', children }) => (
-  <div className={`rounded-3xl bg-white border border-slate-200/90 shadow-sm ${className}`}>{children}</div>
+  <div
+    className={`rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] shadow-[var(--shadow-soft)] ${className}`}
+  >
+    {children}
+  </div>
 );
 
 export const StatusChip: React.FC<{
@@ -256,22 +310,22 @@ export const StatusChip: React.FC<{
   pulse?: boolean;
 }> = ({ label, tone = 'slate', pulse = false }) => {
   const styles: Record<string, string> = {
-    emerald: 'bg-emerald-50 text-emerald-900 border-emerald-200 ring-emerald-500/10',
-    amber: 'bg-amber-50 text-amber-900 border-amber-200 ring-amber-500/10',
-    rose: 'bg-rose-50 text-rose-900 border-rose-200 ring-rose-500/10',
-    sky: 'bg-sky-50 text-sky-900 border-sky-200 ring-sky-500/10',
-    slate: 'bg-slate-100 text-slate-800 border-slate-200 ring-slate-500/10',
+    emerald: 'bg-[var(--go-surface)] text-[var(--go-ink-on-surface)] border-[var(--go)]/30',
+    amber: 'bg-[var(--watch-surface)] text-[var(--watch-ink-on-surface)] border-[var(--watch-fill)]/40',
+    rose: 'bg-[var(--danger-surface)] text-[var(--danger-ink-on-surface)] border-[var(--danger-graphic)]/40',
+    sky: 'bg-[var(--bg-surface-warm)] text-[var(--lagoon-text)] border-[var(--lagoon-accent)]/30',
+    slate: 'bg-[var(--bg-surface-warm)] text-[var(--text-primary)] border-[var(--border-soft)]',
   };
   const dotStyles: Record<string, string> = {
-    emerald: 'bg-emerald-500',
-    amber: 'bg-amber-500',
-    rose: 'bg-rose-500',
-    sky: 'bg-sky-500',
-    slate: 'bg-slate-500',
+    emerald: 'bg-[var(--go)]',
+    amber: 'bg-[var(--watch-fill)]',
+    rose: 'bg-[var(--danger-graphic)]',
+    sky: 'bg-[var(--lagoon-accent)]',
+    slate: 'bg-[var(--text-muted)]',
   };
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wide border ring-1 ring-inset ${styles[tone]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold tracking-wide border ${styles[tone]}`}
     >
       {pulse && (
         <span className="relative flex h-2 w-2">
@@ -282,6 +336,17 @@ export const StatusChip: React.FC<{
       {label}
     </span>
   );
+};
+
+export const HealthChip: React.FC<{
+  score: number;
+  verdict?: 'GO' | 'WATCH' | 'RISK';
+  compact?: boolean;
+}> = ({ score, verdict, compact = false }) => {
+  const computed: 'GO' | 'WATCH' | 'RISK' = verdict ?? (score >= 75 ? 'GO' : score >= 45 ? 'WATCH' : 'RISK');
+  const tone = computed === 'GO' ? 'emerald' : computed === 'WATCH' ? 'amber' : 'rose';
+  const label = compact ? `Health ${score}` : `${computed === 'GO' ? 'Good Go' : computed === 'WATCH' ? 'Watch' : 'Weather Risk'} · ${score}/100`;
+  return <StatusChip label={label} tone={tone} pulse={computed !== 'GO'} />;
 };
 
 export const StatusBadge = StatusChip;
@@ -308,9 +373,9 @@ export const SimulationBadge: React.FC<{ mode: 'GEMINI' | 'SIMULATION'; modelNam
     return (
       <span
         data-testid="ai-mode-badge"
-        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-950 border border-amber-300 shadow-sm"
+        className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-[var(--watch-surface)] text-[var(--watch-ink-on-surface)] border border-[var(--watch-fill)]/50 shadow-sm"
       >
-        <span className="h-2 w-2 rounded-full bg-amber-700" />
+        <span className="h-2 w-2 rounded-full bg-[var(--watch-fill)]" />
         {label ?? `SIMULATION${modelName ? ` · ${modelName}` : ''}`}
       </span>
     );
@@ -318,15 +383,15 @@ export const SimulationBadge: React.FC<{ mode: 'GEMINI' | 'SIMULATION'; modelNam
   return (
     <span
       data-testid="ai-mode-badge"
-      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-950 border border-emerald-300 shadow-sm"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-[var(--go-surface)] text-[var(--go-ink-on-surface)] border border-[var(--go)]/40 shadow-sm"
     >
-      <Icon name="sparkles" className="w-3.5 h-3.5 text-emerald-700" />
+      <Icon name="sparkles" className="w-3.5 h-3.5" />
       GEMINI LIVE {modelName ? `· ${modelName}` : ''}
     </span>
   );
 };
 
-export const Stepper: React.FC<{
+export const StatusStepper: React.FC<{
   steps: Array<{ key: string; label: string; caption?: string }>;
   activeKey: string;
 }> = ({ steps, activeKey }) => {
@@ -339,21 +404,21 @@ export const Stepper: React.FC<{
         return (
           <li key={step.key} className="flex items-center gap-2.5 flex-1">
             <span
-              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 border ${
+              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 border ke-ease ${
                 current
-                  ? 'bg-emerald-800 text-white border-emerald-800 ring-4 ring-emerald-100'
+                  ? 'bg-[var(--primary)] text-[var(--primary-ink)] border-[var(--primary)] ring-4 ring-[var(--lagoon-accent)]/20'
                   : done
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-stone-100 text-slate-600 border-slate-300'
+                    ? 'bg-[var(--go-btn)] text-[var(--go-btn-ink)] border-[var(--go-btn)]'
+                    : 'bg-[var(--bg-surface-warm)] text-[var(--text-muted)] border-[var(--border-strong)]'
               }`}
             >
               {done ? '✓' : idx + 1}
             </span>
             <div>
-              <p className={`text-xs font-bold ${current || done ? 'text-slate-900' : 'text-slate-500'}`}>
+              <p className={`text-xs font-bold ${current || done ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>
                 {step.label}
               </p>
-              {step.caption && <p className="text-[11px] text-slate-500">{step.caption}</p>}
+              {step.caption && <p className="text-[11px] text-[var(--text-muted)]">{step.caption}</p>}
             </div>
           </li>
         );
@@ -361,6 +426,8 @@ export const Stepper: React.FC<{
     </ol>
   );
 };
+
+export const Stepper = StatusStepper;
 
 export const Modal: React.FC<{
   open: boolean;
@@ -389,11 +456,11 @@ export const Modal: React.FC<{
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div className="bg-[var(--bg-surface-card)] border border-[var(--border-soft)] rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-6 shadow-[var(--shadow-elevated)] space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-xl font-extrabold text-slate-900">{title}</h2>
-            {subtitle && <p className="text-xs text-slate-600 mt-0.5">{subtitle}</p>}
+            <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">{title}</h2>
+            {subtitle && <p className="text-xs text-[var(--text-muted)] mt-0.5">{subtitle}</p>}
           </div>
           <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close modal">
             Close
@@ -447,7 +514,7 @@ export const ToastStack: React.FC<{ items: ToastItem[]; onDismiss: (id: string) 
 }) => {
   if (items.length === 0) return null;
   return (
-    <div className="fixed top-20 right-4 z-50 flex flex-col gap-2">
+    <div className="fixed bottom-20 max-md:left-4 right-4 md:bottom-auto md:top-20 z-50 flex flex-col items-end gap-2">
       {items.map((item) => (
         <Toast key={item.id} item={item} onDismiss={onDismiss} />
       ))}
@@ -456,35 +523,122 @@ export const ToastStack: React.FC<{ items: ToastItem[]; onDismiss: (id: string) 
 };
 
 export const Skeleton: React.FC<{ className?: string }> = ({ className = 'h-32 w-full' }) => (
-  <div className={`rounded-3xl bg-slate-200/80 animate-pulse ${className}`} aria-hidden="true" />
+  <div className={`rounded-3xl ke-shimmer border border-[var(--border-soft)] ${className}`} aria-hidden="true" />
 );
+
+export const BottomSheet: React.FC<{
+  open: boolean;
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}> = ({ open, title, subtitle, onClose, children }) => {
+  const [snap, setSnap] = useState<'half' | 'expanded'>('half');
+  const [dragOffset, setDragOffset] = useState(0);
+  const dragStartY = React.useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setSnap('half');
+    setDragOffset(0);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        style={{ transform: dragOffset > 0 ? `translateY(${dragOffset}px)` : undefined }}
+        className={`w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] shadow-[var(--shadow-elevated)] ke-ease overflow-hidden flex flex-col ${
+          snap === 'expanded' ? 'max-h-[92vh]' : 'max-h-[76vh]'
+        }`}
+      >
+        <div
+          className="px-5 pt-2.5 pb-3 border-b border-[var(--border-soft)] bg-[var(--bg-glass)] backdrop-blur-md cursor-grab active:cursor-grabbing select-none"
+          onPointerDown={(e) => {
+            dragStartY.current = e.clientY;
+          }}
+          onPointerMove={(e) => {
+            if (dragStartY.current === null) return;
+            const delta = e.clientY - dragStartY.current;
+            if (delta > 0) setDragOffset(Math.min(delta, 160));
+          }}
+          onPointerUp={() => {
+            if (dragOffset > 90) {
+              onClose();
+            } else if (dragOffset > 0) {
+              setDragOffset(0);
+            }
+            dragStartY.current = null;
+          }}
+        >
+          <div className="mx-auto w-11 h-1.5 rounded-full bg-[var(--border-strong)] mb-2.5" aria-hidden="true" />
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">{title}</h2>
+              {subtitle && <p className="text-xs text-[var(--text-muted)]">{subtitle}</p>}
+            </div>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSnap((s) => (s === 'half' ? 'expanded' : 'half'))}
+                aria-label={snap === 'half' ? 'Expand sheet' : 'Collapse sheet'}
+              >
+                {snap === 'half' ? 'Expand' : 'Compact'}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close sheet">
+                Done
+              </Button>
+            </div>
+          </div>
+        </div>
+        <div className="p-5 overflow-y-auto space-y-4">{children}</div>
+      </div>
+    </div>
+  );
+};
 
 export const LanguagePicker: React.FC<{
   value: LanguageCode | '';
   onChange: (lang: LanguageCode | '') => void;
   includeAll?: boolean;
-}> = ({ value, onChange, includeAll = true }) => {
-  const options: Array<{ key: LanguageCode | ''; label: string }> = [
-    ...(includeAll ? [{ key: '' as const, label: 'Any' }] : []),
-    { key: 'en', label: 'EN' },
-    { key: 'ml', label: 'ML' },
-    { key: 'hi', label: 'HI' },
-    { key: 'fr', label: 'FR' },
+  compact?: boolean;
+}> = ({ value, onChange, includeAll = true, compact = false }) => {
+  const options: Array<{ key: LanguageCode | ''; label: string; shortLabel: string }> = [
+    ...(includeAll ? [{ key: '' as const, label: 'All Languages', shortLabel: 'Any' }] : []),
+    { key: 'en', label: 'English', shortLabel: 'EN' },
+    { key: 'ml', label: 'മലയാളം', shortLabel: 'ML' },
+    { key: 'hi', label: 'हिन्दी', shortLabel: 'HI' },
+    { key: 'fr', label: 'Français', shortLabel: 'FR' },
   ];
   return (
-    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Language filter">
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Language filter">
       {options.map((o) => (
         <button
           key={o.key || 'all'}
           type="button"
           onClick={() => onChange(o.key)}
-          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+          className={`px-3.5 py-2 min-h-[44px] rounded-2xl text-xs font-bold ke-ease focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
             value === o.key
-              ? 'bg-emerald-800 text-white shadow-sm'
-              : 'bg-stone-100 text-slate-700 hover:bg-stone-200'
+              ? 'bg-[var(--primary)] text-[var(--primary-ink)] shadow-sm'
+              : 'bg-[var(--bg-surface-warm)] text-[var(--text-primary)] hover:opacity-85 border border-[var(--border-soft)]'
           }`}
         >
-          {o.label}
+          {compact ? o.shortLabel : o.label}
         </button>
       ))}
     </div>
@@ -493,85 +647,120 @@ export const LanguagePicker: React.FC<{
 
 export const TourCard: React.FC<{
   tour: TourSummary;
+  healthScore?: number;
+  healthVerdict?: 'GO' | 'WATCH' | 'RISK';
   onInspectReviews?: (tourId: string) => void;
   onOpenPickup?: (departureId: string) => void;
   onBookDeparture?: (tour: TourSummary, dep: DepartureSummary) => void;
-}> = ({ tour, onInspectReviews, onOpenPickup, onBookDeparture }) => {
+}> = ({ tour, healthScore, healthVerdict, onInspectReviews, onOpenPickup, onBookDeparture }) => {
   const [imgBroken, setImgBroken] = useState(false);
   const fallbackBg =
     tour.category === 'BOAT'
-      ? 'from-[#073B3A] via-[#0F524B] to-[#0D9488]'
+      ? 'from-[#073B3A] via-[#0B4F5C] to-[#1B8A8F]'
       : tour.category === 'HIKE'
-        ? 'from-[#143628] via-[#1E5631] to-[#3B7A57]'
-        : 'from-[#3B2618] via-[#6B3F22] to-[#B45309]';
+        ? 'from-[#143628] via-[#2E7D4F] to-[#1B8A8F]'
+        : 'from-[#3B2618] via-[#8D5B10] to-[#B7791F]';
   const fallbackIcon = tour.category === 'BOAT' ? 'boat' : tour.category === 'HIKE' ? 'mountain' : 'walk';
+
+  const totalCapacity = Math.max(
+    1,
+    tour.departures.reduce((sum, d) => sum + (d.capacity || 10), 0),
+  );
+  const totalSeatsLeft = tour.departures.reduce((sum, d) => sum + (d.status === 'CANCELLED' ? 0 : d.seatsRemaining), 0);
+  const fillPct = Math.min(100, Math.round((totalSeatsLeft / totalCapacity) * 100));
 
   return (
     <article
       data-testid={`tour-card-${tour.slug}`}
-      className="group rounded-3xl bg-white border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 overflow-hidden flex flex-col"
+      className="group rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] shadow-[var(--shadow-soft)] hover:shadow-[var(--shadow-elevated)] hover:-translate-y-0.5 ke-ease overflow-hidden flex flex-col"
     >
-      <div className={`relative h-52 bg-gradient-to-br ${fallbackBg} overflow-hidden`}>
+      <div
+        style={{ viewTransitionName: `tour-hero-${tour.slug}` }}
+        className={`relative h-52 bg-gradient-to-br ${fallbackBg} overflow-hidden`}
+      >
         {tour.coverPhotoUrl && !imgBroken ? (
           <img
             src={tour.coverPhotoUrl}
             alt={tour.title}
+            loading="lazy"
             onError={() => setImgBroken(true)}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+            className="w-full h-full object-cover group-hover:scale-105 ke-ease"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center opacity-25 text-white">
             <Icon name={fallbackIcon} className="w-24 h-24" />
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-        <div className="absolute top-3.5 left-3.5 flex gap-2">
-          <span className="px-2.5 py-1 rounded-full bg-white/95 backdrop-blur text-[11px] font-bold text-slate-900 shadow-sm">
+        <div className="absolute inset-0 bg-gradient-to-t from-[#12202B]/85 via-[#12202B]/25 to-transparent" />
+        <div className="absolute top-3.5 left-3.5 flex flex-wrap gap-2">
+          <span className="px-2.5 py-1 rounded-full bg-[#FBF7F0]/95 text-[11px] font-bold text-[#12202B] shadow-sm">
             {tour.category.replace('_', ' ')}
           </span>
+          {typeof healthScore === 'number' && (
+            <HealthChip score={healthScore} verdict={healthVerdict} compact />
+          )}
         </div>
         <div className="absolute top-3.5 right-3.5">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/85 backdrop-blur text-[11px] font-bold text-amber-300">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#12202B]/90 text-[11px] font-bold text-[#F2A93B]">
             <Icon name="star" className="w-3 h-3" />
             {tour.avgRating}
           </span>
         </div>
         <div className="absolute bottom-3.5 left-4 right-4 text-white">
-          <p className="text-[11px] font-semibold text-emerald-200 flex items-center gap-1">
+          <p className="text-[11px] font-semibold text-[#F1E8D8] flex items-center gap-1">
             <Icon name="pin" className="w-3 h-3" />
             {tour.locationName}
           </p>
-          <h3 className="text-lg font-extrabold leading-snug mt-0.5 line-clamp-2">{tour.title}</h3>
+          <h3 className="font-display text-xl font-bold leading-snug mt-0.5 line-clamp-2">{tour.title}</h3>
         </div>
       </div>
 
       <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-        <div className="space-y-2">
-          <p className="text-xs text-slate-700 line-clamp-2 leading-relaxed">{tour.description}</p>
-          <div className="flex items-center justify-between text-xs pt-1">
-            <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
-              <Icon name="clock" className="w-3.5 h-3.5 text-emerald-700" />
-              {tour.durationMins} mins · {tour.pickupPointName}
+        <div className="space-y-2.5">
+          <p className="text-xs text-[var(--text-muted)] line-clamp-2 leading-relaxed">{tour.description}</p>
+
+          {/* Seat capacity meter */}
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-semibold">
+              <span className="text-[var(--text-muted)]">Today&apos;s seat availability</span>
+              <span className={totalSeatsLeft <= 3 ? 'text-[var(--danger)] font-bold' : 'text-[var(--go)] font-bold'}>
+                {totalSeatsLeft} seat(s) left
+              </span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-[var(--bg-surface-warm)] overflow-hidden">
+              <div
+                className={`h-full rounded-full ke-ease ${totalSeatsLeft <= 3 ? 'bg-[var(--danger-graphic)]' : 'bg-[var(--lagoon-accent)]'}`}
+                style={{ width: `${Math.max(8, fillPct)}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-xs pt-1 gap-2">
+            <span className="inline-flex items-center gap-1 text-[var(--text-muted)] font-medium min-w-0 truncate">
+              <Icon name="clock" className="w-3.5 h-3.5 text-[var(--lagoon-text)] shrink-0" />
+              <span className="truncate">
+                {tour.durationMins} mins · {tour.pickupPointName}
+              </span>
             </span>
             {onInspectReviews && (
               <button
                 type="button"
                 onClick={() => onInspectReviews(tour.id)}
-                className="text-emerald-800 font-bold hover:underline shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 rounded"
+                className="min-h-[44px] px-2 text-[var(--lagoon-text)] font-bold hover:underline shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded-xl"
               >
-                Details &amp; Reviews
+                Details &amp; 48h Weather
               </button>
             )}
           </div>
         </div>
 
-        <div className="space-y-2.5 border-t border-slate-100 pt-4">
+        <div className="space-y-2.5 border-t border-[var(--border-soft)] pt-4">
           <div className="flex items-baseline justify-between">
             <div>
-              <span className="text-2xl font-black text-slate-900">₹{tour.priceInr}</span>
-              <span className="text-xs text-slate-600 ml-1">/ guest</span>
+              <span className="font-display text-2xl font-bold text-[var(--text-primary)]">₹{tour.priceInr}</span>
+              <span className="text-xs text-[var(--text-muted)] ml-1">/ guest</span>
             </div>
-            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
               {tour.departures.length} departure(s)
             </span>
           </div>
@@ -580,19 +769,19 @@ export const TourCard: React.FC<{
             {tour.departures.map((dep) => (
               <div
                 key={dep.id}
-                className="rounded-2xl bg-stone-50/90 border border-slate-200/80 p-3 flex items-center justify-between gap-2 text-xs"
+                className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3 flex items-center justify-between gap-2 text-xs"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="font-bold text-slate-900">
+                    <span className="font-bold text-[var(--text-primary)]">
                       {new Date(dep.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-800">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-card)] border border-[var(--border-soft)] text-[10px] font-bold text-[var(--text-primary)]">
                       {dep.language.toUpperCase()}
                     </span>
                     <SeatBadge seatsRemaining={dep.seatsRemaining} status={dep.status} />
                   </div>
-                  <p className="text-[11px] text-slate-600 truncate">Guide: {dep.guideName}</p>
+                  <p className="text-[11px] text-[var(--text-muted)] truncate">Guide: {dep.guideName}</p>
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -601,9 +790,9 @@ export const TourCard: React.FC<{
                       type="button"
                       onClick={() => onOpenPickup(dep.id)}
                       aria-label={`Open live pickup map for ${tour.title}`}
-                      className="p-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-card)] hover:bg-[var(--bg-surface-warm)] text-[var(--text-primary)] ke-ease focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
                     >
-                      <Icon name="bus" className="w-3.5 h-3.5" />
+                      <Icon name="bus" className="w-4 h-4" />
                     </button>
                   )}
                   {onBookDeparture && (
@@ -625,29 +814,30 @@ export const TourCard: React.FC<{
   );
 };
 
-export const QRTicket: React.FC<{
+export const BoardingPassTicket: React.FC<{
   ticket: QrTicketDto;
   tourTitle?: string;
   startsAt?: string;
   pickupPointName?: string;
   seats?: number;
   onTrackPickup?: () => void;
-}> = ({ ticket, tourTitle, startsAt, pickupPointName, seats, onTrackPickup }) => {
+  onSharePickup?: () => void;
+}> = ({ ticket, tourTitle, startsAt, pickupPointName, seats, onTrackPickup, onSharePickup }) => {
   const [svgDataUrl, setSvgDataUrl] = useState<string>('');
   const [copied, setCopied] = useState(false);
+  const [brighten, setBrighten] = useState(true);
 
   useEffect(() => {
     void QRCode.toDataURL(ticket.qrPayload, {
       width: 240,
       margin: 1,
-      color: { dark: '#0B3B36', light: '#FFFFFF' },
+      color: { dark: '#0B4F5C', light: '#FFFFFF' },
     })
       .then(setSvgDataUrl)
       .catch(() => undefined);
   }, [ticket.qrPayload]);
 
   const tone = ticket.status === 'ACTIVE' ? 'emerald' : ticket.status === 'USED' ? 'sky' : 'rose';
-
   const copyToken = () => {
     void navigator.clipboard?.writeText(ticket.qrPayload);
     setCopied(true);
@@ -657,105 +847,229 @@ export const QRTicket: React.FC<{
   return (
     <div
       data-testid="qr-ticket-card"
-      className="bg-white rounded-3xl border border-slate-200/80 shadow-xl shadow-emerald-950/10 overflow-hidden max-w-md w-full"
+      className="ke-ticket-drop bg-[var(--bg-surface-card)] rounded-3xl border border-[var(--border-soft)] shadow-[var(--shadow-elevated)] overflow-hidden max-w-md w-full"
     >
-      <div className="bg-gradient-to-br from-[#0B3B36] via-[#0F524B] to-[#0D9488] text-white px-6 py-5">
+      <div className="bg-gradient-to-br from-[#0B4F5C] via-[#0F6D72] to-[#1B8A8F] text-white px-6 py-5">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-emerald-100 text-[11px] font-bold uppercase tracking-widest">
+          <div className="flex items-center gap-2 text-[#F1E8D8] text-[11px] font-bold uppercase tracking-widest">
             <Icon name="qr" className="w-3.5 h-3.5" />
-            <span>Digital Boarding Pass</span>
+            <span>Boarding Pass · Offline Ready</span>
           </div>
           <StatusChip label={ticket.status} tone={tone} pulse={ticket.status === 'ACTIVE'} />
         </div>
-        <h3 className="text-lg font-bold leading-snug mt-2 tracking-tight">
+        <h3 className="font-display text-xl font-bold leading-snug mt-2 tracking-tight">
           {tourTitle ?? 'Confirmed Kerala Excursion'}
         </h3>
       </div>
 
-      <div className="relative bg-white px-6 pt-5 pb-2">
-        <div className="absolute -left-3 -top-3 w-6 h-6 rounded-full bg-[#FAF8F5] border border-slate-200/80" />
-        <div className="absolute -right-3 -top-3 w-6 h-6 rounded-full bg-[#FAF8F5] border border-slate-200/80" />
-        <div className="border-t-2 border-dashed border-slate-200 -mt-5 mb-5" />
+      <div className="relative bg-[var(--bg-surface-card)] px-6 pt-5 pb-2">
+        <div className="absolute -left-3 -top-3 w-6 h-6 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-soft)]" />
+        <div className="absolute -right-3 -top-3 w-6 h-6 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-soft)]" />
+        <div className="border-t-2 border-dashed border-[var(--border-soft)] -mt-5 mb-5" />
 
         <div className="flex flex-col items-center gap-4">
-          <div className="p-3.5 rounded-2xl bg-gradient-to-b from-stone-50 to-white border border-slate-200 shadow-inner">
+          <div
+            className={`p-4 rounded-2xl border ke-ease ${
+              brighten
+                ? 'bg-white border-[#1B8A8F] ring-4 ring-[#F2A93B]/35 brightness-110 contrast-125 shadow-lg'
+                : 'bg-[#FBF7F0] border-[var(--border-soft)]'
+            }`}
+          >
             {svgDataUrl ? (
               <img src={svgDataUrl} alt="Boarding QR Code" className="w-48 h-48 rounded-lg" />
             ) : (
-              <div className="w-48 h-48 flex items-center justify-center text-xs text-slate-500">
+              <div className="w-48 h-48 flex items-center justify-center text-xs text-[#4A5B68]">
                 Generating QR...
               </div>
             )}
           </div>
 
-          <div className="w-full grid grid-cols-2 gap-3 bg-stone-50 rounded-2xl p-4 border border-slate-200/70 text-xs">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-pressed={brighten}
+              onClick={() => setBrighten((b) => !b)}
+              className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[var(--bg-surface-warm)] text-[var(--text-primary)] border border-[var(--border-soft)] text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Icon name="sun" className="w-3.5 h-3.5 text-[var(--watch-text)]" />
+              {brighten ? 'Screen Boosted for Scanner' : 'Brighten Pass for Scanner'}
+            </button>
+          </div>
+
+          <div className="w-full grid grid-cols-2 gap-3 bg-[var(--bg-surface-subtle)] rounded-2xl p-4 border border-[var(--border-soft)] text-xs">
             <div>
-              <p className="text-slate-600 uppercase tracking-wider text-[10px] font-bold">Pickup Point</p>
-              <p className="font-semibold text-slate-900 mt-0.5 leading-snug">
+              <p className="text-[var(--text-muted)] uppercase tracking-wider text-[10px] font-bold">Pickup Point</p>
+              <p className="font-semibold text-[var(--text-primary)] mt-0.5 leading-snug">
                 {pickupPointName ?? 'Verified Jetty'}
               </p>
             </div>
             <div>
-              <p className="text-slate-600 uppercase tracking-wider text-[10px] font-bold">Departure</p>
-              <p className="font-semibold text-slate-900 mt-0.5">
+              <p className="text-[var(--text-muted)] uppercase tracking-wider text-[10px] font-bold">Departure</p>
+              <p className="font-semibold text-[var(--text-primary)] mt-0.5">
                 {startsAt ? new Date(startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Today'}
               </p>
             </div>
             <div>
-              <p className="text-slate-600 uppercase tracking-wider text-[10px] font-bold">Guests</p>
-              <p className="font-semibold text-slate-900 mt-0.5">{seats ?? 1} seat(s)</p>
+              <p className="text-[var(--text-muted)] uppercase tracking-wider text-[10px] font-bold">Guests</p>
+              <p className="font-semibold text-[var(--text-primary)] mt-0.5">{seats ?? 1} seat(s)</p>
             </div>
             <div>
-              <p className="text-slate-600 uppercase tracking-wider text-[10px] font-bold">Pass Expiry</p>
-              <p className="font-semibold text-slate-900 mt-0.5">
+              <p className="text-[var(--text-muted)] uppercase tracking-wider text-[10px] font-bold">Pass Expiry</p>
+              <p className="font-semibold text-[var(--text-primary)] mt-0.5">
                 {new Date(ticket.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </p>
             </div>
           </div>
 
-          <div className="w-full rounded-xl bg-slate-900 text-slate-200 p-3 text-[11px] font-mono">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="font-sans text-[10px] font-semibold uppercase tracking-wider text-emerald-300 flex items-center gap-1">
+          <div className="w-full rounded-xl bg-[#12202B] text-[#F1E8D8] p-3 text-[11px] font-mono">
+            <div className="flex items-center justify-between mb-1.5 gap-2">
+              <span className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[#F2A93B] flex items-center gap-1">
                 <Icon name="shield" className="w-3 h-3" />
-                HMAC-SHA256 Signed · Zero PII
+                Signed QR · Zero PII
               </span>
               <button
                 type="button"
                 onClick={copyToken}
-                className="font-sans text-[11px] font-semibold text-white bg-white/15 hover:bg-white/25 px-2.5 py-0.5 rounded-md transition"
+                className="font-sans text-[11px] font-semibold text-white bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg ke-ease"
               >
                 {copied ? 'Copied!' : 'Copy token'}
               </button>
             </div>
-            <p className="break-all text-[10px] text-slate-300 leading-relaxed">{ticket.qrPayload}</p>
+            <p className="break-all text-[10px] text-[#F1E8D8]/85 leading-relaxed">{ticket.qrPayload}</p>
           </div>
         </div>
       </div>
 
-      {onTrackPickup && (
-        <div className="px-6 pb-6 pt-3">
-          <Button className="w-full" onClick={onTrackPickup}>
-            <Icon name="bus" className="w-4 h-4" />
-            Open live pickup
-            <Icon name="chevronRight" className="w-4 h-4" />
-          </Button>
+      {(onTrackPickup || onSharePickup) && (
+        <div className="px-6 pb-6 pt-3 flex flex-col sm:flex-row gap-2.5">
+          {onTrackPickup && (
+            <Button className="w-full" onClick={onTrackPickup}>
+              <Icon name="bus" className="w-4 h-4" />
+              Open live pickup
+              <Icon name="chevronRight" className="w-4 h-4" />
+            </Button>
+          )}
+          {onSharePickup && (
+            <Button variant="outline" className="w-full sm:w-auto" onClick={onSharePickup}>
+              <Icon name="share" className="w-4 h-4" />
+              Share pickup
+            </Button>
+          )}
         </div>
       )}
     </div>
   );
 };
 
-export const QrTicketCard = QRTicket;
+export const QRTicket = BoardingPassTicket;
+export const QrTicketCard = BoardingPassTicket;
+
+export const WeatherSkyCard: React.FC<{
+  scenario?: 'CLEAR' | 'RAIN' | 'HIGH_WIND' | 'ROUGH_SEA';
+  title: string;
+  summary: string;
+  healthScore?: number;
+  outlook?: Array<{ timeLabel: string; condition: string; rainMm: number; score?: number }>;
+}> = ({ scenario = 'CLEAR', title, summary, healthScore, outlook }) => {
+  const sky =
+    scenario === 'CLEAR'
+      ? 'from-[#0B4F5C] via-[#1B8A8F] to-[#2E7D4F]'
+      : scenario === 'RAIN'
+        ? 'from-[#12202B] via-[#1D3549] to-[#4A5B68]'
+        : scenario === 'HIGH_WIND'
+          ? 'from-[#12202B] via-[#5E3B06] to-[#B7791F]'
+          : 'from-[#12202B] via-[#7A210D] to-[#D9583B]';
+  return (
+    <div className={`rounded-3xl bg-gradient-to-br ${sky} text-white p-5 space-y-4 shadow-[var(--shadow-soft)]`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-widest text-[#F2A93B]">Monsoon &amp; Backwater Outlook</p>
+          <h3 className="font-display text-lg font-bold mt-0.5">{title}</h3>
+        </div>
+        {typeof healthScore === 'number' && (
+          <span className="px-3 py-1 rounded-full bg-[#FBF7F0] text-[#12202B] text-xs font-extrabold">
+            Health {healthScore}/100
+          </span>
+        )}
+      </div>
+      <p className="text-xs text-[#F1E8D8] leading-relaxed">{summary}</p>
+      {outlook && outlook.length > 0 && (
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {outlook.map((slot) => (
+            <div key={slot.timeLabel} className="shrink-0 rounded-2xl bg-black/25 px-3 py-2 text-xs min-w-[96px]">
+              <p className="font-bold text-[#F2A93B]">{slot.timeLabel}</p>
+              <p className="text-[11px] text-white mt-0.5">{slot.condition}</p>
+              <p className="text-[10px] text-[#F1E8D8] font-mono mt-0.5">{slot.rainMm} mm/h</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const RecoveryStat: React.FC<{ label: string; value: string; caption?: string; tone?: 'go' | 'accent' | 'primary' }> = ({
+  label,
+  value,
+  caption,
+  tone = 'go',
+}) => {
+  const accentBar =
+    tone === 'go' ? 'bg-[var(--go)]' : tone === 'accent' ? 'bg-[var(--accent)]' : 'bg-[var(--lagoon-accent)]';
+  return (
+    <Card className="p-4 space-y-1.5">
+      <div className={`w-8 h-1 rounded-full ${accentBar}`} />
+      <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">{label}</p>
+      <p className="font-display text-2xl font-bold text-[var(--text-primary)]">{value}</p>
+      {caption && <p className="text-xs text-[var(--text-muted)]">{caption}</p>}
+    </Card>
+  );
+};
+
+export const DecisionReceipt: React.FC<{
+  decisionId: string;
+  agentMode: 'GEMINI' | 'SIMULATION';
+  action: string;
+  hash?: string;
+  prevHash?: string;
+  chainVerified?: boolean;
+  rationale: string;
+}> = ({ decisionId, agentMode, action, hash, prevHash, chainVerified, rationale }) => (
+  <Card className="p-5 space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Decision Receipt</p>
+        <p className="font-mono text-xs font-bold text-[var(--text-primary)]">{decisionId}</p>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <SimulationBadge mode={agentMode} />
+        <StatusChip label={action} tone={action === 'EXECUTED' ? 'rose' : 'amber'} />
+        {typeof chainVerified === 'boolean' && (
+          <StatusChip label={chainVerified ? 'Hash Chain Verified' : 'Verification Pending'} tone={chainVerified ? 'emerald' : 'amber'} />
+        )}
+      </div>
+    </div>
+    <p className="text-xs text-[var(--text-primary)] bg-[var(--bg-surface-subtle)] rounded-2xl p-3 border border-[var(--border-soft)]">
+      {rationale}
+    </p>
+    {hash && (
+      <div className="font-mono text-[10px] text-[var(--text-muted)] space-y-0.5 break-all">
+        <p>hash: {hash}</p>
+        {prevHash && <p>prev: {prevHash}</p>}
+      </div>
+    )}
+  </Card>
+);
 
 export const MapFallback: React.FC<{ snapshot: PickupSnapshot }> = ({ snapshot }) => (
   <div
     data-testid="pickup-fallback-card"
-    className="rounded-3xl border-2 border-dashed border-amber-400 bg-white p-6 space-y-4 h-full"
+    className="rounded-3xl border-2 border-dashed border-[var(--watch-fill)] bg-[var(--bg-surface-card)] p-6 space-y-4 h-full"
   >
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
-        <h3 className="text-base font-extrabold text-slate-900">Coordinate Fallback Pickup View</h3>
-        <p className="text-xs text-slate-600">
+        <h3 className="font-display text-base font-bold text-[var(--text-primary)]">Coordinate Fallback Pickup View</h3>
+        <p className="text-xs text-[var(--text-muted)]">
           Map tiles unavailable — live coordinates &amp; arrival status remain active.
         </p>
       </div>
@@ -763,26 +1077,26 @@ export const MapFallback: React.FC<{ snapshot: PickupSnapshot }> = ({ snapshot }
     </div>
 
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-      <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5">
-        <p className="font-bold text-emerald-900 uppercase text-[10px]">Pickup Address &amp; Pin</p>
-        <p className="font-bold text-slate-900 mt-1">{snapshot.pickupPoint.label}</p>
-        <p className="font-mono text-slate-700 mt-0.5">
+      <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 p-3.5">
+        <p className="font-bold text-[var(--go-ink-on-surface)] uppercase text-[10px]">Pickup Address &amp; Pin</p>
+        <p className="font-bold text-[var(--text-primary)] mt-1">{snapshot.pickupPoint.label}</p>
+        <p className="font-mono text-[var(--text-muted)] mt-0.5">
           {snapshot.pickupPoint.lat.toFixed(4)}, {snapshot.pickupPoint.lng.toFixed(4)}
         </p>
       </div>
-      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5">
-        <p className="font-bold text-amber-900 uppercase text-[10px]">Last Reported Position</p>
+      <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/35 p-3.5">
+        <p className="font-bold text-[var(--watch-ink-on-surface)] uppercase text-[10px]">Last Reported Position</p>
         {snapshot.lastReportedLocation ? (
           <>
-            <p className="font-bold text-slate-900 mt-1">
+            <p className="font-bold text-[var(--text-primary)] mt-1">
               {snapshot.lastReportedLocation.speedKmh} km/h · ETA {snapshot.etaMinutes ?? 0} min
             </p>
-            <p className="font-mono text-slate-700 mt-0.5">
+            <p className="font-mono text-[var(--text-muted)] mt-0.5">
               {snapshot.lastReportedLocation.lat.toFixed(4)}, {snapshot.lastReportedLocation.lng.toFixed(4)}
             </p>
           </>
         ) : (
-          <p className="text-slate-700 mt-1">Awaiting first GPS report</p>
+          <p className="text-[var(--text-muted)] mt-1">Awaiting first GPS report</p>
         )}
       </div>
     </div>
@@ -791,15 +1105,15 @@ export const MapFallback: React.FC<{ snapshot: PickupSnapshot }> = ({ snapshot }
       {snapshot.routeWaypoints.map((wp, idx) => (
         <li
           key={wp.label}
-          className="flex items-center justify-between rounded-2xl bg-stone-50 border border-slate-200 px-4 py-2.5 text-xs"
+          className="flex items-center justify-between rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] px-4 py-2.5 text-xs"
         >
           <div className="flex items-center gap-2.5">
-            <span className="w-6 h-6 rounded-full bg-emerald-800 text-white font-bold flex items-center justify-center">
+            <span className="w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] font-bold flex items-center justify-center">
               {idx + 1}
             </span>
-            <span className="font-semibold text-slate-900">{wp.label}</span>
+            <span className="font-semibold text-[var(--text-primary)]">{wp.label}</span>
           </div>
-          <span className="font-mono text-slate-600">
+          <span className="font-mono text-[var(--text-muted)]">
             {wp.lat.toFixed(4)}, {wp.lng.toFixed(4)}
           </span>
         </li>
@@ -813,12 +1127,12 @@ export const EmptyState: React.FC<{ title: string; subtitle: string; action?: Re
   subtitle,
   action,
 }) => (
-  <div className="rounded-3xl border border-dashed border-slate-300 bg-white/90 p-10 text-center flex flex-col items-center">
-    <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-800 flex items-center justify-center mb-3">
+  <div className="rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-card)] p-10 text-center flex flex-col items-center">
+    <div className="w-12 h-12 rounded-2xl bg-[var(--go-surface)] text-[var(--primary)] flex items-center justify-center mb-3">
       <Icon name="compass" className="w-6 h-6" />
     </div>
-    <p className="text-base font-bold text-slate-900">{title}</p>
-    <p className="text-sm text-slate-600 mt-1 max-w-md">{subtitle}</p>
+    <p className="font-display text-base font-bold text-[var(--text-primary)]">{title}</p>
+    <p className="text-sm text-[var(--text-muted)] mt-1 max-w-md">{subtitle}</p>
     {action && <div className="mt-4">{action}</div>}
   </div>
 );
@@ -830,13 +1144,13 @@ export const ErrorState: React.FC<{
 }> = ({ title = 'Something went wrong', message, onRetry }) => (
   <div
     role="alert"
-    className="rounded-3xl border border-rose-200 bg-rose-50 p-6 flex flex-wrap items-center justify-between gap-4"
+    className="rounded-3xl border-2 border-[var(--danger-graphic)]/50 bg-[var(--danger-surface)] p-6 flex flex-wrap items-center justify-between gap-4"
   >
     <div className="flex items-start gap-3">
-      <Icon name="alert" className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+      <Icon name="alert" className="w-5 h-5 text-[var(--danger-graphic)] shrink-0 mt-0.5" />
       <div>
-        <p className="text-sm font-extrabold text-rose-950">{title}</p>
-        <p className="text-xs text-rose-800 mt-0.5">{message}</p>
+        <p className="text-sm font-extrabold text-[var(--danger-ink-on-surface)]">{title}</p>
+        <p className="text-xs text-[var(--danger-ink-on-surface)] mt-0.5">{message}</p>
       </div>
     </div>
     {onRetry && (
@@ -850,9 +1164,9 @@ export const ErrorState: React.FC<{
 
 export const LoadingCard: React.FC<{ label?: string }> = ({ label = 'Loading live Kerala experiences...' }) => (
   <div className="space-y-4">
-    <div className="rounded-3xl border border-slate-200/80 bg-white p-6 text-center shadow-sm">
-      <div className="inline-flex items-center gap-3 text-sm font-semibold text-slate-700">
-        <span className="w-4 h-4 rounded-full border-2 border-emerald-700 border-t-transparent animate-spin" />
+    <div className="rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-surface-card)] p-6 text-center shadow-sm">
+      <div className="inline-flex items-center gap-3 text-sm font-semibold text-[var(--text-primary)]">
+        <span className="w-4 h-4 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
         <span>{label}</span>
       </div>
     </div>
