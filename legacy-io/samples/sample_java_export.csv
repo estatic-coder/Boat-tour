@@ -1,0 +1,4 @@
+external_ref,departure_id,guest_email,guest_name,seats,amount_inr,language
+JAVA-SAMPLE-1001,44444444-4444-4444-8444-444444444402,kavya.walkin@keralatours.demo,Kavya Menon,2,3700,en
+JAVA-SAMPLE-1002,44444444-4444-4444-8444-444444444405,henri.walkin@keralatours.demo,Henri Laurent,1,950,fr
+JAVA-SAMPLE-ERR1,00000000-0000-0000-0000-000000000999,bad.row@keralatours.demo,Unknown Departure,1,950,en

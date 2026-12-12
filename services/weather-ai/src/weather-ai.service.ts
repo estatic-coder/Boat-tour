@@ -1,0 +1,276 @@
+import { randomUUID } from 'node:crypto';
+import { Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Redis } from 'ioredis';
+import { MongoClient, type Db } from 'mongodb';
+import type { Pool } from 'pg';
+import {
+  type RiskEvaluation,
+  type TourCategory,
+  type WeatherEvaluationResponse,
+  type WeatherForecast,
+} from '@excursions/shared-types';
+import { OutboxRelay, StructuredLogger, createEventEnvelope, createPgPool, insertOutboxEvent } from '@excursions/observability';
+import { evaluateDeterministicRisk } from './risk-engine.js';
+import { type WeatherFixtureKey, fetchWeatherForecast } from './weather-provider.js';
+import { runWeatherAgent } from './ai-agent.js';
+
+@Injectable()
+export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new StructuredLogger('weather-ai');
+  private readonly pool: Pool = createPgPool();
+  private readonly redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379');
+  private readonly mongoClient = new MongoClient(process.env.MONGO_URI ?? 'mongodb://localhost:27017/excursions_nosql');
+  private mongoDb!: Db;
+  private readonly outboxRelay = new OutboxRelay(this.pool, this.logger, 'weather-ai-outbox');
+
+  async onModuleInit(): Promise<void> {
+    await this.mongoClient.connect();
+    this.mongoDb = this.mongoClient.db('excursions_nosql');
+    await this.outboxRelay.start();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.outboxRelay.stop();
+    await this.redis.quit();
+    await this.mongoClient.close();
+    await this.pool.end();
+  }
+
+  async health() {
+    await this.pool.query('SELECT 1');
+    return { status: 'ok', service: 'weather-ai' };
+  }
+
+  async evaluateDeparture(params: {
+    departureId: string;
+    injectedFixture?: WeatherFixtureKey;
+    policyAutoCancel?: boolean;
+  }): Promise<WeatherEvaluationResponse> {
+    const { rows } = await this.pool.query<{
+      id: string;
+      starts_at: Date;
+      status: string;
+      category: TourCategory;
+      location_name: string;
+      pickup_lat: number;
+      pickup_lng: number;
+    }>(
+      `SELECT d.id, d.starts_at, d.status, t.category, t.location_name, t.pickup_lat, t.pickup_lng
+       FROM departures d JOIN tours t ON t.id = d.tour_id
+       WHERE d.id = $1`,
+      [params.departureId],
+    );
+    const dep = rows[0];
+    if (!dep) throw new NotFoundException('Departure not found');
+
+    let latestForecast: WeatherForecast | null = null;
+    let latestRisk: RiskEvaluation | null = null;
+
+    const decision = await runWeatherAgent({
+      departureId: dep.id,
+      locationName: dep.location_name,
+      startsAtIso: dep.starts_at.toISOString(),
+      policyAutoCancel: params.policyAutoCancel ?? true,
+      tools: {
+        get_weather_forecast: async () => {
+          latestForecast = await fetchWeatherForecast({
+            locationName: dep.location_name,
+            lat: dep.pickup_lat,
+            lng: dep.pickup_lng,
+            category: dep.category,
+            timeIso: dep.starts_at.toISOString(),
+            injectedFixture: params.injectedFixture,
+          });
+          return latestForecast;
+        },
+        get_departure_risk: async () => {
+          const fc =
+            latestForecast ??
+            (await fetchWeatherForecast({
+              locationName: dep.location_name,
+              lat: dep.pickup_lat,
+              lng: dep.pickup_lng,
+              category: dep.category,
+              timeIso: dep.starts_at.toISOString(),
+              injectedFixture: params.injectedFixture,
+            }));
+          latestRisk = evaluateDeterministicRisk(dep.id, dep.category, fc, params.policyAutoCancel ?? true);
+          return latestRisk;
+        },
+        cancel_departure: async ({ departureId, reason }) => {
+          return this.cancelDepartureIdempotent(departureId, reason, 'WEATHER_AI_SIMULATION');
+        },
+        find_alternative_departures: async ({ bookingId }) => {
+          const url = `${process.env.CATALOG_BOOKING_URL ?? 'http://localhost:3001'}/internal/bookings/${bookingId}/alternatives`;
+          const res = await fetch(url);
+          return { alternatives: res.ok ? await res.json() : [] };
+        },
+      },
+    });
+
+    const decisionId = randomUUID();
+    await this.pool.query(
+      `INSERT INTO ai_decisions
+       (id, departure_id, agent_mode, model_name, weather_snapshot, risk_evaluation, tool_calls, recommended_action, executed_action, confidence, rationale)
+       VALUES ($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7::jsonb,$8,$9,$10,$11)`,
+      [
+        decisionId,
+        dep.id,
+        decision.agentMode,
+        decision.modelName,
+        JSON.stringify(decision.weatherSnapshot ?? latestForecast ?? {}),
+        JSON.stringify(decision.riskEvaluation ?? latestRisk ?? {}),
+        JSON.stringify(decision.toolTrace),
+        decision.recommendedAction,
+        decision.executedAction,
+        decision.confidence,
+        decision.rationale,
+      ],
+    );
+
+    if (decision.executedAction === 'NONE' && decision.recommendedAction !== 'PROCEED') {
+      await this.pool.query(
+        `INSERT INTO admin_alerts (id, departure_id, alert_type, severity, message)
+         VALUES ($1, $2, 'WEATHER_RISK', 'WARN', $3)`,
+        [randomUUID(), dep.id, `AI recommends ${decision.recommendedAction} (${Math.round(decision.confidence * 100)}% conf): ${decision.rationale}`],
+      );
+    }
+
+    return {
+      decisionId,
+      departureId: dep.id,
+      agentMode: decision.agentMode,
+      modelName: decision.modelName,
+      recommendedAction: decision.recommendedAction,
+      executedAction: decision.executedAction,
+      confidence: decision.confidence,
+      riskScore: (decision.riskEvaluation ?? latestRisk)?.riskScore ?? 0,
+      rationale: decision.rationale,
+      toolTrace: decision.toolTrace,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  async cancelDepartureIdempotent(
+    departureId: string,
+    reason: string,
+    triggeredBy: 'WEATHER_AI_AUTO' | 'WEATHER_AI_SIMULATION' | 'ADMIN_OVERRIDE' | 'ADMIN_MANUAL',
+  ): Promise<{ cancelled: boolean; alreadyCancelled: boolean }> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const depRes = await client.query<{ status: string; pickup_status: string }>(
+        'SELECT status, pickup_status FROM departures WHERE id = $1 FOR UPDATE',
+        [departureId],
+      );
+      const dep = depRes.rows[0];
+      if (!dep) throw new NotFoundException('Departure not found');
+      if (dep.status === 'CANCELLED') {
+        await client.query('COMMIT');
+        return { cancelled: true, alreadyCancelled: true };
+      }
+
+      await client.query(`UPDATE departures SET status = 'CANCELLED' WHERE id = $1`, [departureId]);
+      const affected = await client.query<{ id: string; user_id: string }>(
+        `UPDATE bookings SET status = 'CANCELLED'
+         WHERE departure_id = $1 AND status IN ('CONFIRMED', 'PENDING_PAYMENT')
+         RETURNING id, user_id`,
+        [departureId],
+      );
+      await client.query(`UPDATE tickets SET status = 'REVOKED' WHERE departure_id = $1 AND status = 'ACTIVE'`, [departureId]);
+
+      const affectedIds = affected.rows.map((r) => r.id);
+      await insertOutboxEvent(
+        client,
+        createEventEnvelope('departure.cancelled', 'weather-ai', departureId, {
+          departureId,
+          reason,
+          triggeredBy,
+          aiDecisionId: null,
+          affectedBookingIds: affectedIds,
+        }),
+      );
+      await insertOutboxEvent(
+        client,
+        createEventEnvelope('tour.status.changed', 'weather-ai', departureId, {
+          departureId,
+          previousStatus: dep.status,
+          newStatus: 'CANCELLED',
+          pickupStatus: dep.pickup_status,
+          changedBy: triggeredBy,
+        }),
+      );
+      await client.query('COMMIT');
+
+      const cacheKeys = await this.redis.keys('cache:tours:*');
+      if (cacheKeys.length > 0) await this.redis.del(...cacheKeys);
+
+      // Persist mock notifications in MongoDB + publish to Redis SSE
+      for (const row of affected.rows) {
+        const note = {
+          userId: row.user_id,
+          bookingId: row.id,
+          departureId,
+          channel: 'IN_APP',
+          title: 'Weather Cancellation Alert — One-Tap Swap Ready',
+          body: `${reason}. Choose a free reschedule or instant refund in one tap.`,
+          read: false,
+          createdAt: new Date(),
+        };
+        await this.mongoDb.collection('notifications_log').insertOne(note);
+        await this.redis.publish(`sse:user:${row.user_id}`, JSON.stringify(note));
+      }
+
+      return { cancelled: true, alreadyCancelled: false };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async overrideDecision(decisionId: string, action: 'APPROVE_CANCEL' | 'KEEP_ACTIVE', reason: string, actorId: string) {
+    const { rows } = await this.pool.query<{ id: string; departure_id: string }>(
+      'SELECT id, departure_id FROM ai_decisions WHERE id = $1',
+      [decisionId],
+    );
+    const dec = rows[0];
+    if (!dec) throw new NotFoundException('AI decision not found');
+
+    if (action === 'APPROVE_CANCEL') {
+      await this.cancelDepartureIdempotent(dec.departure_id, `Admin override: ${reason}`, 'ADMIN_OVERRIDE');
+      await this.pool.query(
+        `UPDATE ai_decisions SET executed_action = 'CANCELLED', admin_override_action = $1, admin_override_reason = $2 WHERE id = $3`,
+        [action, reason, decisionId],
+      );
+    } else {
+      await this.pool.query(
+        `UPDATE ai_decisions SET admin_override_action = $1, admin_override_reason = $2 WHERE id = $3`,
+        [action, reason, decisionId],
+      );
+    }
+
+    await this.pool.query(
+      `INSERT INTO audit_logs (id, actor_id, actor_role, action, target_type, target_id, metadata)
+       VALUES ($1, $2, 'ADMIN', 'AI_DECISION_OVERRIDE', 'AI_DECISION', $3, $4::jsonb)`,
+      [randomUUID(), actorId, decisionId, JSON.stringify({ action, reason })],
+    );
+    return { decisionId, action, reason };
+  }
+
+  async listDecisions() {
+    const { rows } = await this.pool.query(
+      `SELECT a.*, t.title AS tour_title
+       FROM ai_decisions a
+       JOIN departures d ON d.id = a.departure_id
+       JOIN tours t ON t.id = d.tour_id
+       ORDER BY a.created_at DESC LIMIT 30`,
+    );
+    return rows;
+  }
+
+  async listUserNotifications(userId: string) {
+    return this.mongoDb.collection('notifications_log').find({ userId }).sort({ createdAt: -1 }).limit(20).toArray();
+  }
+}
