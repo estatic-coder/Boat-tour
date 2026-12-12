@@ -83,3 +83,40 @@ assumption. Nothing here is `contracts-v1` until the owner approves and tags it.
 - **Proposal**: Repo currently has no git tags; `docs/contracts/*` was frozen in Phase 0 but never tagged, and the Stage 0 proposal in `packages/contracts/` is untagged by design. After CR-001…CR-005 decisions: merge the winning contract set into one canonical location, re-run `node packages/contracts/scripts/validate.mjs` (or successor), then `git tag contracts-v1`.
 - **Assumption until approved**: Both contract sets coexist; neither is tagged.
 - **Impact if approved**: Single source of truth for all three agents.
+
+---
+
+## Resolution (2026-12-12, on owner "continue" ×2)
+
+Basis: the owner was presented CR-001…CR-008 with recommendations and replied
+"continue" twice, approving progression under the documented assumptions.
+
+- **Canonical `contracts-v1` (tagged at this resolution commit)**:
+  `docs/contracts/openapi-bff.yaml` + `docs/contracts/events.schema.json` +
+  `docs/contracts/data-model.md` + `packages/shared-types` — i.e. the running,
+  tested ADR contract set. Do not edit silently; new changes go through new CRs.
+- **CR-001 APPROVED (ratify existing)**: `catalog-booking:3001`,
+  `tracking-ops:3002`, `weather-ai:3003`, `legacy-sync:3004`, java office
+  `:3005`; Mongo host port 27018, Redpanda external 19092 stay.
+- **CR-002 APPROVED (ratify existing + extend later)**: existing envelope and
+  6 event types remain v1; the 4 missing types
+  (`booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`,
+  `weather.decision.recorded`) to be added in a v1.1 proposal, not by silent edit.
+- **CR-003 APPROVED (ratify existing)**: uppercase roles, existing enums,
+  tables, Mongo/Redis names stay v1.
+- **CR-004 APPROVED (ratify existing + alias later)**: existing BFF routes stay
+  v1; prompt-shaped aliases (`/stream`, split demo endpoints, `/auth/me`,
+  separate reschedule/refund) are v2 candidates in the proposal.
+- **CR-005 APPROVED (ratify existing layout)**: GPS in tracking-ops, Java
+  office in `services/legacy-java-office` (+ prompt-layout copy in `/legacy`),
+  `packages/{shared-types,ui-kit,observability}`. `tools/` + `legacy/`
+  placeholders remain.
+- **CR-006 STILL OPEN (ops)**: Docker daemon denied + disk 100% on the
+  authoring host; live `make up`/seed×2/screenshots/E2E/CI-execution remain
+  NOT VERIFIED until the host is fixed or a Docker host is named.
+- **CR-007 APPROVED**: missing-guide job stays in `tracking-ops`
+  (`infra/jobs/README.md`).
+- **CR-008 DONE**: `contracts-v1` annotated tag created at the resolution
+  commit on branch `opencode/stage0-contracts`. `packages/contracts/` remains
+  the Stage 0 proposal (future v2), validated by
+  `node packages/contracts/scripts/validate.mjs`; adopting it requires a new CR.

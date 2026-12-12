@@ -15,7 +15,11 @@ All notable changes to this project will be documented in this file.
 - `legacy/java-booking-office` Java 17 drop-folder office + samples (javac run verified).
 - legacy-sync `processed/`+`failed/` moves and errors CSV (tests now 4/4 in file); missing-guide job documented in `infra/jobs/README.md` (stays in tracking-ops).
 - CI: integration containers, Semgrep, Trivy image, CodeQL jobs (structural check only).
-- Verified: `pnpm typecheck` exit 0; `pnpm test` 23/23 (7 files); `make profiles-check` OK. Live `make up`/seed×2/CI run/`contracts-v1` tag NOT done (CR-006 blockers; awaiting approval).
+- Verified: `pnpm typecheck` exit 0; `pnpm test` 23/23 (7 files); `make profiles-check` OK. Live `make up`/seed×2/CI run NOT done (CR-006 blockers).
+### Changed (contract reconciliation, owner "continue" ×2)
+- CR-001…005, CR-007 approved as "ratify existing v1" (see Resolution in `docs/contract-requests.md`); CR-006 remains open (ops); CR-008 done.
+- Annotated tag `contracts-v1` created at the resolution commit: canonical contracts = `docs/contracts/*` + `packages/shared-types`. `packages/contracts/` remains the future-v2 proposal.
+- Full `pnpm build` re-verified green (exit 0) on the branch.
 
 ## [0.3.0] - 2026-12-12
 ### Changed

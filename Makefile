@@ -25,6 +25,9 @@ lint:
 build:
 	pnpm build
 
+# NOTE: warm-up runs on the host and needs Postgres/Redis reachable on
+# localhost (script defaults). Export DATABASE_URL/REDIS_URL for other hosts;
+# compose-internal hostnames (postgres/redis) do not resolve from the host.
 seed:
 	docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < infra/db/seed.sql
 	node infra/db/warm-redis-seats.mjs

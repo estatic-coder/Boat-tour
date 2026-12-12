@@ -119,3 +119,34 @@ $ node packages/contracts/scripts/validate.mjs -> VALIDATION OK (unchanged)
   SQL seed uses prompt addresses. Reconcile under CR-001/CR-003.
 - `packages/contracts` remains an unapproved proposal (no `contracts-v1` tag);
   Stage 1 shipped in the existing layout per CR assumptions.
+
+## Addendum — post-"continue" (2026-12-12, same day)
+
+Owner replied "continue" twice after the decision list. Host re-checked:
+Docker socket still denied, disk still 100% (1.5G free), no chromium/
+playwright/actionlint. Live acceptance items therefore remain NOT VERIFIED
+(unchanged from the table above) — no new live claims are made.
+
+Done in this addendum:
+- **Contract reconciliation recorded** in `docs/contract-requests.md`
+  (Resolution section): canonical `contracts-v1` = existing
+  `docs/contracts/*` + `packages/shared-types`; CR-001/003/004/005 ratify
+  existing, CR-002 ratify + v1.1 extension later, CR-007 approved, CR-006
+  still open (ops), CR-008 done via annotated tag `contracts-v1` at the
+  resolution commit. `packages/contracts/` stays the future-v2 proposal.
+- **Makefile**: seed warm-up host-localhost requirement documented inline.
+- **Full build**: `pnpm build` (recursive, 12 packages + MFEs) exit 0.
+
+Re-verified battery (real output this session):
+
+```text
+$ pnpm build        -> all packages Done, build_exit=0
+$ pnpm typecheck    -> typecheck_exit=0
+$ pnpm test         -> Test Files 7 passed (7) · Tests 23 passed (23)
+$ make profiles-check -> compose default OK / compose cdc+monitoring OK
+$ node packages/contracts/scripts/validate.mjs -> VALIDATION OK
+```
+
+Still NOT VERIFIED: `make up` healthy, `make seed`/`make demo` ×2 execution,
+live legacy DB import, Redpanda GPS publish, CI job execution, Playwright
+E2E, screenshots/video. Unblock: free disk + Docker socket access (CR-006).
