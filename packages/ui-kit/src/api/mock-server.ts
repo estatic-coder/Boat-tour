@@ -1,0 +1,1017 @@
+import {
+  ALLEPPEY_PICKUP_ROUTE,
+  DEMO_CREDENTIALS,
+  DEMO_IDS,
+  MUNNAR_PICKUP_ROUTE,
+  TRIVANDRUM_PICKUP_ROUTE,
+  type AlternativeDeparture,
+  type BookingResponse,
+  type CheckinOutcome,
+  type DemoScenario,
+  type LanguageCode,
+  type PickupSnapshot,
+  type Role,
+  type TourCategory,
+  type TourSummary,
+  type WeatherEvaluationResponse,
+} from '@excursions/shared-types';
+
+import { CONTRACT_FIXTURES } from './fixtures.generated.js';
+
+const toursFixture = CONTRACT_FIXTURES.toursSearch;
+const weatherDecisionFixture = CONTRACT_FIXTURES.weatherDecision;
+const alertsFixture = CONTRACT_FIXTURES.alerts;
+const auditLogsFixture = CONTRACT_FIXTURES.auditLogs;
+const legacyImportsFixture = CONTRACT_FIXTURES.legacyImports;
+const notificationsFixture = CONTRACT_FIXTURES.notifications;
+const streamPickupFixture = CONTRACT_FIXTURES.streamPickupEvent;
+
+export interface MockUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: Role;
+}
+
+export interface MockSmsEmailEntry {
+  id: string;
+  channel: 'MOCK_SMS' | 'MOCK_EMAIL' | 'IN_APP';
+  recipient: string;
+  subject: string;
+  body: string;
+  sentAt: string;
+}
+
+type WeatherScenarioKind = 'RAIN' | 'HIGH_WIND' | 'ROUGH_SEA' | 'CLEAR';
+
+interface MockState {
+  tours: TourSummary[];
+  bookings: BookingResponse[];
+  reviewsByTour: Record<string, Array<{ authorDisplay: string; rating: number; comment: string; createdAt: string }>>;
+  pickups: Record<string, PickupSnapshot>;
+  gpsStepIndex: Record<string, number>;
+  decisions: any[];
+  alerts: any[];
+  auditLogs: any[];
+  notifications: any[];
+  sinkMessages: MockSmsEmailEntry[];
+  legacyFiles: any[];
+  legacyDeadLetters: any[];
+  idempotencyCache: Record<string, BookingResponse>;
+  usedTickets: Set<string>;
+  clockOffsetMins: number;
+  gpsTimers: Record<string, ReturnType<typeof setInterval>>;
+  gpsListeners: Record<string, Set<(snap: PickupSnapshot) => void>>;
+}
+
+function makeMockQrToken(ticketId: string, departureId: string, expEpoch: number): string {
+  const obj = { t: ticketId, d: departureId, exp: expEpoch, n: ticketId.slice(0, 8), s: 'mock_hmac_sig_valid_demo' };
+  return btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function buildInitialState(): MockState {
+  const baseNow = Date.now();
+  const hr = 3600_000;
+  const fixtureTour = (toursFixture as any[])[0];
+
+  const tours: TourSummary[] = [
+    {
+      id: DEMO_IDS.tours.alleppeyBoat,
+      slug: 'alleppey-sunrise-backwater-boat',
+      title: fixtureTour?.title ?? 'Alleppey Sunrise Backwater Canoe & Kettuvallam Tour',
+      description:
+        fixtureTour?.description ??
+        'Shikara ride through Alleppey canals and paddy fields with a licensed local guide.',
+      category: 'BOAT',
+      locationName: 'Alleppey Backwaters, Kerala',
+      pickupPointName: 'Finishing Point Jetty (Pickup)',
+      pickupLat: 9.5009,
+      pickupLng: 76.3435,
+      languages: ['en', 'ml', 'hi', 'fr'],
+      priceInr: 1850,
+      durationMins: 180,
+      coverPhotoUrl:
+        'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=1000&q=80',
+      avgRating: 4.8,
+      departures: [
+        {
+          id: DEMO_IDS.departures.alleppeyMorning,
+          tourId: DEMO_IDS.tours.alleppeyBoat,
+          guideId: DEMO_IDS.guides.arjun,
+          guideName: 'Arjun Menon',
+          startsAt: new Date(baseNow + 2 * hr).toISOString(),
+          endsAt: new Date(baseNow + 5 * hr).toISOString(),
+          language: 'en',
+          capacity: 12,
+          seatsRemaining: 3,
+          status: 'SCHEDULED',
+          pickupStatus: 'NOT_STARTED',
+          guideArrivedAt: null,
+          missingGuideAlerted: false,
+        },
+        {
+          id: DEMO_IDS.departures.alleppeyCoveredAlt,
+          tourId: DEMO_IDS.tours.alleppeyBoat,
+          guideId: DEMO_IDS.guides.meera,
+          guideName: 'Meera Krishnan',
+          startsAt: new Date(baseNow + 5.5 * hr).toISOString(),
+          endsAt: new Date(baseNow + 8.5 * hr).toISOString(),
+          language: 'en',
+          capacity: 14,
+          seatsRemaining: 8,
+          status: 'SCHEDULED',
+          pickupStatus: 'NOT_STARTED',
+          guideArrivedAt: null,
+          missingGuideAlerted: false,
+        },
+      ],
+    },
+    {
+      id: DEMO_IDS.tours.munnarHike,
+      slug: 'munnar-tea-ridge-mist-hike',
+      title: 'Munnar Tea Ridge & Shola Cloud-Forest Hike',
+      description: 'Guided ridge hike across tea plantations and misty shola viewpoints with local naturalist.',
+      category: 'HIKE',
+      locationName: 'Munnar Hills, Kerala',
+      pickupPointName: 'Rajamalai Base Gate (Pickup)',
+      pickupLat: 10.1235,
+      pickupLng: 77.0522,
+      languages: ['en', 'ml'],
+      priceInr: 1400,
+      durationMins: 210,
+      coverPhotoUrl:
+        'https://images.unsplash.com/photo-1593693411515-c20261bcad6e?auto=format&fit=crop&w=1000&q=80',
+      avgRating: 4.9,
+      departures: [
+        {
+          id: DEMO_IDS.departures.munnarSunrise,
+          tourId: DEMO_IDS.tours.munnarHike,
+          guideId: DEMO_IDS.guides.meera,
+          guideName: 'Meera Krishnan',
+          startsAt: new Date(baseNow + 3 * hr).toISOString(),
+          endsAt: new Date(baseNow + 6.5 * hr).toISOString(),
+          language: 'ml',
+          capacity: 10,
+          seatsRemaining: 6,
+          status: 'SCHEDULED',
+          pickupStatus: 'NOT_STARTED',
+          guideArrivedAt: new Date(baseNow - 10 * 60_000).toISOString(),
+          missingGuideAlerted: false,
+        },
+      ],
+    },
+    {
+      id: DEMO_IDS.tours.trivandrumWalk,
+      slug: 'trivandrum-fort-spice-walk',
+      title: 'Trivandrum Heritage Fort & Spice Bazaar Walk',
+      description: 'Evening architectural walk through East Fort, Chalai spice market, and coffee taverns.',
+      category: 'CITY_WALK',
+      locationName: 'Trivandrum Old Fort, Kerala',
+      pickupPointName: 'East Fort Heritage Arch (Pickup)',
+      pickupLat: 8.4839,
+      pickupLng: 76.9462,
+      languages: ['en', 'hi', 'fr'],
+      priceInr: 950,
+      durationMins: 120,
+      coverPhotoUrl:
+        'https://images.unsplash.com/photo-1582510003544-4d00b7f74220?auto=format&fit=crop&w=1000&q=80',
+      avgRating: 4.7,
+      departures: [
+        {
+          id: DEMO_IDS.departures.trivandrumMissingGuide,
+          tourId: DEMO_IDS.tours.trivandrumWalk,
+          guideId: DEMO_IDS.guides.arjun,
+          guideName: 'Arjun Menon',
+          startsAt: new Date(baseNow + 45 * 60_000).toISOString(),
+          endsAt: new Date(baseNow + 165 * 60_000).toISOString(),
+          language: 'en',
+          capacity: 15,
+          seatsRemaining: 9,
+          status: 'SCHEDULED',
+          pickupStatus: 'NOT_STARTED',
+          guideArrivedAt: null,
+          missingGuideAlerted: false,
+        },
+        {
+          id: DEMO_IDS.departures.trivandrumEvening,
+          tourId: DEMO_IDS.tours.trivandrumWalk,
+          guideId: DEMO_IDS.guides.jean,
+          guideName: 'Jean-Luc Moreau',
+          startsAt: new Date(baseNow + 7 * hr).toISOString(),
+          endsAt: new Date(baseNow + 9 * hr).toISOString(),
+          language: 'fr',
+          capacity: 12,
+          seatsRemaining: 0, // Demonstrates "Sold out" badge cleanly
+          status: 'SCHEDULED',
+          pickupStatus: 'NOT_STARTED',
+          guideArrivedAt: null,
+          missingGuideAlerted: false,
+        },
+      ],
+    },
+  ];
+
+  const ticketId1 = '77777777-7777-4777-8777-777777777701';
+  const ticketId2 = '77777777-7777-4777-8777-777777777702';
+  const exp1 = Math.floor((baseNow + 6 * hr) / 1000);
+  const exp2 = Math.floor((baseNow + 7 * hr) / 1000);
+
+  const bookings: BookingResponse[] = [
+    {
+      id: DEMO_IDS.bookings.ananyaMunnarConfirmed,
+      departureId: DEMO_IDS.departures.munnarSunrise,
+      userId: DEMO_IDS.users.touristAnanya,
+      seats: 1,
+      totalInr: 1400,
+      status: 'CONFIRMED',
+      tourTitle: tours[1].title,
+      startsAt: tours[1].departures[0].startsAt,
+      language: 'ml',
+      pickupPointName: tours[1].pickupPointName,
+      departureStatus: 'SCHEDULED',
+      ticket: {
+        ticketId: ticketId2,
+        departureId: DEMO_IDS.departures.munnarSunrise,
+        qrPayload: makeMockQrToken(ticketId2, DEMO_IDS.departures.munnarSunrise, exp2),
+        expiresAt: new Date(exp2 * 1000).toISOString(),
+        status: 'ACTIVE',
+      },
+    },
+    {
+      id: DEMO_IDS.bookings.liamAlleppeyConfirmed,
+      departureId: DEMO_IDS.departures.alleppeyMorning,
+      userId: DEMO_IDS.users.touristLiam,
+      seats: 2,
+      totalInr: 3700,
+      status: 'CONFIRMED',
+      tourTitle: tours[0].title,
+      startsAt: tours[0].departures[0].startsAt,
+      language: 'en',
+      pickupPointName: tours[0].pickupPointName,
+      departureStatus: 'SCHEDULED',
+      ticket: {
+        ticketId: ticketId1,
+        departureId: DEMO_IDS.departures.alleppeyMorning,
+        qrPayload: makeMockQrToken(ticketId1, DEMO_IDS.departures.alleppeyMorning, exp1),
+        expiresAt: new Date(exp1 * 1000).toISOString(),
+        status: 'ACTIVE',
+      },
+    },
+  ];
+
+  const pickups: Record<string, PickupSnapshot> = {
+    [DEMO_IDS.departures.alleppeyMorning]: {
+      departureId: DEMO_IDS.departures.alleppeyMorning,
+      pickupStatus: 'NOT_STARTED',
+      pickupPoint: { lat: 9.5009, lng: 76.3435, label: 'Finishing Point Jetty (Pickup)' },
+      lastReportedLocation: null,
+      confirmedArrivalAt: null,
+      etaMinutes: null,
+      routeWaypoints: ALLEPPEY_PICKUP_ROUTE,
+      updatedAt: new Date().toISOString(),
+    },
+    [DEMO_IDS.departures.alleppeyCoveredAlt]: {
+      departureId: DEMO_IDS.departures.alleppeyCoveredAlt,
+      pickupStatus: 'NOT_STARTED',
+      pickupPoint: { lat: 9.5009, lng: 76.3435, label: 'Finishing Point Jetty (Pickup)' },
+      lastReportedLocation: null,
+      confirmedArrivalAt: null,
+      etaMinutes: null,
+      routeWaypoints: ALLEPPEY_PICKUP_ROUTE,
+      updatedAt: new Date().toISOString(),
+    },
+    [DEMO_IDS.departures.munnarSunrise]: {
+      departureId: DEMO_IDS.departures.munnarSunrise,
+      pickupStatus: 'ARRIVED',
+      pickupPoint: { lat: 10.1235, lng: 77.0522, label: 'Rajamalai Base Gate (Pickup)' },
+      lastReportedLocation: {
+        lat: 10.1235,
+        lng: 77.0522,
+        headingDeg: 45,
+        speedKmh: 0,
+        reportedAt: new Date(baseNow - 10 * 60_000).toISOString(),
+      },
+      confirmedArrivalAt: new Date(baseNow - 10 * 60_000).toISOString(),
+      etaMinutes: 0,
+      routeWaypoints: MUNNAR_PICKUP_ROUTE,
+      updatedAt: new Date().toISOString(),
+    },
+    [DEMO_IDS.departures.trivandrumMissingGuide]: {
+      departureId: DEMO_IDS.departures.trivandrumMissingGuide,
+      pickupStatus: 'NOT_STARTED',
+      pickupPoint: { lat: 8.4839, lng: 76.9462, label: 'East Fort Heritage Arch (Pickup)' },
+      lastReportedLocation: null,
+      confirmedArrivalAt: null,
+      etaMinutes: null,
+      routeWaypoints: TRIVANDRUM_PICKUP_ROUTE,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+
+  const baseDecision = weatherDecisionFixture as any;
+  const decisions = [
+    {
+      id: 'dec-munnar-soft',
+      departure_id: DEMO_IDS.departures.munnarSunrise,
+      tour_title: tours[1].title,
+      agent_mode: 'SIMULATION',
+      model_name: 'deterministic-sim-v1',
+      recommended_action: 'MONITOR',
+      executed_action: 'NONE',
+      decision_action: 'RECOMMENDED',
+      confidence: 0.58,
+      rationale:
+        'SIMULATION: Moderate mist (7.5 mm/h) and 21 kt ridge gusts at Munnar. Below hard cancel threshold; recommend-only for Admin review.',
+      weather_snapshot: {
+        source: 'FIXTURE',
+        rainMmPerHr: 7.5,
+        windSpeedKnots: 21,
+        waveHeightMeters: null,
+        visibilityKm: 2.4,
+      },
+      risk_evaluation: {
+        riskScore: 66,
+        riskLevel: 'HIGH',
+        hardThresholdBreached: false,
+        breachedRules: ['SOFT_RAIN (7.5 >= 7)', 'SOFT_WIND (21 >= 20)', 'SOFT_REDUCED_VISIBILITY (2.4 km)'],
+      },
+      tool_calls: baseDecision.toolCalls ?? [],
+      admin_override_action: null,
+      created_at: new Date().toISOString(),
+    },
+  ];
+
+  const legacyFiles = (legacyImportsFixture as any[]).map((f) => ({
+    id: f.id,
+    filename: f.fileName,
+    sha256: f.sha256,
+    rows_total: f.rowsTotal,
+    rows_imported: f.rowsImported,
+    rows_failed: f.rowsFailed,
+    imported_at: f.importedAt,
+  }));
+
+  return {
+    tours,
+    bookings,
+    reviewsByTour: {
+      [DEMO_IDS.tours.alleppeyBoat]: [
+        {
+          authorDisplay: 'Liam M.',
+          rating: 5,
+          comment: 'Live pickup pin showed our boat shuttle arriving 4 minutes early!',
+          createdAt: new Date().toISOString(),
+        },
+        {
+          authorDisplay: 'Sana R.',
+          rating: 5,
+          comment: 'Instant QR boarding and calm backwater canals at sunrise.',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      [DEMO_IDS.tours.munnarHike]: [
+        {
+          authorDisplay: 'Ananya N.',
+          rating: 5,
+          comment: 'Meera pointed out endemic Nilgiri birds and tea history.',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      [DEMO_IDS.tours.trivandrumWalk]: [
+        {
+          authorDisplay: 'Claire D.',
+          rating: 5,
+          comment: 'Chalai spice alleys and filter coffee stop were unforgettable.',
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    },
+    pickups,
+    gpsStepIndex: {},
+    decisions,
+    alerts: (alertsFixture as any[]).map((a) => ({
+      id: a.id,
+      departure_id: a.departureId,
+      alert_type: a.type,
+      severity: a.severity,
+      message: a.message,
+      created_at: a.createdAt,
+    })),
+    auditLogs: (auditLogsFixture as any[]).map((l) => ({
+      id: l.id,
+      actor_role: l.actorRole.toUpperCase(),
+      action: l.action,
+      target_type: l.targetType,
+      target_id: l.targetId,
+      created_at: l.createdAt,
+    })),
+    notifications: [...(notificationsFixture as any[])],
+    sinkMessages: [
+      {
+        id: 'sink-init-1',
+        channel: 'MOCK_EMAIL',
+        recipient: 'ananya@keralatours.demo',
+        subject: 'Booking Confirmed — Munnar Tea Ridge Hike',
+        body: 'Your HMAC QR pass is ready for Rajamalai Base Gate pickup.',
+        sentAt: new Date().toISOString(),
+      },
+    ],
+    legacyFiles,
+    legacyDeadLetters: [
+      {
+        id: 'dl-init-1',
+        filename: 'sample_java_export.csv',
+        row_number: 4,
+        error_reason: 'seats: Number must be greater than or equal to 1 (received -2)',
+      },
+    ],
+    idempotencyCache: {},
+    usedTickets: new Set<string>(),
+    clockOffsetMins: 0,
+    gpsTimers: {},
+    gpsListeners: {},
+  };
+}
+
+let STATE: MockState = buildInitialState();
+
+function notifyPickupListeners(depId: string) {
+  const snap = STATE.pickups[depId];
+  if (!snap) return;
+  STATE.gpsListeners[depId]?.forEach((cb) => cb({ ...snap }));
+}
+
+function findTourAndDep(departureId: string) {
+  for (const t of STATE.tours) {
+    const dep = t.departures.find((d) => d.id === departureId);
+    if (dep) return { tour: t, dep };
+  }
+  return null;
+}
+
+export const mockBackend = {
+  resetDemo() {
+    Object.values(STATE.gpsTimers).forEach((t) => clearInterval(t));
+    const listeners = STATE.gpsListeners;
+    STATE = buildInitialState();
+    STATE.gpsListeners = listeners;
+    Object.keys(STATE.pickups).forEach(notifyPickupListeners);
+    return { reset: true, seededAt: new Date().toISOString(), tours: STATE.tours.length };
+  },
+
+  login(email: string, _password: string): { accessToken: string; user: MockUser } {
+    const lower = email.toLowerCase();
+    if (lower.includes('admin')) {
+      return {
+        accessToken: 'mock-jwt-admin',
+        user: { id: DEMO_IDS.users.adminPriya, email: DEMO_CREDENTIALS.admin.email, fullName: 'Priya Varma', role: 'ADMIN' },
+      };
+    }
+    if (lower.includes('guide')) {
+      return {
+        accessToken: 'mock-jwt-guide',
+        user: { id: DEMO_IDS.users.guideArjun, email: DEMO_CREDENTIALS.guide.email, fullName: 'Arjun Menon', role: 'GUIDE' },
+      };
+    }
+    return {
+      accessToken: 'mock-jwt-tourist',
+      user: { id: DEMO_IDS.users.touristAnanya, email: DEMO_CREDENTIALS.tourist.email, fullName: 'Ananya Nair', role: 'TOURIST' },
+    };
+  },
+
+  listTours(filters: {
+    sameDay?: boolean;
+    language?: string;
+    category?: string;
+    q?: string;
+    location?: string;
+    availableOnly?: boolean;
+    date?: string;
+  }) {
+    const today = new Date().toISOString().slice(0, 10);
+    const q = (filters.q || filters.location || '').trim().toLowerCase();
+    const filtered: TourSummary[] = [];
+
+    for (const t of STATE.tours) {
+      if (filters.category && t.category !== filters.category) continue;
+      if (
+        q &&
+        !t.title.toLowerCase().includes(q) &&
+        !t.locationName.toLowerCase().includes(q) &&
+        !t.description.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      const deps = t.departures.filter((d) => {
+        if (filters.language && d.language !== filters.language) return false;
+        if (filters.sameDay && d.startsAt.slice(0, 10) !== today) return false;
+        if (filters.date && d.startsAt.slice(0, 10) !== filters.date) return false;
+        if (filters.availableOnly && (d.seatsRemaining <= 0 || d.status === 'CANCELLED')) return false;
+        return true;
+      });
+      if ((filters.language || filters.sameDay || filters.date || filters.availableOnly) && deps.length === 0) {
+        continue;
+      }
+      filtered.push({ ...t, departures: deps.map((d) => ({ ...d })) });
+    }
+    return { tours: filtered, cacheHit: true };
+  },
+
+  getTourDetail(tourId: string) {
+    const tour = STATE.tours.find((t) => t.id === tourId);
+    if (!tour) throw new Error('Tour not found');
+    return {
+      ...tour,
+      reviews: STATE.reviewsByTour[tourId] ?? [],
+    };
+  },
+
+  listBookings(user: MockUser) {
+    if (user.role === 'ADMIN') return STATE.bookings;
+    return STATE.bookings.filter((b) => b.userId === user.id || b.userId === DEMO_IDS.users.touristAnanya);
+  },
+
+  createBooking(params: {
+    user: MockUser;
+    departureId: string;
+    seats: number;
+    paymentMethod: 'MOCK_UPI' | 'MOCK_CARD';
+    idempotencyKey: string;
+    simulatePaymentFailure?: boolean;
+  }): BookingResponse {
+    if (STATE.idempotencyCache[params.idempotencyKey]) {
+      return STATE.idempotencyCache[params.idempotencyKey];
+    }
+    const found = findTourAndDep(params.departureId);
+    if (!found) throw new Error('Departure not found');
+    const { tour, dep } = found;
+    if (dep.status === 'CANCELLED') throw new Error('Departure is CANCELLED');
+    if (dep.seatsRemaining < params.seats) throw new Error('Insufficient seats remaining');
+
+    if (params.simulatePaymentFailure) {
+      throw new Error('Mock payment declined (seats compensated back to pool)');
+    }
+
+    dep.seatsRemaining -= params.seats;
+    const bookingId = crypto.randomUUID();
+    const ticketId = crypto.randomUUID();
+    const expSec = Math.floor(new Date(dep.endsAt).getTime() / 1000) + 7200;
+
+    const booking: BookingResponse = {
+      id: bookingId,
+      departureId: dep.id,
+      userId: params.user.id,
+      seats: params.seats,
+      totalInr: tour.priceInr * params.seats,
+      status: 'CONFIRMED',
+      tourTitle: tour.title,
+      startsAt: dep.startsAt,
+      language: dep.language,
+      pickupPointName: tour.pickupPointName,
+      departureStatus: dep.status,
+      ticket: {
+        ticketId,
+        departureId: dep.id,
+        qrPayload: makeMockQrToken(ticketId, dep.id, expSec),
+        expiresAt: new Date(expSec * 1000).toISOString(),
+        status: 'ACTIVE',
+      },
+    };
+    STATE.bookings.unshift(booking);
+    STATE.idempotencyCache[params.idempotencyKey] = booking;
+    STATE.sinkMessages.unshift({
+      id: crypto.randomUUID(),
+      channel: 'MOCK_SMS',
+      recipient: params.user.email,
+      subject: `QR Pass Issued — ${tour.title}`,
+      body: `Confirmed ${params.seats} seat(s). Pickup: ${tour.pickupPointName}.`,
+      sentAt: new Date().toISOString(),
+    });
+    return booking;
+  },
+
+  findAlternatives(bookingId: string): AlternativeDeparture[] {
+    const b = STATE.bookings.find((x) => x.id === bookingId);
+    if (!b) return [];
+    const origin = findTourAndDep(b.departureId);
+    if (!origin) return [];
+    const results: AlternativeDeparture[] = [];
+    for (const t of STATE.tours) {
+      for (const d of t.departures) {
+        if (d.id === b.departureId || d.status !== 'SCHEDULED' || d.seatsRemaining < b.seats) continue;
+        let score = 40;
+        const reasons: string[] = [];
+        if (t.id === origin.tour.id) {
+          score += 35;
+          reasons.push('Same tour');
+        } else if (t.category === origin.tour.category) {
+          score += 20;
+          reasons.push('Similar tour');
+        }
+        if (d.language === origin.dep.language) {
+          score += 20;
+          reasons.push(`Language (${d.language})`);
+        }
+        results.push({
+          departureId: d.id,
+          tourId: t.id,
+          tourTitle: t.title,
+          category: t.category,
+          locationName: t.locationName,
+          startsAt: d.startsAt,
+          language: d.language,
+          seatsRemaining: d.seatsRemaining,
+          priceInr: t.priceInr,
+          matchScore: Math.min(99, score),
+          reason: reasons.join(' · ') || 'Available same-day alternative',
+        });
+      }
+    }
+    return results.sort((a, z) => z.matchScore - a.matchScore);
+  },
+
+  rebookOrRefund(params: { bookingId: string; choice: 'REBOOK' | 'REFUND'; targetDepartureId?: string }): BookingResponse {
+    const b = STATE.bookings.find((x) => x.id === params.bookingId);
+    if (!b) throw new Error('Booking not found');
+    if (params.choice === 'REFUND') {
+      b.status = 'REFUNDED';
+      if (b.ticket) b.ticket.status = 'REVOKED';
+      STATE.sinkMessages.unshift({
+        id: crypto.randomUUID(),
+        channel: 'MOCK_EMAIL',
+        recipient: 'tourist@keralatours.demo',
+        subject: `Refund Processed — ₹${b.totalInr}`,
+        body: `Full refund completed for booking ${b.id}.`,
+        sentAt: new Date().toISOString(),
+      });
+      return { ...b };
+    }
+    if (!params.targetDepartureId) throw new Error('targetDepartureId required');
+    const target = findTourAndDep(params.targetDepartureId);
+    if (!target || target.dep.seatsRemaining < b.seats) throw new Error('Alternative departure unavailable');
+    target.dep.seatsRemaining -= b.seats;
+    b.status = 'RESCHEDULED';
+    if (b.ticket) b.ticket.status = 'REVOKED';
+
+    const newTicketId = crypto.randomUUID();
+    const expSec = Math.floor(new Date(target.dep.endsAt).getTime() / 1000) + 7200;
+    const replacement: BookingResponse = {
+      id: crypto.randomUUID(),
+      departureId: target.dep.id,
+      userId: b.userId,
+      seats: b.seats,
+      totalInr: target.tour.priceInr * b.seats,
+      status: 'CONFIRMED',
+      tourTitle: target.tour.title,
+      startsAt: target.dep.startsAt,
+      language: target.dep.language,
+      pickupPointName: target.tour.pickupPointName,
+      departureStatus: target.dep.status,
+      ticket: {
+        ticketId: newTicketId,
+        departureId: target.dep.id,
+        qrPayload: makeMockQrToken(newTicketId, target.dep.id, expSec),
+        expiresAt: new Date(expSec * 1000).toISOString(),
+        status: 'ACTIVE',
+      },
+    };
+    STATE.bookings.unshift(replacement);
+    return replacement;
+  },
+
+  getPickup(departureId: string): PickupSnapshot {
+    const snap = STATE.pickups[departureId];
+    if (!snap) throw new Error('Pickup snapshot not found');
+    return { ...snap };
+  },
+
+  subscribePickup(departureId: string, cb: (snap: PickupSnapshot) => void): () => void {
+    if (!STATE.gpsListeners[departureId]) STATE.gpsListeners[departureId] = new Set();
+    STATE.gpsListeners[departureId].add(cb);
+    return () => {
+      STATE.gpsListeners[departureId]?.delete(cb);
+    };
+  },
+
+  startGps(departureId: string) {
+    const snap = STATE.pickups[departureId];
+    if (!snap) throw new Error('Departure not found');
+    if (STATE.gpsTimers[departureId]) clearInterval(STATE.gpsTimers[departureId]);
+    STATE.gpsStepIndex[departureId] = 0;
+
+    const emitStep = (idx: number) => {
+      const wps = snap.routeWaypoints.length ? snap.routeWaypoints : [{ lat: 9.4981, lng: 76.3388, label: 'Jetty' }];
+      const clamped = Math.min(idx, wps.length - 1);
+      const wp = wps[clamped];
+      const arrived = clamped >= wps.length - 1;
+      const nowIso = new Date().toISOString();
+      snap.pickupStatus = arrived ? 'ARRIVED' : 'EN_ROUTE';
+      snap.lastReportedLocation = {
+        lat: wp.lat,
+        lng: wp.lng,
+        headingDeg: (streamPickupFixture as any).payload?.headingDeg ?? 142,
+        speedKmh: arrived ? 0 : 22,
+        reportedAt: nowIso,
+      };
+      snap.etaMinutes = arrived ? 0 : (wps.length - 1 - clamped) * 3;
+      if (arrived) {
+        snap.confirmedArrivalAt = nowIso;
+        clearInterval(STATE.gpsTimers[departureId]);
+        delete STATE.gpsTimers[departureId];
+      }
+      snap.updatedAt = nowIso;
+      const found = findTourAndDep(departureId);
+      if (found) found.dep.pickupStatus = snap.pickupStatus;
+      notifyPickupListeners(departureId);
+    };
+
+    emitStep(0);
+    STATE.gpsTimers[departureId] = setInterval(() => {
+      const next = (STATE.gpsStepIndex[departureId] ?? 0) + 1;
+      STATE.gpsStepIndex[departureId] = next;
+      emitStep(next);
+    }, 3000);
+    return { started: true, departureId };
+  },
+
+  markArrived(departureId: string) {
+    if (STATE.gpsTimers[departureId]) {
+      clearInterval(STATE.gpsTimers[departureId]);
+      delete STATE.gpsTimers[departureId];
+    }
+    const snap = STATE.pickups[departureId];
+    if (!snap) throw new Error('Departure not found');
+    const wp = snap.routeWaypoints.at(-1) ?? { lat: snap.pickupPoint.lat, lng: snap.pickupPoint.lng, label: snap.pickupPoint.label };
+    const nowIso = new Date().toISOString();
+    snap.pickupStatus = 'ARRIVED';
+    snap.lastReportedLocation = { lat: wp.lat, lng: wp.lng, headingDeg: 0, speedKmh: 0, reportedAt: nowIso };
+    snap.etaMinutes = 0;
+    snap.confirmedArrivalAt = nowIso;
+    snap.updatedAt = nowIso;
+    const found = findTourAndDep(departureId);
+    if (found) {
+      found.dep.pickupStatus = 'ARRIVED';
+      found.dep.guideArrivedAt = nowIso;
+    }
+    notifyPickupListeners(departureId);
+    return { ...snap };
+  },
+
+  injectWeather(departureId: string, scenario: WeatherScenarioKind): WeatherEvaluationResponse {
+    const found = findTourAndDep(departureId);
+    if (!found) throw new Error('Departure not found');
+    const { tour, dep } = found;
+
+    const isSevere = scenario === 'RAIN' || scenario === 'HIGH_WIND' || scenario === 'ROUGH_SEA';
+    const decisionId = crypto.randomUUID();
+    const wx =
+      scenario === 'CLEAR'
+        ? { source: 'FIXTURE', rainMmPerHr: 0.4, windSpeedKnots: 7, waveHeightMeters: 0.4, visibilityKm: 12 }
+        : scenario === 'HIGH_WIND'
+          ? { source: 'FIXTURE', rainMmPerHr: 11, windSpeedKnots: 31, waveHeightMeters: 1.9, visibilityKm: 3.0 }
+          : scenario === 'ROUGH_SEA'
+            ? { source: 'FIXTURE', rainMmPerHr: 14, windSpeedKnots: 26, waveHeightMeters: 2.5, visibilityKm: 2.2 }
+            : { source: 'FIXTURE', rainMmPerHr: 28.5, windSpeedKnots: 29, waveHeightMeters: 2.3, visibilityKm: 1.8 };
+
+    const riskScore = isSevere ? 92 : 14;
+    const executedAction = isSevere ? 'CANCELLED' : 'NONE';
+    const recommendedAction = isSevere ? 'CANCEL' : 'PROCEED';
+
+    if (isSevere && dep.status !== 'CANCELLED') {
+      dep.status = 'CANCELLED';
+      for (const b of STATE.bookings) {
+        if (b.departureId === dep.id && b.status === 'CONFIRMED') {
+          b.status = 'CANCELLED';
+          b.departureStatus = 'CANCELLED';
+          if (b.ticket) b.ticket.status = 'REVOKED';
+          STATE.notifications.unshift({
+            id: crypto.randomUUID(),
+            userId: b.userId,
+            bookingId: b.id,
+            channel: 'IN_APP',
+            title: 'Weather Cancellation Alert — 1-Tap Swap Ready',
+            body: `${tour.title} cancelled (${scenario}). Choose a free reschedule or instant refund.`,
+            read: false,
+            createdAt: new Date().toISOString(),
+          });
+          STATE.sinkMessages.unshift({
+            id: crypto.randomUUID(),
+            channel: 'MOCK_SMS',
+            recipient: 'tourist@keralatours.demo',
+            subject: `Departure Cancelled (${scenario})`,
+            body: `${tour.title} cancelled due to ${scenario}. Open app for 1-tap swap.`,
+            sentAt: new Date().toISOString(),
+          });
+        }
+      }
+    }
+
+    const record = {
+      id: decisionId,
+      departure_id: dep.id,
+      tour_title: tour.title,
+      agent_mode: 'SIMULATION' as const,
+      model_name: 'deterministic-sim-v1',
+      recommended_action: recommendedAction,
+      executed_action: executedAction,
+      decision_action: isSevere ? 'EXECUTED' : 'RECOMMENDED',
+      confidence: isSevere ? 0.94 : 0.91,
+      rationale: isSevere
+        ? `SIMULATION: Deterministic ${tour.category} thresholds breached (${scenario}). Auto-cancelled departure & notified travellers.`
+        : `SIMULATION: Conditions clear; safe to proceed.`,
+      weather_snapshot: wx,
+      risk_evaluation: {
+        riskScore,
+        riskLevel: isSevere ? 'CRITICAL' : 'LOW',
+        hardThresholdBreached: isSevere,
+        breachedRules: isSevere ? [`HARD_${scenario}_THRESHOLD_BREACHED`] : [],
+      },
+      tool_calls: [
+        { tool: 'get_weather_forecast', input: { location: tour.locationName }, output: wx },
+        { tool: 'get_departure_risk', input: { departureId: dep.id }, output: { riskScore, hardThresholdBreached: isSevere } },
+        ...(isSevere ? [{ tool: 'cancel_departure', input: { departureId: dep.id, reason: scenario }, output: { cancelled: true } }] : []),
+      ],
+      admin_override_action: null,
+      created_at: new Date().toISOString(),
+    };
+    STATE.decisions.unshift(record);
+
+    return {
+      decisionId,
+      departureId: dep.id,
+      agentMode: 'SIMULATION',
+      modelName: 'deterministic-sim-v1',
+      recommendedAction,
+      executedAction,
+      confidence: record.confidence,
+      riskScore,
+      rationale: record.rationale,
+      toolTrace: record.tool_calls,
+      createdAt: record.created_at,
+    };
+  },
+
+  overrideDecision(decisionId: string, action: 'APPROVE_CANCEL' | 'KEEP_ACTIVE', reason: string) {
+    const dec = STATE.decisions.find((d) => d.id === decisionId);
+    if (!dec) throw new Error('Decision not found');
+    dec.admin_override_action = action;
+    dec.decision_action = 'OVERRIDDEN';
+    if (action === 'APPROVE_CANCEL') {
+      dec.executed_action = 'CANCELLED';
+      const found = findTourAndDep(dec.departure_id);
+      if (found) found.dep.status = 'CANCELLED';
+    }
+    STATE.auditLogs.unshift({
+      id: crypto.randomUUID(),
+      actor_role: 'ADMIN',
+      action: 'AI_DECISION_OVERRIDE',
+      target_type: 'AI_DECISION',
+      target_id: decisionId,
+      created_at: new Date().toISOString(),
+    });
+    return { decisionId, action, reason };
+  },
+
+  guideDepartures() {
+    const rows: any[] = [];
+    for (const t of STATE.tours) {
+      for (const d of t.departures) {
+        const manifest = STATE.bookings
+          .filter((b) => b.departureId === d.id && (b.status === 'CONFIRMED' || b.status === 'CHECKED_IN'))
+          .map((b) => ({
+            booking_id: b.id,
+            guest_name: b.userId === DEMO_IDS.users.touristLiam ? 'Liam Mercer' : 'Ananya Nair',
+            seats: b.seats,
+            booking_status: b.status,
+            ticket_id: b.ticket?.ticketId ?? null,
+            ticket_status: b.ticket?.status ?? null,
+          }));
+        rows.push({
+          id: d.id,
+          tour_title: t.title,
+          pickup_point_name: t.pickupPointName,
+          starts_at: d.startsAt,
+          language: d.language,
+          status: d.status,
+          pickup_status: d.pickupStatus,
+          guide_arrived_at: d.guideArrivedAt,
+          manifest,
+        });
+      }
+    }
+    return rows;
+  },
+
+  verifyCheckin(departureId: string, qrPayload: string): { result: CheckinOutcome; ticketId: string | null; seats: number | null; checkedInAt: string | null } {
+    try {
+      const normalized = qrPayload.replace(/-/g, '+').replace(/_/g, '/');
+      const parsed = JSON.parse(atob(normalized)) as { t: string; d: string; exp: number; s: string };
+      if (!parsed.t || !parsed.d || !parsed.s || parsed.s.startsWith('00')) {
+        return { result: 'INVALID_SIGNATURE', ticketId: parsed.t ?? null, seats: null, checkedInAt: null };
+      }
+      if (parsed.exp * 1000 < Date.now()) {
+        return { result: 'EXPIRED', ticketId: parsed.t, seats: null, checkedInAt: null };
+      }
+      if (parsed.d !== departureId) {
+        return { result: 'WRONG_DEPARTURE', ticketId: parsed.t, seats: null, checkedInAt: null };
+      }
+      const found = findTourAndDep(departureId);
+      if (found?.dep.status === 'CANCELLED') {
+        return { result: 'CANCELLED_DEPARTURE', ticketId: parsed.t, seats: null, checkedInAt: null };
+      }
+      if (STATE.usedTickets.has(parsed.t)) {
+        return { result: 'ALREADY_USED', ticketId: parsed.t, seats: null, checkedInAt: null };
+      }
+      STATE.usedTickets.add(parsed.t);
+      const booking = STATE.bookings.find((b) => b.ticket?.ticketId === parsed.t);
+      if (booking) {
+        booking.status = 'CHECKED_IN';
+        if (booking.ticket) booking.ticket.status = 'USED';
+      }
+      return {
+        result: 'VALID',
+        ticketId: parsed.t,
+        seats: booking?.seats ?? 1,
+        checkedInAt: new Date().toISOString(),
+      };
+    } catch {
+      return { result: 'INVALID_SIGNATURE', ticketId: null, seats: null, checkedInAt: null };
+    }
+  },
+
+  triggerMissingGuide() {
+    STATE.clockOffsetMins += 25;
+    const dep = findTourAndDep(DEMO_IDS.departures.trivandrumMissingGuide)?.dep;
+    if (dep && !dep.missingGuideAlerted) {
+      dep.missingGuideAlerted = true;
+      const alert = {
+        id: crypto.randomUUID(),
+        departure_id: dep.id,
+        alert_type: 'MISSING_GUIDE_30M',
+        severity: 'CRITICAL',
+        message: 'No guide check-in recorded within 30 mins of start for Trivandrum Heritage Fort Walk.',
+        created_at: new Date().toISOString(),
+      };
+      STATE.alerts.unshift(alert);
+      STATE.auditLogs.unshift({
+        id: crypto.randomUUID(),
+        actor_role: 'SYSTEM',
+        action: 'MISSING_GUIDE_30M_ALERT',
+        target_type: 'DEPARTURE',
+        target_id: dep.id,
+        created_at: new Date().toISOString(),
+      });
+    }
+    return { demoClockOffsetMins: STATE.clockOffsetMins, alerts: STATE.alerts };
+  },
+
+  runLegacyImport(filename?: string, content?: string) {
+    const file = filename || `java_office_export_${Date.now()}.csv`;
+    const rows = content ? content.trim().split(/\r?\n/).length - 1 : 3;
+    const failed = content ? (content.includes('-') ? 1 : 0) : 1;
+    const imported = Math.max(0, rows - failed);
+    STATE.legacyFiles.unshift({
+      id: crypto.randomUUID(),
+      filename: file,
+      sha256: Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('') + '...mock',
+      rows_total: rows,
+      rows_imported: imported,
+      rows_failed: failed,
+      imported_at: new Date().toISOString(),
+    });
+    if (failed > 0) {
+      STATE.legacyDeadLetters.unshift({
+        id: crypto.randomUUID(),
+        filename: file,
+        row_number: rows + 1,
+        error_reason: 'seats: Invalid negative seat count (-3)',
+      });
+    }
+    return { filename: file, imported, deadLetters: failed };
+  },
+
+  triggerDemo(scenario: DemoScenario, departureId?: string) {
+    const depId = departureId ?? DEMO_IDS.departures.alleppeyMorning;
+    switch (scenario) {
+      case 'RESET_DEMO':
+        return this.resetDemo();
+      case 'START_PICKUP_BUS':
+        return this.startGps(depId);
+      case 'MARK_PICKUP_ARRIVED':
+        return this.markArrived(depId);
+      case 'INJECT_ALLEPPEY_RAIN':
+        return this.injectWeather(depId, 'RAIN');
+      case 'ADVANCE_CLOCK_MISSING_GUIDE':
+        return this.triggerMissingGuide();
+      case 'RUN_LEGACY_CSV_SYNC':
+        return this.runLegacyImport();
+    }
+  },
+
+  getAdminDecisions: () => STATE.decisions,
+  getAdminAlerts: () => STATE.alerts,
+  getAdminAuditLogs: () => STATE.auditLogs,
+  getAdminLegacyStatus: () => ({ files: STATE.legacyFiles, deadLetters: STATE.legacyDeadLetters }),
+  getNotifications: () => STATE.notifications,
+  getSinkMessages: () => STATE.sinkMessages,
+};
