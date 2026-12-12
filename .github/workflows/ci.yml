@@ -3,6 +3,11 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
@@ -23,6 +28,64 @@ jobs:
       - run: pnpm build
       - name: Compile Java legacy office simulator
         run: mkdir -p services/legacy-java-office/out && javac -d services/legacy-java-office/out services/legacy-java-office/src/LegacyOfficeServer.java
+      - name: Compile prompt-layout Java booking office (release 17)
+        run: mkdir -p legacy/java-booking-office/out && javac --release 17 -d legacy/java-booking-office/out legacy/java-booking-office/src/LegacyBookingOffice.java
+      - name: Validate Stage 0 contract proposal
+        run: node packages/contracts/scripts/validate.mjs
+      - name: Validate monitoring JSON artifacts
+        run: node -e "JSON.parse(require('fs').readFileSync('infra/monitoring/grafana/dashboards/excursions-overview.json','utf8')); JSON.parse(require('fs').readFileSync('infra/debezium/postgres-connector.json','utf8')); console.log('json-ok')"
+
+  integration:
+    # Real stores via service containers + compose health. The unit suite is
+    # DB-mocked; this job additionally proves the SQL seed applies twice
+    # (idempotency) against a live Postgres.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: excursions
+          POSTGRES_PASSWORD: ci_postgres_dev_only
+          POSTGRES_DB: excursions_db
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U excursions -d excursions_db"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      mongodb:
+        image: mongo:7
+        ports: ['27017:27017']
+        options: >-
+          --health-cmd "mongosh --eval \"db.adminCommand('ping')\""
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://excursions:ci_postgres_dev_only@localhost:5432/excursions_db
+      REDIS_URL: redis://localhost:6379
+      MONGO_URI: mongodb://localhost:27017/excursions_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - name: Apply schema + seed twice (idempotency proof)
+        run: |
+          PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/001_init.sql
+          PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/002_prompt_tables.sql
+          PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/seed.sql
+          PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/seed.sql
+      - name: Compose config (all profiles) parses
+        run: make profiles-check
+      - run: pnpm test
 
   security-scans:
     runs-on: ubuntu-latest
@@ -34,9 +97,56 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Trivy vulnerability & config scan
+      - name: Semgrep SAST (auto config)
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: auto
+      - name: Trivy vulnerability & config scan (fs)
         uses: aquasecurity/trivy-action@0.28.0
         with:
           scan-type: fs
           scan-ref: .
           severity: CRITICAL,HIGH
+          exit-code: '1'
+
+  trivy-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build catalog-booking image
+        run: docker build -f infra/docker/Dockerfile.node --build-arg PKG_DIR=services/catalog-booking -t excursions-catalog-booking:ci .
+      - name: Trivy image scan (HIGH+ fails)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: excursions-catalog-booking:ci
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+  codeql:
+    # Suppression note: CodeQL advanced setup requires GitHub code security
+    # eligibility on private repos; on public repos this job runs as-is. If
+    # the repo is private without GHAS, this job will fail at init - in that
+    # case disable it explicitly (do not silently skip analysis).
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Initialize CodeQL (JavaScript/TypeScript)
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          build-mode: manual
+      - run: pnpm install --frozen-lockfile || pnpm install
+      - run: pnpm build
+      - name: Analyze
+        uses: github/codeql-action/analyze@v3
