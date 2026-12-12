@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import type { Pool } from 'pg';
 import { OutboxRelay, StructuredLogger, createEventEnvelope, createPgPool, insertOutboxEvent } from '@excursions/observability';
-import { parseLegacyCsv } from './csv-parser.js';
+import { buildErrorsCsv, parseLegacyCsv } from './csv-parser.js';
 
 @Injectable()
 export class LegacySyncService implements OnModuleInit, OnModuleDestroy {
@@ -42,10 +42,39 @@ export class LegacySyncService implements OnModuleInit, OnModuleDestroy {
     const results = [];
     for (const file of files) {
       const content = readFileSync(join(this.outboxDir, file), 'utf8');
-      results.push(await this.importCsvContent(file, content));
+      const result = await this.importCsvContent(file, content);
+      results.push(result);
+      this.moveProcessedFile(file, content, result);
     }
     await this.exportReconciledManifest();
     return { filesProcessed: results.length, results };
+  }
+
+  /**
+   * Move a polled file out of the outbox: /processed on clean import or
+   * checksum-duplicate skip, /failed (+ sibling .errors.csv) when the import
+   * produced dead letters. Env: LEGACY_PROCESSED_DIR / LEGACY_FAILED_DIR,
+   * defaulting to siblings of the outbox directory.
+   */
+  moveProcessedFile(
+    file: string,
+    content: string,
+    result: { skippedDuplicate?: boolean; deadLetters?: number },
+  ): string {
+    const base = dirname(this.outboxDir);
+    const processedDir = process.env.LEGACY_PROCESSED_DIR ?? join(base, 'processed');
+    const failedDir = process.env.LEGACY_FAILED_DIR ?? join(base, 'failed');
+    const hasFailures = !result.skippedDuplicate && (result.deadLetters ?? 0) > 0;
+    const destDir = hasFailures ? failedDir : processedDir;
+    mkdirSync(destDir, { recursive: true });
+    const src = join(this.outboxDir, file);
+    const dest = join(destDir, basename(file));
+    renameSync(src, dest);
+    if (hasFailures) {
+      const parsed = parseLegacyCsv(content);
+      writeFileSync(join(destDir, `${basename(file)}.errors.csv`), buildErrorsCsv(parsed.invalidRows), 'utf8');
+    }
+    return dest;
   }
 
   async importCsvContent(filename: string, content: string) {

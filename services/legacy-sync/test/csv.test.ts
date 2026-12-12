@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DEMO_IDS } from '@excursions/shared-types';
-import { parseLegacyCsv } from '../src/csv-parser.js';
+import { buildErrorsCsv, parseLegacyCsv } from '../src/csv-parser.js';
 import { LegacySyncService } from '../src/legacy-sync.service.js';
 
 describe('Slice 5: Legacy CSV Validation, Idempotency & Dead-Letter Routing', () => {
@@ -54,5 +57,49 @@ describe('Slice 5: Legacy CSV Validation, Idempotency & Dead-Letter Routing', ()
     expect(idemRes.skippedDuplicate).toBe(false);
     expect(idemRes.imported).toBe(1);
     expect(updateSeatsSpy).not.toHaveBeenCalled();
+  });
+
+  it('builds an errors CSV containing only parser-invalid rows with reasons', () => {
+    const parsed = parseLegacyCsv(
+      [
+        'external_ref,departure_id,guest_email,guest_name,seats,amount_inr,language',
+        `JAVA-BAD,${DEMO_IDS.departures.alleppeyCoveredAlt},not-an-email,Bad Row,-2,0,en`,
+      ].join('\n'),
+    );
+    const csv = buildErrorsCsv(parsed.invalidRows);
+    expect(csv.startsWith('row_number,error_reason,external_ref')).toBe(true);
+    expect(csv).toContain('JAVA-BAD');
+    expect(csv).toContain('guest_email');
+    expect(csv.trim().split('\n')).toHaveLength(2);
+  });
+
+  it('pollDirectory moves a checksum-duplicate file to processed/ and empties the outbox', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'legacy-sync-'));
+    const outboxDir = join(root, 'outbox');
+    const inboxDir = join(root, 'inbox');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(outboxDir, { recursive: true });
+    const csv = [
+      'external_ref,departure_id,guest_email,guest_name,seats,amount_inr,language',
+      `JAVA-DUP,${DEMO_IDS.departures.alleppeyCoveredAlt},ravi@example.com,Ravi Menon,1,1850,en`,
+    ].join('\n');
+    writeFileSync(join(outboxDir, 'dup.csv'), csv, 'utf8');
+
+    const svc = Object.create(LegacySyncService.prototype) as any;
+    svc.outboxDir = outboxDir;
+    svc.inboxDir = inboxDir;
+    svc.redis = { keys: vi.fn(async () => []), set: vi.fn(), del: vi.fn() };
+    svc.pool = {
+      query: vi.fn(async (sql: string) =>
+        sql.includes('legacy_import_files') ? { rows: [{ id: 'already-imported' }] } : { rows: [] },
+      ),
+    };
+
+    const res = await svc.pollDirectory();
+    expect(res.filesProcessed).toBe(1);
+    expect(res.results[0].skippedDuplicate).toBe(true);
+    expect(existsSync(join(outboxDir, 'dup.csv'))).toBe(false);
+    expect(existsSync(join(root, 'processed', 'dup.csv'))).toBe(true);
+    expect(readFileSync(join(root, 'processed', 'dup.csv'), 'utf8')).toBe(csv);
   });
 });
