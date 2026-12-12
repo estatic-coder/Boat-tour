@@ -1,0 +1,402 @@
+openapi: 3.1.0
+info:
+  title: Kerala Excursions Platform — BFF API
+  version: 0.1.0
+  description: >
+    Frozen Phase 0 BFF contract serving web-shell and Module Federation MFEs
+    (mfe-tour-search, mfe-live-pickup, mfe-guide-checkin).
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local Docker Compose BFF
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Role:
+      type: string
+      enum: [TOURIST, GUIDE, ADMIN]
+    TourCategory:
+      type: string
+      enum: [BOAT, HIKE, CITY_WALK]
+    DepartureStatus:
+      type: string
+      enum: [SCHEDULED, BOARDING, EN_ROUTE, ARRIVED, COMPLETED, CANCELLED]
+    PickupStatus:
+      type: string
+      enum: [NOT_STARTED, EN_ROUTE, ARRIVED]
+    BookingStatus:
+      type: string
+      enum: [PENDING_PAYMENT, CONFIRMED, CANCELLED, RESCHEDULED, REFUNDED, CHECKED_IN]
+    TourSummary:
+      type: object
+      required: [id, slug, title, category, locationName, languages, priceInr, durationMins]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        title: { type: string }
+        category: { $ref: '#/components/schemas/TourCategory' }
+        locationName: { type: string }
+        pickupPointName: { type: string }
+        pickupLat: { type: number }
+        pickupLng: { type: number }
+        languages:
+          type: array
+          items: { type: string, enum: [en, ml, hi, fr] }
+        priceInr: { type: integer }
+        durationMins: { type: integer }
+        coverPhotoUrl: { type: string }
+        avgRating: { type: number }
+    DepartureSummary:
+      type: object
+      required: [id, tourId, startsAt, capacity, seatsRemaining, status, pickupStatus, language]
+      properties:
+        id: { type: string, format: uuid }
+        tourId: { type: string, format: uuid }
+        guideId: { type: string, format: uuid }
+        guideName: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        language: { type: string, enum: [en, ml, hi, fr] }
+        capacity: { type: integer }
+        seatsRemaining: { type: integer }
+        status: { $ref: '#/components/schemas/DepartureStatus' }
+        pickupStatus: { $ref: '#/components/schemas/PickupStatus' }
+        guideArrivedAt: { type: string, format: date-time, nullable: true }
+    CreateBookingRequest:
+      type: object
+      required: [departureId, seats, paymentMethod]
+      properties:
+        departureId: { type: string, format: uuid }
+        seats: { type: integer, minimum: 1, maximum: 8 }
+        paymentMethod: { type: string, enum: [MOCK_UPI, MOCK_CARD] }
+        simulatePaymentFailure: { type: boolean, default: false }
+    QrTicketDto:
+      type: object
+      required: [ticketId, departureId, qrPayload, expiresAt, status]
+      properties:
+        ticketId: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        qrPayload:
+          type: string
+          description: Base64URL JSON {t, d, exp, n, s} with HMAC-SHA256 signature; zero PII
+        expiresAt: { type: string, format: date-time }
+        status: { type: string, enum: [ACTIVE, USED, REVOKED, EXPIRED] }
+    BookingResponse:
+      type: object
+      required: [id, departureId, seats, totalInr, status]
+      properties:
+        id: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        seats: { type: integer }
+        totalInr: { type: integer }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        ticket: { $ref: '#/components/schemas/QrTicketDto' }
+    PickupSnapshot:
+      type: object
+      required: [departureId, pickupStatus, pickupPoint, lastReportedLocation, updatedAt]
+      properties:
+        departureId: { type: string, format: uuid }
+        pickupStatus: { $ref: '#/components/schemas/PickupStatus' }
+        pickupPoint:
+          type: object
+          properties:
+            lat: { type: number }
+            lng: { type: number }
+            label: { type: string }
+        lastReportedLocation:
+          type: object
+          nullable: true
+          properties:
+            lat: { type: number }
+            lng: { type: number }
+            headingDeg: { type: number }
+            speedKmh: { type: number }
+            reportedAt: { type: string, format: date-time }
+        confirmedArrivalAt: { type: string, format: date-time, nullable: true }
+        etaMinutes: { type: integer, nullable: true }
+        updatedAt: { type: string, format: date-time }
+    WeatherEvaluationResponse:
+      type: object
+      required: [decisionId, departureId, agentMode, recommendedAction, executedAction, confidence, riskScore, rationale, toolTrace]
+      properties:
+        decisionId: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        agentMode: { type: string, enum: [GEMINI, SIMULATION] }
+        recommendedAction: { type: string, enum: [PROCEED, MONITOR, CANCEL] }
+        executedAction: { type: string, enum: [NONE, CANCELLED] }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        riskScore: { type: number, minimum: 0, maximum: 100 }
+        rationale: { type: string }
+        toolTrace:
+          type: array
+          items: { type: object }
+    RebookOrRefundRequest:
+      type: object
+      required: [choice]
+      properties:
+        choice: { type: string, enum: [REBOOK, REFUND] }
+        targetDepartureId: { type: string, format: uuid, nullable: true }
+    CheckinVerifyRequest:
+      type: object
+      required: [departureId, qrPayload]
+      properties:
+        departureId: { type: string, format: uuid }
+        qrPayload: { type: string }
+    CheckinVerifyResponse:
+      type: object
+      required: [result, ticketId, seats]
+      properties:
+        result:
+          type: string
+          enum: [VALID, ALREADY_USED, EXPIRED, INVALID_SIGNATURE, WRONG_DEPARTURE, CANCELLED_DEPARTURE]
+        ticketId: { type: string, format: uuid, nullable: true }
+        seats: { type: integer, nullable: true }
+        checkedInAt: { type: string, format: date-time, nullable: true }
+
+paths:
+  /health:
+    get:
+      summary: Aggregate health of BFF, Postgres, MongoDB, Redis, Redpanda, and services
+      responses:
+        '200': { description: Healthy }
+
+  /auth/login:
+    post:
+      summary: Authenticate user and issue JWT (seeded Tourist/Guide/Admin demo accounts supported)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200': { description: JWT access token + user profile }
+
+  /tours:
+    get:
+      summary: Search & filter tours with live departure seat counts (Redis cached)
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: sameDay, in: query, schema: { type: boolean } }
+        - { name: language, in: query, schema: { type: string, enum: [en, ml, hi, fr] } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/TourCategory' } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: List of tours with matching departures
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TourSummary' }
+
+  /tours/{tourId}:
+    get:
+      summary: Tour detail including departures (Postgres/Redis), photos and reviews (MongoDB)
+      parameters:
+        - { name: tourId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Tour detail payload }
+
+  /bookings:
+    get:
+      summary: List bookings for authenticated Tourist (or all for Admin)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: User bookings }
+    post:
+      summary: Atomically reserve Redis seats, run idempotent mock payment, issue HMAC QR ticket
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBookingRequest' }
+      responses:
+        '201':
+          description: Booking confirmed with QR ticket
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingResponse' }
+        '409': { description: Sold out / insufficient seats }
+
+  /bookings/{bookingId}/alternatives:
+    get:
+      summary: Find compatible alternative departures for a cancelled/affected booking
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: bookingId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Ranked compatible departures }
+
+  /bookings/{bookingId}/rebook-or-refund:
+    post:
+      summary: Execute explicit tourist choice to rebook onto an alternative or refund in full
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: bookingId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RebookOrRefundRequest' }
+      responses:
+        '200': { description: Updated booking / refund receipt }
+
+  /departures/{departureId}/pickup:
+    get:
+      summary: Current pickup snapshot (pickup point, last reported GPS, arrival status)
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Pickup snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickupSnapshot' }
+
+  /departures/{departureId}/pickup/stream:
+    get:
+      summary: Server-Sent Events stream for live pickup coordinates and departure status changes
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: text/event-stream }
+
+  /guide/departures:
+    get:
+      summary: Guide's assigned departures and guest manifests (Guide/Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Guide departures }
+
+  /guide/checkin/verify:
+    post:
+      summary: Verify and consume a tourist HMAC QR ticket (single-use replay protected)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: query, required: false, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckinVerifyRequest' }
+      responses:
+        '200':
+          description: Verification outcome
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckinVerifyResponse' }
+
+  /guide/departures/{departureId}/arrive:
+    post:
+      summary: Guide confirms arrival at pickup point (emits guide.arrived)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Arrival confirmed }
+
+  /admin/weather/evaluate/{departureId}:
+    post:
+      summary: Trigger Weather AI evaluation for a departure (Admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: AI decision trace and outcome
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeatherEvaluationResponse' }
+
+  /admin/weather/decisions/{decisionId}/override:
+    post:
+      summary: Admin overrides or approves an AI weather recommendation
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: decisionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, reason]
+              properties:
+                action: { type: string, enum: [APPROVE_CANCEL, KEEP_ACTIVE] }
+                reason: { type: string }
+      responses:
+        '200': { description: Override persisted and events emitted }
+
+  /admin/alerts:
+    get:
+      summary: List operational alerts (e.g., 30-min missing-guide alerts, weather flags)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Alerts list }
+
+  /admin/audit-logs:
+    get:
+      summary: Query immutable audit logs (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Audit log entries }
+
+  /admin/legacy/import:
+    post:
+      summary: Trigger legacy CSV sync / upload CSV batch (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Import summary + dead-letter count }
+
+  /admin/legacy/status:
+    get:
+      summary: List imported legacy files (SHA-256) and dead-letter rows (Admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200': { description: Legacy sync status }
+
+  /admin/demo/trigger:
+    post:
+      summary: Admin-only Demo Control Panel actions (reset, start/arrive GPS, inject rain, advance clock, trigger legacy CSV)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scenario]
+              properties:
+                scenario:
+                  type: string
+                  enum:
+                    - RESET_DEMO
+                    - START_PICKUP_BUS
+                    - MARK_PICKUP_ARRIVED
+                    - INJECT_ALLEPPEY_RAIN
+                    - ADVANCE_CLOCK_MISSING_GUIDE
+                    - RUN_LEGACY_CSV_SYNC
+                departureId: { type: string, format: uuid }
+      responses:
+        '200': { description: Scenario executed }

@@ -1,0 +1,47 @@
+# Technical Decisions (ADRs)
+
+## ADR-001: Project Isolation Inside `/home/zeraphynx/Projects/excursions-platform`
+- **Context**: `/home/zeraphynx/Projects` is a parent directory housing multiple unrelated projects and an unrelated `.git` remote (`Amazon_ML_Challenge.git`).
+- **Decision**: Place all Project #07 files inside `/home/zeraphynx/Projects/excursions-platform/` with its own git repository (initialized on approval).
+- **Consequences**: Prevents accidental commits to unrelated repos and keeps `AGENTS.md`, `docker-compose.yml`, and `docs/` self-contained.
+
+## ADR-002: Vite Module Federation (`@originjs/vite-plugin-federation`) for MFEs
+- **Context**: Brief specifies splitting the frontend into Tour Search MFE, Live Pickup Map MFE, and Guide Check-In MFE behind a BFF, using React + Vite + Tailwind.
+- **Decision**: Use `web-shell` as the host app loading three remote Vite MFEs (`mfe-tour-search`, `mfe-live-pickup`, `mfe-guide-checkin`) sharing React/React-DOM singletons and a common `packages/ui-kit` Tailwind component library.
+- **Trade-offs**: MFEs add build/CORS wiring overhead versus a single SPA, so contracts and ports (`5173` shell, `5174` search, `5175` pickup, `5176` checkin) are fixed early in Slice 0. In Docker/prod preview, remotes are served as built static `remoteEntry.js` bundles for deterministic reliability during the 3-minute demo.
+
+## ADR-003: NestJS BFF + Modular Domain Services
+- **Context**: Stack requires NestJS services and a BFF separating frontend aggregation/auth from domain ownership.
+- **Decision**: Run `apps/bff` (port `3000`) plus four focused NestJS services (`catalog-booking:3001`, `tracking-ops:3002`, `weather-ai:3003`, `legacy-sync:3004`). Services share DTOs via `packages/shared-types`.
+- **Rationale**: Clear ownership boundaries per workstream while keeping memory footprint manageable under Docker Compose (4 small Node processes vs. 10+ microservices).
+
+## ADR-004: Polyglot Data Ownership (Postgres + MongoDB + Redis + Redpanda)
+- **Postgres**: ACID ledger for `users`, `tours`, `departures`, `bookings`, `payments`, `refunds`, `tickets`, `checkins`, `ai_decisions`, `admin_alerts`, `audit_logs`, `outbox_events`, `processed_events`, `legacy_import_files`, `legacy_dead_letters`.
+- **MongoDB**: Append/document workloads (`tour_photos`, `reviews`, `gps_logs`, `notifications_log`).
+- **Redis**: Atomic seat availability (`seats:dep:{id}`), catalog read-through cache (TTL 60s, invalidated on tour/booking change), latest GPS position (`pickup:latest:{depId}`), rate-limiting, demo clock offset.
+- **Redpanda**: Lightweight Kafka-compatible broker without ZooKeeper/JVM bloat, ideal for local Docker Compose.
+
+## ADR-005: Atomic Redis Lua Seat Decrement with Compensation
+- **Context**: Concurrent bookings on final seats must never oversell.
+- **Decision**: Execute an atomic Redis Lua script (`GET` → check `>= qty` → `DECRBY qty`) before creating the Postgres booking + payment, paired with a compensation Lua `INCRBY` if payment/DB commit fails, and a Postgres `CHECK (seats_remaining >= 0)` constraint as a second line of defense.
+- **Rationale**: Satisfies both high-concurrency Redis seat gating and relational durability.
+
+## ADR-006: Transactional Outbox First; Debezium CDC as P2 Profile
+- **Context**: Event streaming + CDC on tour status and seat bookings is in the brief, while the prompt explicitly mandates outbox first and Debezium CDC only as P2.
+- **Decision**: Implement `outbox_events` in Postgres + polling relay to Redpanda in Slice 1. Label it accurately as **Transactional Outbox** everywhere. Defer Debezium Connect to a P2 `--profile cdc` Compose profile.
+
+## ADR-007: HMAC-SHA256 Compact QR Payload + Single-Use Check-In
+- **Context**: QR tickets must work fast at boat/bus boarding without exposing PII or payment data, and must resist tampering and replay.
+- **Decision**: Encode compact JSON/Base64URL `{ t: ticketId, d: departureId, exp, n: nonce, s: hmacSha256 }` (no name, email, phone, or card info). Server verifies HMAC, expiry, departure match, and `tickets.status === 'ACTIVE'`, atomically transitioning to `USED` inside a Postgres transaction with row lock (`FOR UPDATE`).
+
+## ADR-008: Deterministic Risk Engine + Tool-Using Gemini Agent with `SIMULATION` Mode
+- **Context**: `GEMINI_API_KEY` is currently absent in the environment, and AI decisions must be safe, auditable, and never hallucinate sensor readings or auto-rebook customers.
+- **Decision**:
+  1. Weather data comes from Open-Meteo (forecast + marine API) with deterministic Kerala fixtures fallback.
+  2. Risk scoring is 100% deterministic in TypeScript using per-tour-type threshold config (`boat`, `hike`, `city_walk`).
+  3. The Gemini agent (via `@google/genai` for `AIza...` keys, or OpenRouter OpenAI-compatible tool-calling at `https://openrouter.ai/api/v1/chat/completions` for `sk-or-v1-...` keys, with model from `GEMINI_MODEL` env var) calls the 5 strict Zod-validated tools. When no key is configured or the provider is unreachable, a deterministic scripted agent executes through the exact same tool interface and persists `mode: "SIMULATION"`, visibly badged `SIMULATION` in UI and logs.
+  4. Hard threshold breach + `policyAutoCancel=true` → autonomous `cancel_departure`; otherwise recommend-only for Admin approval. Customer rebook/refund executes strictly upon explicit customer click.
+
+## ADR-009: Real Java Legacy Office Simulator + CSV Sync
+- **Context**: Brief requires a legacy-system integration diagram (on-prem Java booking office, CSV exports) and Slice 5 implements it. JDK (`java`/`javac`) is available locally.
+- **Decision**: Build a minimal Java console/HTTP app (`services/legacy-java-office`) producing realistic Kerala booking office CSV exports and ingesting reconciled manifest CSVs, paired with `services/legacy-sync` (SHA-256 checksum deduplication, row validation, `external_ref` idempotent upsert, dead-letter table).
