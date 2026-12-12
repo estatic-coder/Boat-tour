@@ -1,4 +1,4 @@
-.PHONY: up down logs seed demo migrate test lint typecheck clean reset-demo build profiles-check
+.PHONY: up down logs seed demo migrate test lint typecheck clean reset-demo build profiles-check verify-live
 
 up:
 	docker compose up -d --build
@@ -46,3 +46,6 @@ reset-demo:
 profiles-check:
 	docker compose config >/dev/null && echo "compose default OK"
 	docker compose --profile cdc --profile monitoring config >/dev/null && echo "compose cdc+monitoring OK"
+
+verify-live:
+	bash infra/scripts/verify-live.sh
