@@ -144,4 +144,103 @@ describe('Slice 3: Deterministic Risk Engine, Weather AI Agent & Admin Override'
     expect(svc.cancelDepartureIdempotent).toHaveBeenCalledTimes(1);
     expect(queries.some((q) => q.includes('INSERT INTO audit_logs'))).toBe(true);
   });
+
+  it('executes OpenRouter Gemini tool-calling loop and blocks premature cancellation when hard threshold is not breached', async () => {
+    const prevKey = process.env.OPENROUTER_API_KEY;
+    const prevModel = process.env.GEMINI_MODEL;
+    const prevFetch = globalThis.fetch;
+
+    process.env.OPENROUTER_API_KEY = 'sk-or-v1-mocked-for-unit-test';
+    process.env.GEMINI_MODEL = 'google/gemini-2.5-flash';
+
+    let step = 0;
+    globalThis.fetch = vi.fn(async () => {
+      step += 1;
+      if (step === 1) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  tool_calls: [
+                    { id: 'c1', function: { name: 'get_weather_forecast', arguments: JSON.stringify({ location: 'Munnar', time: 'now' }) } },
+                    { id: 'c2', function: { name: 'get_departure_risk', arguments: JSON.stringify({ departureId: DEMO_IDS.departures.munnarSunrise }) } },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (step === 2) {
+        return new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  role: 'assistant',
+                  tool_calls: [
+                    { id: 'c3', function: { name: 'cancel_departure', arguments: JSON.stringify({ departureId: DEMO_IDS.departures.munnarSunrise, reason: 'LLM attempted premature cancel' }) } },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                role: 'assistant',
+                content: '{"recommendedAction":"MONITOR","confidence":0.6,"rationale":"Moderate mist, keep active for admin review."}',
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+
+    const cancelSpy = vi.fn(async () => ({ cancelled: true, alreadyCancelled: false }));
+    try {
+      const res = await runWeatherAgent({
+        departureId: DEMO_IDS.departures.munnarSunrise,
+        locationName: 'Munnar Hills, Kerala',
+        startsAtIso: new Date().toISOString(),
+        policyAutoCancel: true,
+        tools: {
+          get_weather_forecast: async () => ({
+            ...WEATHER_FIXTURES.MUNNAR_MIST_MODERATE,
+            locationName: 'Munnar Hills, Kerala',
+            timestamp: new Date().toISOString(),
+          }),
+          get_departure_risk: async ({ departureId }) =>
+            evaluateDeterministicRisk(
+              departureId,
+              'HIKE',
+              { ...WEATHER_FIXTURES.MUNNAR_MIST_MODERATE, locationName: 'Munnar Hills, Kerala', timestamp: new Date().toISOString() },
+              true,
+            ),
+          cancel_departure: cancelSpy,
+          find_alternative_departures: async () => ({ alternatives: [] }),
+        },
+      });
+
+      expect(res.agentMode).toBe('GEMINI');
+      expect(res.modelName).toBe('google/gemini-2.5-flash');
+      expect(res.executedAction).toBe('NONE');
+      expect(cancelSpy).not.toHaveBeenCalled();
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevKey === undefined) delete process.env.OPENROUTER_API_KEY;
+      else process.env.OPENROUTER_API_KEY = prevKey;
+      if (prevModel === undefined) delete process.env.GEMINI_MODEL;
+      else process.env.GEMINI_MODEL = prevModel;
+    }
+  });
 });

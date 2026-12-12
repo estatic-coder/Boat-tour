@@ -8,7 +8,7 @@ Every item is marked strictly based on observed execution in this session:
 | Frozen contracts (`openapi-bff.yaml`, `events.schema.json`, `data-model.md`) | **VERIFIED** | 6 domain events, BFF OpenAPI, ER diagram |
 | Monorepo `typecheck`, `lint`, `build` (12 workspace packages incl. 3 Vite MFEs) | **VERIFIED** | `pnpm typecheck && pnpm lint && pnpm build` exited `0` (`web-shell` CSS `30.02 kB` includes MFE utilities) |
 | Java Legacy Office compilation & HTTP smoke test | **VERIFIED** | `javac` compiled `LegacyOfficeServer.java`; live `/health` & `POST /export-batch` generated 3-row CSV |
-| Deterministic Vitest suite (`pnpm test`) | **VERIFIED** | 4 files, **11/11 tests passed** (Lua concurrency/comp, `Idempotency-Key` replay, QR sig/expiry/wrong-dep/replay, Weather risk/`SIMULATION`/recommend-only/admin override, alternatives, CSV SHA-256/`external_ref`/DLQ, RBAC) |
+| Deterministic Vitest suite (`pnpm test`) | **VERIFIED** | 6 files, **15/15 tests passed** (Lua concurrency/comp, `Idempotency-Key` replay, QR sig/expiry/wrong-dep/replay, `TrackingOpsService` check-in & 30m missing-guide alert, Weather risk/`SIMULATION`/OpenRouter tool loop/admin override, alternatives, CSV SHA-256/`external_ref`/DLQ, BFF demo triggers/rate-limit/RBAC) |
 | `make up` / Docker Compose boot + Postgres/Mongo/Redis/Redpanda health | **NOT VERIFIED** | Docker & Docker Compose unavailable in sandbox (`no docker.sock`) |
 | `make demo` end-to-end live DB/Redpanda seed & live SSE/Leaflet browser test | **NOT VERIFIED** | Requires Docker Compose stack |
 | Playwright E2E (`tests/e2e/workflows.spec.ts`) | **NOT VERIFIED** | Authored; requires Docker Compose stack + Chromium binary |
