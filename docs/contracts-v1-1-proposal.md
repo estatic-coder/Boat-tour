@@ -1,6 +1,6 @@
 # Contracts v1.1 Proposal (CR-002 follow-up) — NOT approved, do not implement yet
 
-Status: **PROPOSAL** (2026-12-12, OpenCode platform). Canonical today is
+Status: **IMPLEMENTED 2026-12-12** (additive v1.1, live-verified; tag `contracts-v1.1`) — originally proposed 2026-12-12. Canonical today is
 `contracts-v1` (`docs/contracts/*` + `packages/shared-types`, tagged).
 This doc proposes the smallest v1.1 delta: add the 4 missing event types to
 the **existing** v1 envelope. No envelope change, no removals.

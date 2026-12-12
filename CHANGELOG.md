@@ -44,6 +44,8 @@ All notable changes to this project will be documented in this file.
 - catalog-booking/tracking-ops/weather-ai `/internal/metrics` (DB-derived gauges per dashboard contract; +1 unit test each, suite 30/30). Prometheus panel queries verified live (bookings/seats/gps/checkins/weather series).
 - `docs/submission/demo-narrated.mp4`: 3m16s TTS (espeak-ng) narration of voice script over real screenshots incl. new admin-weather/alerts captures. Human voice rendition still manual.
 - catalog-booking Redis tour-cache hit/miss counters (`excursions_redis_*_total`): hit-rate Grafana panel now live (verified in Prometheus). Consumer-lag panel remains documented no-data pending exporter deployment.
+### Contracts v1.1 (2026-12-12)
+- Additive event types `booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`, `weather.decision.recorded` emitted from catalog/tracking/weather services (live-verified in `outbox_events`); schema + TS union extended. Repaired 2 pre-existing JSON syntax errors in canonical v1 schema (now parse-validated). Tagged `contracts-v1.1`.
 
 ## [0.3.0] - 2026-12-12
 ### Changed

@@ -364,6 +364,16 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
         await client.query(`UPDATE tickets SET status = 'USED' WHERE id = $1`, [tk.id]);
         await client.query(`UPDATE bookings SET status = 'CHECKED_IN' WHERE id = $1`, [tk.booking_id]);
         checkedInAt = new Date().toISOString();
+        await insertOutboxEvent(
+          client,
+          createEventEnvelope('ticket.checked_in', 'tracking-ops', tk.id, {
+            ticketId: tk.id,
+            departureId: tk.departure_id,
+            bookingId: tk.booking_id,
+            guideId: guideId ?? params.actorUserId,
+            checkedInAt,
+          }),
+        );
       }
 
       if (guideId) {
@@ -424,6 +434,20 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
          VALUES ($1, NULL, 'SYSTEM', 'MISSING_GUIDE_30M_ALERT', 'DEPARTURE', $2, $3::jsonb)`,
         [randomUUID(), dep.id, JSON.stringify({ offsetMins, message })],
       );
+      const emitClient = await this.pool.connect();
+      try {
+        await insertOutboxEvent(
+          emitClient,
+          createEventEnvelope('alert.missing_guide', 'tracking-ops', dep.id, {
+            departureId: dep.id,
+            tourTitle: dep.title,
+            startsAt: dep.starts_at.toISOString(),
+            alertedAt: new Date().toISOString(),
+          }),
+        );
+      } finally {
+        emitClient.release();
+      }
       created.push({ alertId, departureId: dep.id, message });
     }
     return created;

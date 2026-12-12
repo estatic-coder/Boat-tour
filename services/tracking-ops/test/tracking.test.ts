@@ -87,6 +87,7 @@ describe('Slice 4: Guide QR Check-In Replay Protection & 30-Min Missing-Guide Al
         }
         return { rows: [] };
       }),
+      connect: vi.fn(async () => ({ query: vi.fn(async () => ({ rows: [] })), release: vi.fn() })),
     };
 
     const res = await svc.advanceDemoClockAndScan(25);

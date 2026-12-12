@@ -133,6 +133,7 @@ describe('Slice 3: Deterministic Risk Engine, Weather AI Agent & Admin Override'
         }
         return { rows: [] };
       }),
+      connect: vi.fn(async () => ({ query: vi.fn(async () => ({ rows: [] })), release: vi.fn() })),
     };
 
     const approve = await svc.overrideDecision('dec-1', 'APPROVE_CANCEL', 'Manual safety call', DEMO_IDS.users.adminPriya);

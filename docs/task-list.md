@@ -42,7 +42,7 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] Java Docker image built + container smoke (non-root USER); security scans executed locally (gitleaks pass, Trivy 9→0 via overrides, Semgrep 25→0 via SHA pins/pnpm policies); automated demo WebMs recorded (`docs/recordings/` + `docs/submission/demo-walkthrough.webm`)
 - [x] `make verify-live` clean-slate: **ALL LIVE CHECKS PASSED** (after fixing env-leak / producer-disconnect / auto-seed ordering defects found by running it)
 - [x] legacy-sync `/internal/metrics` (DB gauges) + Prometheus scrape verified live + Grafana legacy panel; `verify-live` steps 7–8 (monitoring + CDC) — clean-slate **ALL PASSED**
-- [x] CR-002 v1.1 proposal drafted (`docs/contracts-v1-1-proposal.md`, additive 4 event types; awaiting owner approval)
+- [x] CR-002 v1.1 **implemented** (additive 4 event types + emissions, live-verified in outbox; schema typo repairs; tag `contracts-v1.1`)
 - [x] **GitHub Actions green**: repo created/pushed (master + `contracts-v1`); run 48990358521 5/5 jobs success after fixing build-ordering, CodeQL mode, trivy pin, deploy-based images
 - [x] Monitoring emitter spec for service owners (`infra/monitoring/README.md`)
 - [x] Booking-domain metrics emitters live (catalog-booking/tracking-ops/weather-ai `/internal/metrics`, DB-derived; panel queries verified in Prometheus)

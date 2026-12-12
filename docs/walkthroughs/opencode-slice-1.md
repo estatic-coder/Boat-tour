@@ -304,6 +304,33 @@ data, human-narrated video. Everything else in platform scope is live-verified.
 Still NOT VERIFIED: human-narrated video, consumer-lag exporter, CR-002
 approval, credential alignment. Platform scope otherwise complete.
 
+## Addendum 8 — Contracts v1.1 implemented (CR-002) (2026-12-12)
+
+Owner-directed continuation implementing the v1.1 proposal additively:
+
+- **Schema/types**: 4 event types added to v1 envelope
+  (`booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`,
+  `weather.decision.recorded`) in `docs/contracts/events.schema.json` +
+  `DomainEventType` union. Found+repaired **2 pre-existing JSON syntax
+  errors** in the v1 schema (missing quotes) — canonical schema had never
+  been parse-validated; now `JSON.parse` clean (10 types/10 oneOf/11 defs).
+- **Emissions** (inside existing transactions): catalog refund →
+  `booking.cancelled`; tracking VALID check-in → `ticket.checked_in`;
+  tracking missing-guide scan → `alert.missing_guide`; weather evaluate +
+  override → `weather.decision.recorded` (RECOMMENDED/EXECUTED/OVERRIDDEN).
+- **Live proof** (fresh demo seed, rebuilt services): outbox counts
+  `alert.missing_guide=1, booking.cancelled=1, ticket.checked_in=1,
+  weather.decision.recorded=2` (payloads spot-checked: RECOMMENDED +
+  OVERRIDDEN). Flows: evaluate→override, book→refund, book→guide verify,
+  demo clock advance.
+- Tests: 2 existing suites needed `pool.connect` mocks for new emission
+  paths (added); suite 30/30, typechecks green.
+- Tagged `contracts-v1.1` at the implementation commit after CI green.
+
+Still NOT VERIFIED: human-narrated video, consumer-lag exporter,
+credential alignment (multi-lane hardcoded emails — evidence in Addendum 8
+investigation; needs coordinated owner-approved change).
+
 ## Addendum 4 — Metrics endpoint, verify-live profiles, v1.1 proposal (2026-12-12)
 
 - **legacy-sync `/internal/metrics`** (owned service): DB-derived Prometheus

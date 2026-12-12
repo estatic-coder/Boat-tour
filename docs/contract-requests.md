@@ -98,7 +98,7 @@ Basis: the owner was presented CR-001…CR-008 with recommendations and replied
 - **CR-001 APPROVED (ratify existing)**: `catalog-booking:3001`,
   `tracking-ops:3002`, `weather-ai:3003`, `legacy-sync:3004`, java office
   `:3005`; Mongo host port 27018, Redpanda external 19092 stay.
-- **CR-002 APPROVED (ratify existing + extend later)**: existing envelope and
+- **CR-002 APPROVED (ratify existing + extend later) — v1.1 IMPLEMENTED 2026-12-12** (additive 4 event types on v1 envelope, live-verified in outbox; tag `contracts-v1.1`): existing envelope and
   6 event types remain v1; the 4 missing types
   (`booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`,
   `weather.decision.recorded`) to be added in a v1.1 proposal, not by silent edit.

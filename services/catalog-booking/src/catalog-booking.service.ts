@@ -651,6 +651,15 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
            VALUES ($1, $2, $3, 'Traveller one-tap refund after weather disruption', 'COMPLETED', $4)`,
           [randomUUID(), booking.id, booking.total_inr, params.idempotencyKey],
         );
+        await insertOutboxEvent(
+          client,
+          createEventEnvelope('booking.cancelled', 'catalog-booking', booking.id, {
+            bookingId: booking.id,
+            departureId: booking.departure_id,
+            reason: 'Traveller one-tap refund after weather disruption',
+            refundInr: booking.total_inr,
+          }),
+        );
         await client.query('COMMIT');
         return this.mapBookingRow(this.pool, booking.id);
       }
