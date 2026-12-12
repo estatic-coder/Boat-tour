@@ -11,8 +11,10 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
     "@playwright/test": "^1.66.0",
     "@types/node": "^22.10.2",
+    "openapi-typescript": "^7.4.4",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   }
