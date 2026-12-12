@@ -47,3 +47,12 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] `.github/workflows/ci.yml` + `tests/e2e/workflows.spec.ts` (Playwright authored)
 - [x] `README.md`, 5 Mermaid diagrams, 12-slide PPT outline, 3–4 min synced voice script, `docs/submission/final-checklist.md`, `docs/walkthroughs/slices-0-to-7.md`
 - [!] Run Playwright E2E + record 3-minute demo video on Docker-enabled host
+
+## Antigravity (Frontend + Verification — `VITE_API_MODE=mock`)
+- [x] Generate API types via `openapi-typescript` & sync `/packages/contracts/fixtures/*.json` into `packages/ui-kit`
+- [x] Build `@excursions/ui-kit` coastal Kerala design system + typed event bus + `mock|real` client
+- [x] Build `apps/web-shell` + `apps/mfe-tour-search` + `apps/mfe-live-pickup` + `apps/mfe-guide-checkin` with Module Federation singletons (`react`, `react-dom`, `react-router-dom`, `@excursions/ui-kit`)
+- [x] Add Admin console (Weather Ops, Alerts/Audit/Bookings/Mock Sink, Legacy CSV, Demo Control Panel) & PWA (`manifest.webmanifest`, `sw.js`, offline QR cache)
+- [x] Verify Playwright E2E (Workflows 1–3, `MapFallback`, RBAC guard, `390px` mobile & `1280px` desktop) + `@axe-core/playwright` (`0` serious/critical violations on 5 key screens) in `VITE_API_MODE=mock`
+- [x] Capture 9 screenshots in `docs/screenshots/`, `docs/recordings/wf1-walkthrough.webm`, manual recording steps in `docs/recordings/README.md`, and `docs/walkthroughs/antigravity-slice-1..7.md`
+- [ ] Switch `VITE_API_MODE=real` and re-verify against live BFF + record voiced 3-minute demo (awaiting explicit switch instruction)
