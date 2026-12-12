@@ -142,7 +142,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: pnpm
+          # No pnpm cache: build-mode none installs nothing, and a cache
+          # save against a nonexistent store path fails the job post-run.
       - name: Initialize CodeQL (JavaScript/TypeScript)
         uses: github/codeql-action/init@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3
         with:
