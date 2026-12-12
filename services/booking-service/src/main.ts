@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import { Bookings } from './bookings.js';
+import { Seats } from './seats.js';
+import { MockProvider } from './payment.js';
 import { Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Redis } from 'ioredis';
@@ -24,6 +27,10 @@ db.on('error', () => console.warn('Postgres unavailable'));
 @Module({
   controllers: [Api],
   providers: [
+    {
+      provide: Bookings,
+      useValue: new Bookings(db, new Seats(redis), new TicketCodec(config.QR_HMAC_SECRET), new MockProvider()),
+    },
     { provide: TicketService, useValue: new TicketService(db, redis, new TicketCodec(config.QR_HMAC_SECRET)) },
   ],
 })

@@ -16,6 +16,12 @@ export class Seats {
     await this.redis.set(key, remaining, 'NX');
     return Number(await this.redis.eval(reserveLua, 1, key, qty));
   }
+  async sync(id: string, remaining: number) {
+    await this.redis.set('seats:' + id, remaining);
+  }
+  async clearDays(days: string[]) {
+    if (days.length) await this.redis.del(...days.map((day) => 'departures:' + day));
+  }
   async invalidate(...ids: string[]) {
     await this.redis.del(...ids.map((id) => 'seats:' + id));
   }
@@ -68,28 +74,4 @@ export async function withReservation<T>(
   // No rollback of committed bookings if the old counter cannot be updated.
   if (previousId) await seats.release(previousId, qty);
   return result;
-}
-
-import type { PoolClient } from 'pg';
-
-// Called within the transaction, before invoking withReservation. Lock both
-// departures in a stable order to serialize opposing reschedules.
-export async function lockAllocation(
-  client: PoolClient,
-  id: string,
-  qty: number,
-  previousId?: string,
-): Promise<Allocation> {
-  const ids = previousId ? [id, previousId] : [id];
-  const { rows } = await client.query<{ id: string; remaining: number; bookable: boolean }>(
-    `
- SELECT id,capacity-seats_booked AS remaining,
- status='SCHEDULED' AND starts_at>now() AS bookable
- FROM departures WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
-    [ids],
-  );
-  const target = rows.find((row) => row.id === id);
-  if (!target?.bookable || rows.length !== ids.length) throw new Error('DEPARTURE_UNAVAILABLE');
-  if (target.remaining < qty) throw new SoldOut();
-  return { id, qty, remaining: target.remaining };
 }

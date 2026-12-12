@@ -1,3 +1,5 @@
+import { Bookings } from './bookings.js';
+import { SoldOut } from './seats.js';
 import { Body, Controller, Get, Headers, HttpCode, HttpException, Param, Post } from '@nestjs/common';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
@@ -10,7 +12,7 @@ function fail(code: string, status: number): never {
   throw new HttpException({ error: { code, message: code.replaceAll('_', ' ').toLowerCase() } }, status);
 }
 
-export function authenticate(header: string | undefined, secret: string): Actor {
+export function authenticate(header: string | undefined, secret: string, ticketOnly = true): Actor {
   if (!header?.startsWith('Bearer ')) fail('UNAUTHORIZED', 401);
   let claims;
   try {
@@ -20,7 +22,7 @@ export function authenticate(header: string | undefined, secret: string): Actor 
   } catch {
     fail('UNAUTHORIZED', 401);
   }
-  if (claims.role === 'tourist') fail('FORBIDDEN', 403);
+  if (ticketOnly && claims.role === 'tourist') fail('FORBIDDEN', 403);
   return { id: claims.sub, role: claims.role };
 }
 
@@ -42,7 +44,21 @@ async function request<T>(run: () => Promise<T>) {
     if (error instanceof z.ZodError) fail('INVALID_REQUEST', 400);
     if (error instanceof Error) {
       if (error.message === 'FORBIDDEN') fail('FORBIDDEN', 403);
-      if (['GUIDE_REQUIRED', 'NOT_CONFIRMED', 'EXPIRED'].includes(error.message)) fail(error.message, 409);
+      if (error instanceof SoldOut) fail('SOLD_OUT', 409);
+      if (error.message === 'BOOKING_UNAVAILABLE') fail('BOOKING_UNAVAILABLE', 404);
+      if (
+        [
+          'PAYMENT_FAILED',
+          'IDEMPOTENCY_CONFLICT',
+          'SAME_DEPARTURE',
+          'DEPARTURE_UNAVAILABLE',
+          'NOT_CANCELLED',
+          'GUIDE_REQUIRED',
+          'NOT_CONFIRMED',
+          'EXPIRED',
+        ].includes(error.message)
+      )
+        fail(error.message, 409);
     }
     fail('SERVICE_UNAVAILABLE', 503);
   }
@@ -50,7 +66,42 @@ async function request<T>(run: () => Promise<T>) {
 
 @Controller()
 export class Api {
-  constructor(private tickets: TicketService) {}
+  constructor(
+    private tickets: TicketService,
+    private bookings: Bookings,
+  ) {}
+  private mutate(auth: string, key: string, body: unknown, command: object) {
+    return request(async () => {
+      const actor = authenticate(auth, process.env.JWT_SECRET!, false);
+      const data = z.record(z.unknown()).parse(body);
+      if ('kind' in data || 'bookingId' in data) fail('INVALID_REQUEST', 400);
+      return this.bookings.mutate(actor, key, { ...data, ...command });
+    });
+  }
+  @Post('api/v1/bookings')
+  create(@Headers('authorization') auth: string, @Headers('idempotency-key') key: string, @Body() body: unknown) {
+    return this.mutate(auth, key, body, { kind: 'create' });
+  }
+  @Post('api/v1/bookings/:bookingId/reschedule')
+  @HttpCode(200)
+  move(
+    @Headers('authorization') auth: string,
+    @Headers('idempotency-key') key: string,
+    @Param('bookingId') bookingId: string,
+    @Body() body: unknown,
+  ) {
+    return this.mutate(auth, key, body, { kind: 'move', bookingId });
+  }
+  @Post('api/v1/bookings/:bookingId/refund')
+  @HttpCode(200)
+  refund(
+    @Headers('authorization') auth: string,
+    @Headers('idempotency-key') key: string,
+    @Param('bookingId') bookingId: string,
+    @Body() body: unknown,
+  ) {
+    return this.mutate(auth, key, body ?? {}, { kind: 'refund', bookingId });
+  }
   @Get('health') health() {
     return { status: 'ok' };
   }

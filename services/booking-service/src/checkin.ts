@@ -1,3 +1,4 @@
+import { v2, enqueue } from './storage.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
@@ -30,6 +31,7 @@ export class TicketService {
     private db: Pool,
     private redis: Redis,
     private codec: TicketCodec,
+    private layout = v2,
   ) {}
   async verify(actor: Actor, qrPayload: string, departureId?: string) {
     if (actor.role !== 'admin' && actor.role !== 'guide') throw new Error('FORBIDDEN');
@@ -79,30 +81,20 @@ export class TicketService {
       if (!guideId) throw new Error('GUIDE_REQUIRED');
       const checkedInAt = new Date().toISOString();
       const ticket = await client.query(
-        "UPDATE tickets SET status='USED',checked_in_at=$2 WHERE id=$1 AND status='ACTIVE' AND expires_at>$2",
+        `UPDATE tickets SET status='USED'${this.layout.checked} WHERE id=$1 AND status='ACTIVE' AND expires_at>$2`,
         [id, checkedInAt],
       );
       if (!ticket.rowCount) throw new Error('EXPIRED');
       const booking = await client.query(
-        "UPDATE bookings SET status='CHECKED_IN',updated_at=$2 WHERE id=$1 AND status='CONFIRMED'",
-        [bookingId, checkedInAt],
+        `UPDATE bookings SET status='CHECKED_IN'${this.layout.updated} WHERE id=$1 AND status='CONFIRMED'`,
+        [bookingId],
       );
       if (!booking.rowCount) throw new Error('NOT_CONFIRMED');
-      const event = {
-        id: randomUUID(),
-        type: 'ticket.checked_in',
-        version: 1,
-        key: pass.departureId,
-        occurredAt: checkedInAt,
-        payload: { ticketId, bookingId, departureId: pass.departureId, guideId, checkedInAt },
-      };
+      const payload = { ticketId, bookingId, departureId: pass.departureId, guideId, checkedInAt };
+      await enqueue(client, this.layout, 'ticket.checked_in', pass.departureId, id, payload, checkedInAt);
       await client.query(
         "INSERT INTO audit_logs(id,actor_id,actor_role,action,target_type,target_id,metadata,created_at) VALUES($1,$2,$3,$4,'ticket',$5,$6,$7)",
-        [randomUUID(), actor.id, actor.role, event.type, id, event.payload, checkedInAt],
-      );
-      await client.query(
-        'INSERT INTO outbox_events(id,topic,key,aggregate_id,payload,created_at) VALUES($1,$2,$3,$4,$5,$6)',
-        [event.id, event.type, event.key, id, event, checkedInAt],
+        [randomUUID(), actor.id, actor.role, 'ticket.checked_in', id, payload, checkedInAt],
       );
       await client.query('COMMIT');
       // The marker is a cache. A cache outage cannot undo a committed check-in.

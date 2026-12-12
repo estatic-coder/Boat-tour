@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${TEST_DB_PASSWORD:?required}
+      POSTGRES_DB: booking_test
+    ports: ["127.0.0.1::5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    volumes:
+      - ../../infra/db/seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+      - ../../infra/db/migrations/001_init.sql:/docker-entrypoint-initdb.d/001.sql:ro
+      - ../../infra/db/migrations/002_prompt_tables.sql:/docker-entrypoint-initdb.d/002.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "booking_test"]
+      interval: 1s
+      retries: 30
+  cache:
+    image: redis:7-alpine
+    ports: ["127.0.0.1::6379"]
+    tmpfs: [/data]
