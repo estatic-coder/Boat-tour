@@ -1,8 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { DEMO_IDS, type PickupSnapshot } from '@excursions/shared-types';
-import { Icon, LoadingCard, StatusBadge } from '@excursions/ui-kit';
+import {
+  Button,
+  ErrorState,
+  Icon,
+  LoadingCard,
+  MapFallback,
+  SimulationBadge,
+  StatusChip,
+  Stepper,
+  createApiClient,
+  emitAppEvent,
+} from '@excursions/ui-kit';
 
 export interface LivePickupProps {
   bffUrl: string;
@@ -14,9 +25,9 @@ const STATUS_LABELS: Record<
   PickupSnapshot['pickupStatus'],
   { label: string; tone: 'slate' | 'amber' | 'emerald'; pulse: boolean }
 > = {
-  NOT_STARTED: { label: 'Not started', tone: 'slate', pulse: false },
-  EN_ROUTE: { label: 'En route', tone: 'amber', pulse: true },
-  ARRIVED: { label: 'Arrived', tone: 'emerald', pulse: true },
+  NOT_STARTED: { label: 'NOT_STARTED', tone: 'slate', pulse: false },
+  EN_ROUTE: { label: 'EN_ROUTE', tone: 'amber', pulse: true },
+  ARRIVED: { label: 'ARRIVED', tone: 'emerald', pulse: true },
 };
 
 export const LivePickupApp: React.FC<LivePickupProps> = ({
@@ -24,81 +35,73 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   departureId: propDepId,
   refreshNonce = 0,
 }) => {
+  const api = useMemo(() => createApiClient(bffUrl), [bffUrl]);
   const [departureId, setDepartureId] = useState(propDepId || DEMO_IDS.departures.alleppeyMorning);
   const [snapshot, setSnapshot] = useState<PickupSnapshot | null>(null);
   const [tilesFailed, setTilesFailed] = useState(false);
-  const [sseConnected, setSseConnected] = useState(false);
+  const [sseConnected, setSseConnected] = useState(true);
+  const [connectionLost, setConnectionLost] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(Date.now());
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const busMarkerRef = useRef<L.CircleMarker | null>(null);
   const pickupMarkerRef = useRef<L.CircleMarker | null>(null);
+  const animFrameRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (propDepId) setDepartureId(propDepId);
   }, [propDepId]);
 
   useEffect(() => {
-    let active = true;
-    const loadSnapshot = async () => {
-      try {
-        const res = await fetch(`${bffUrl}/departures/${departureId}/pickup`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as PickupSnapshot;
-        if (active) {
-          setSnapshot(data);
-          setError(null);
-        }
-      } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Unable to fetch pickup status');
-      }
-    };
-    void loadSnapshot();
+    const t = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
 
-    const es = new EventSource(`${bffUrl}/departures/${departureId}/pickup/stream`);
-    es.onopen = () => setSseConnected(true);
-    es.addEventListener('snapshot', (ev) => {
-      const data = JSON.parse((ev as MessageEvent).data) as PickupSnapshot;
+  const loadSnapshot = async (depId: string) => {
+    try {
+      const data = await api.getPickup(depId);
       setSnapshot(data);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to fetch pickup status');
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    void loadSnapshot(departureId);
+
+    const unsub = api.subscribePickupStream(departureId, {
+      onOpen: () => {
+        if (!active) return;
+        setSseConnected(true);
+        setConnectionLost(false);
+      },
+      onSnapshot: (snap) => {
+        if (!active) return;
+        setSnapshot(snap);
+        setSseConnected(true);
+        setConnectionLost(false);
+        if (snap.pickupStatus === 'ARRIVED' && snap.confirmedArrivalAt) {
+          emitAppEvent('guide:arrived', { departureId: snap.departureId, arrivedAt: snap.confirmedArrivalAt });
+        }
+      },
+      onError: () => {
+        if (!active) return;
+        setSseConnected(false);
+        setConnectionLost(true);
+      },
     });
-    es.addEventListener('pickup', (ev) => {
-      const data = JSON.parse((ev as MessageEvent).data) as {
-        lat: number;
-        lng: number;
-        pickupStatus: PickupSnapshot['pickupStatus'];
-        speedKmh: number;
-        headingDeg: number;
-        etaMinutes: number;
-        reportedAt: string;
-      };
-      setSnapshot((prev) =>
-        prev
-          ? {
-              ...prev,
-              pickupStatus: data.pickupStatus,
-              etaMinutes: data.etaMinutes,
-              confirmedArrivalAt: data.pickupStatus === 'ARRIVED' ? data.reportedAt : prev.confirmedArrivalAt,
-              lastReportedLocation: {
-                lat: data.lat,
-                lng: data.lng,
-                speedKmh: data.speedKmh,
-                headingDeg: data.headingDeg,
-                reportedAt: data.reportedAt,
-              },
-              updatedAt: data.reportedAt,
-            }
-          : prev,
-      );
-    });
-    es.onerror = () => setSseConnected(false);
 
     return () => {
       active = false;
-      es.close();
+      unsub();
     };
-  }, [bffUrl, departureId, refreshNonce]);
+  }, [api, departureId, refreshNonce]);
 
+  // Smooth marker animation between 3-second SSE updates
   useEffect(() => {
     if (!snapshot || tilesFailed || !mapContainerRef.current) return;
 
@@ -132,7 +135,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
         fillColor: '#10b981',
         fillOpacity: 0.95,
       })
-        .bindPopup(`<strong>Pickup Point</strong><br/>${snapshot.pickupPoint.label}`)
+        .bindPopup(`<strong>Fixed Pickup Point</strong><br/>${snapshot.pickupPoint.label}`)
         .addTo(map);
     } else {
       pickupMarkerRef.current.setLatLng([snapshot.pickupPoint.lat, snapshot.pickupPoint.lng]);
@@ -148,17 +151,33 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
           fillColor: '#f59e0b',
           fillOpacity: 1,
         })
-          .bindPopup(`<strong>Pickup Shuttle</strong><br/>${speedKmh} km/h @ ${new Date(reportedAt).toLocaleTimeString()}`)
+          .bindPopup(`<strong>Pickup Shuttle (Simulated GPS)</strong><br/>${speedKmh} km/h @ ${new Date(reportedAt).toLocaleTimeString()}`)
           .addTo(map);
+        map.panTo([lat, lng], { animate: true });
       } else {
-        busMarkerRef.current.setLatLng([lat, lng]);
+        const startPos = busMarkerRef.current.getLatLng();
+        const startTime = performance.now();
+        const duration = 900;
+        if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+        const step = (now: number) => {
+          const t = Math.min(1, (now - startTime) / duration);
+          const curLat = startPos.lat + (lat - startPos.lat) * t;
+          const curLng = startPos.lng + (lng - startPos.lng) * t;
+          busMarkerRef.current?.setLatLng([curLat, curLng]);
+          if (t < 1) {
+            animFrameRef.current = requestAnimationFrame(step);
+          } else {
+            map.panTo([lat, lng], { animate: true });
+          }
+        };
+        animFrameRef.current = requestAnimationFrame(step);
       }
-      map.panTo([lat, lng], { animate: true });
     }
   }, [snapshot, tilesFailed]);
 
   useEffect(() => {
     return () => {
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
       mapRef.current?.remove();
       mapRef.current = null;
       busMarkerRef.current = null;
@@ -169,6 +188,9 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   if (!snapshot && !error) return <LoadingCard label="Connecting to live Kerala GPS stream..." />;
 
   const statusMeta = snapshot ? STATUS_LABELS[snapshot.pickupStatus] : STATUS_LABELS.NOT_STARTED;
+  const secondsAgo = snapshot?.lastReportedLocation
+    ? Math.max(0, Math.floor((nowMs - new Date(snapshot.lastReportedLocation.reportedAt).getTime()) / 1000))
+    : null;
 
   return (
     <div className="space-y-5">
@@ -179,10 +201,13 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
             <Icon name="bus" className="w-5 h-5" />
           </div>
           <div>
-            <p className="text-[11px] uppercase tracking-widest text-emerald-700 font-bold">
-              Live Shuttle &amp; Guide Tracking
-            </p>
-            <h2 className="text-xl font-extrabold text-slate-900 leading-tight">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[11px] uppercase tracking-widest text-emerald-800 font-bold">
+                Live Shuttle &amp; Guide Tracking
+              </p>
+              <SimulationBadge mode="SIMULATION" label="SIMULATED GPS STREAM" />
+            </div>
+            <h2 className="text-xl font-extrabold text-slate-900 leading-tight mt-0.5">
               {snapshot?.pickupPoint.label ?? 'Kerala Pickup Point'}
             </h2>
           </div>
@@ -190,7 +215,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
 
         <div className="flex flex-wrap items-center gap-2.5">
           <select
-            aria-label="Departure"
+            aria-label="Select departure to track"
             value={departureId}
             onChange={(e) => {
               setTilesFailed(false);
@@ -203,21 +228,41 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
             <option value={DEMO_IDS.departures.munnarSunrise}>Munnar Tea Hike</option>
             <option value={DEMO_IDS.departures.trivandrumMissingGuide}>Trivandrum Heritage Walk</option>
           </select>
-          <StatusBadge label={statusMeta.label} tone={statusMeta.tone} pulse={statusMeta.pulse} />
-          <StatusBadge label={sseConnected ? 'SSE Connected' : 'Reconnecting'} tone={sseConnected ? 'sky' : 'slate'} />
-          <button
-            type="button"
-            onClick={() => setTilesFailed((v) => !v)}
-            className="text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition"
-          >
-            {tilesFailed ? 'Show Map' : 'Offline Fallback'}
-          </button>
+          <StatusChip label={statusMeta.label} tone={statusMeta.tone} pulse={statusMeta.pulse} />
+          <StatusChip label={sseConnected ? 'SSE Live' : 'Reconnecting'} tone={sseConnected ? 'sky' : 'rose'} />
+          <Button variant="outline" size="sm" onClick={() => setTilesFailed((v) => !v)}>
+            {tilesFailed ? 'Show Map' : 'Simulate Tile Failure'}
+          </Button>
         </div>
       </div>
 
-      {error && (
-        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-900">{error}</div>
+      {/* Status Stepper */}
+      {snapshot && (
+        <div className="rounded-3xl bg-white border border-slate-200/90 p-5 shadow-sm">
+          <Stepper
+            activeKey={snapshot.pickupStatus}
+            steps={[
+              { key: 'NOT_STARTED', label: 'NOT_STARTED', caption: 'Waiting at depot' },
+              { key: 'EN_ROUTE', label: 'EN_ROUTE', caption: '3s GPS updates active' },
+              { key: 'ARRIVED', label: 'ARRIVED', caption: 'Confirmed at pickup point' },
+            ]}
+          />
+        </div>
       )}
+
+      {connectionLost && (
+        <div
+          role="alert"
+          className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs font-bold text-amber-950 flex items-center justify-between gap-2"
+        >
+          <span>Connection lost — showing last known position. Retrying SSE stream automatically...</span>
+          <Button size="sm" variant="outline" onClick={() => void loadSnapshot(departureId)}>
+            Refresh Now
+          </Button>
+        </div>
+      )}
+
+      {error && <ErrorState message={error} onRetry={() => void loadSnapshot(departureId)} />}
 
       {/* Map-First Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
@@ -226,9 +271,9 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
             <div className="relative rounded-3xl border border-slate-200 shadow-md overflow-hidden bg-slate-100 h-[28rem]">
               <div ref={mapContainerRef} data-testid="leaflet-map" className="w-full h-full z-0" />
               {snapshot && (
-                <div className="absolute bottom-4 left-4 right-4 sm:right-auto sm:min-w-[260px] z-[400] rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 p-3.5 shadow-lg flex items-center justify-between gap-4">
+                <div className="absolute bottom-4 left-4 right-4 sm:right-auto sm:min-w-[270px] z-[400] rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 p-3.5 shadow-lg flex items-center justify-between gap-4">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Live ETA</p>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">Live ETA</p>
                     <p className="text-lg font-black text-slate-900">
                       {snapshot.pickupStatus === 'ARRIVED'
                         ? 'At Pickup Point'
@@ -237,114 +282,87 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
                           : 'Awaiting dispatch'}
                     </p>
                   </div>
-                  <StatusBadge label={statusMeta.label} tone={statusMeta.tone} pulse={statusMeta.pulse} />
+                  <StatusChip label={statusMeta.label} tone={statusMeta.tone} pulse={statusMeta.pulse} />
                 </div>
               )}
             </div>
           ) : (
-            <div
-              data-testid="pickup-fallback-card"
-              className="rounded-3xl border-2 border-dashed border-amber-300 bg-white p-6 space-y-4 h-full"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-base font-extrabold text-slate-900">Coordinate Route Fallback</h3>
-                  <p className="text-xs text-slate-500">Map tiles unavailable — live telemetry remains active via SSE.</p>
-                </div>
-                <StatusBadge label="Tile Fallback Mode" tone="amber" />
-              </div>
-              <ol className="space-y-2.5">
-                {snapshot?.routeWaypoints.map((wp, idx) => (
-                  <li
-                    key={wp.label}
-                    className="flex items-center justify-between rounded-2xl bg-stone-50 border border-slate-200 px-4 py-3 text-sm"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="w-6 h-6 rounded-full bg-emerald-700 text-white text-xs font-bold flex items-center justify-center">
-                        {idx + 1}
-                      </span>
-                      <span className="font-semibold text-slate-800">{wp.label}</span>
-                    </div>
-                    <span className="font-mono text-xs text-slate-500">
-                      {wp.lat.toFixed(4)}, {wp.lng.toFixed(4)}
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            snapshot && <MapFallback snapshot={snapshot} />
           )}
         </div>
 
-        {/* 3-State Telemetry Panel */}
+        {/* Distinct Telemetry States */}
         {snapshot && (
           <div className="lg:col-span-4 rounded-3xl bg-white border border-slate-200/90 p-5 shadow-sm flex flex-col justify-between space-y-4">
-            <div className="space-y-4">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-500">
-                Verification Milestones
+            <div className="space-y-3.5">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">
+                Position Breakdown
               </h3>
 
-              {/* 1. Pickup Point */}
-              <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-4 space-y-1">
-                <div className="flex items-center gap-2 text-emerald-800 text-xs font-extrabold uppercase">
+              <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-1">
+                <div className="flex items-center gap-2 text-emerald-900 text-xs font-extrabold uppercase">
                   <Icon name="pin" className="w-4 h-4" />
-                  <span>1. Fixed Pickup Point</span>
+                  <span>Pickup Point (Fixed Pin)</span>
                 </div>
                 <p className="text-sm font-bold text-slate-900">{snapshot.pickupPoint.label}</p>
-                <p className="text-xs font-mono text-slate-600">
+                <p className="text-xs font-mono text-slate-700">
                   {snapshot.pickupPoint.lat.toFixed(4)}, {snapshot.pickupPoint.lng.toFixed(4)}
                 </p>
               </div>
 
-              {/* 2. Last Reported Location */}
-              <div className="rounded-2xl bg-amber-50/70 border border-amber-200 p-4 space-y-1">
-                <div className="flex items-center gap-2 text-amber-900 text-xs font-extrabold uppercase">
-                  <Icon name="bus" className="w-4 h-4" />
-                  <span>2. Last Reported Bus GPS</span>
+              <div className="rounded-2xl bg-amber-50/80 border border-amber-200 p-4 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-amber-950 text-xs font-extrabold uppercase">
+                    <Icon name="bus" className="w-4 h-4" />
+                    Last Reported Location
+                  </span>
+                  {secondsAgo !== null && (
+                    <span className="text-[11px] font-bold text-amber-900">{secondsAgo}s ago</span>
+                  )}
                 </div>
                 {snapshot.lastReportedLocation ? (
                   <>
-                    <p className="text-sm font-bold text-slate-900">
-                      {snapshot.lastReportedLocation.speedKmh} km/h · ETA {snapshot.etaMinutes ?? '--'} min
+                    <p className="text-xs font-semibold text-slate-800">
+                      Live simulated position · {snapshot.lastReportedLocation.speedKmh} km/h
                     </p>
-                    <p className="text-xs font-mono text-slate-600">
+                    <p className="text-xs font-mono text-slate-700">
                       {snapshot.lastReportedLocation.lat.toFixed(4)}, {snapshot.lastReportedLocation.lng.toFixed(4)}
                     </p>
-                    <p className="text-[11px] text-amber-800">
-                      Updated {new Date(snapshot.lastReportedLocation.reportedAt).toLocaleTimeString()}
+                    <p className="text-[11px] text-amber-900">
+                      Timestamp: {new Date(snapshot.lastReportedLocation.reportedAt).toLocaleTimeString()}
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs text-slate-600">No GPS ping emitted yet (Not started)</p>
+                  <p className="text-xs text-slate-700">No GPS ping emitted yet (NOT_STARTED)</p>
                 )}
               </div>
 
-              {/* 3. Confirmed Arrival */}
               <div
                 className={`rounded-2xl border p-4 space-y-1 ${
                   snapshot.confirmedArrivalAt
-                    ? 'bg-emerald-600 text-white border-emerald-700 shadow-md'
-                    : 'bg-stone-50 text-slate-700 border-slate-200'
+                    ? 'bg-emerald-700 text-white border-emerald-800 shadow-md'
+                    : 'bg-stone-50 text-slate-800 border-slate-200'
                 }`}
               >
                 <div className="flex items-center gap-2 text-xs font-extrabold uppercase">
                   <Icon name="check" className="w-4 h-4" />
-                  <span>3. Confirmed Arrival</span>
+                  <span>Confirmed Arrival</span>
                 </div>
                 {snapshot.confirmedArrivalAt ? (
                   <>
                     <p className="text-sm font-extrabold">Guide &amp; Shuttle Arrived</p>
                     <p className="text-xs text-emerald-100">
-                      Verified at {new Date(snapshot.confirmedArrivalAt).toLocaleTimeString()}
+                      Confirmed at {new Date(snapshot.confirmedArrivalAt).toLocaleTimeString()}
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs text-slate-500">Waiting for arrival at pickup jetty/gate</p>
+                  <p className="text-xs text-slate-600">Not confirmed at pickup point yet</p>
                 )}
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-400 border-t border-slate-100 pt-3">
-              Streamed over BFF SSE (`pickup.location.updated`), persisted in MongoDB `gps_logs` &amp; Redis.
+            <p className="text-[11px] text-slate-600 border-t border-slate-100 pt-3">
+              Tiles fallback switches automatically on OSM error or via the toggle above.
             </p>
           </div>
         )}

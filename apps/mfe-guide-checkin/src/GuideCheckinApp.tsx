@@ -1,6 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import jsQR from 'jsqr';
 import type { CheckinOutcome } from '@excursions/shared-types';
-import { EmptyState, Icon, LoadingCard, StatusBadge } from '@excursions/ui-kit';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  Icon,
+  LoadingCard,
+  StatusChip,
+  createApiClient,
+  emitAppEvent,
+} from '@excursions/ui-kit';
 
 export interface GuideCheckinProps {
   bffUrl: string;
@@ -29,6 +39,48 @@ interface GuideDepartureRow {
   }>;
 }
 
+function normalizeOutcomeLabel(outcome: CheckinOutcome): {
+  title: string;
+  code: string;
+  tone: 'emerald' | 'amber' | 'rose';
+  detail: string;
+} {
+  switch (outcome) {
+    case 'VALID':
+      return { title: 'VALID — Board Guest', code: 'VALID', tone: 'emerald', detail: 'Ticket accepted and marked used.' };
+    case 'ALREADY_USED':
+      return {
+        title: 'ALREADY_CHECKED_IN — Replay Blocked',
+        code: 'ALREADY_CHECKED_IN',
+        tone: 'amber',
+        detail: 'This QR pass was already scanned at boarding.',
+      };
+    case 'EXPIRED':
+      return { title: 'EXPIRED — Pass Window Closed', code: 'EXPIRED', tone: 'rose', detail: 'Ticket expiry timestamp has passed.' };
+    case 'WRONG_DEPARTURE':
+      return {
+        title: 'WRONG_DEPARTURE — Different Trip',
+        code: 'WRONG_DEPARTURE',
+        tone: 'rose',
+        detail: 'Ticket belongs to another departure ID.',
+      };
+    case 'CANCELLED_DEPARTURE':
+      return {
+        title: 'CANCELLED_DEPARTURE',
+        code: 'CANCELLED_DEPARTURE',
+        tone: 'rose',
+        detail: 'This departure was cancelled; guest should reschedule or refund.',
+      };
+    default:
+      return {
+        title: 'INVALID — Signature Rejected',
+        code: 'INVALID',
+        tone: 'rose',
+        detail: 'HMAC signature verification failed.',
+      };
+  }
+}
+
 export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   bffUrl,
   token,
@@ -36,6 +88,8 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   refreshNonce = 0,
   onRequireLogin,
 }) => {
+  const api = useMemo(() => createApiClient(bffUrl, token), [bffUrl, token]);
+
   const [departures, setDepartures] = useState<GuideDepartureRow[]>([]);
   const [selectedDepId, setSelectedDepId] = useState('');
   const [qrInput, setQrInput] = useState('');
@@ -47,17 +101,22 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [readyDepartedIds, setReadyDepartedIds] = useState<Record<string, boolean>>({});
+  const [soundFeedback, setSoundFeedback] = useState(false);
+
+  // Camera scanner state
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraMsg, setCameraMsg] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const scanRafRef = useRef<number | null>(null);
 
   const loadDepartures = useCallback(async () => {
     if (!token || (userRole !== 'GUIDE' && userRole !== 'ADMIN')) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${bffUrl}/guide/departures`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const rows = (await res.json()) as GuideDepartureRow[];
+      const rows = await api.listGuideDepartures();
       setDepartures(rows);
       if (rows[0] && !selectedDepId) setSelectedDepId(rows[0].id);
     } catch (err) {
@@ -65,11 +124,94 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [bffUrl, token, userRole, selectedDepId]);
+  }, [api, token, userRole, selectedDepId]);
 
   useEffect(() => {
     void loadDepartures();
   }, [loadDepartures, refreshNonce]);
+
+  const stopCamera = useCallback(() => {
+    if (scanRafRef.current) cancelAnimationFrame(scanRafRef.current);
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setCameraOpen(false);
+  }, []);
+
+  useEffect(() => () => stopCamera(), [stopCamera]);
+
+  const playChime = (valid: boolean) => {
+    if (!soundFeedback) return;
+    try {
+      if (navigator.vibrate) navigator.vibrate(valid ? 60 : [80, 40, 80]);
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      osc.frequency.value = valid ? 720 : 220;
+      osc.connect(ctx.destination);
+      osc.start();
+      setTimeout(() => {
+        osc.stop();
+        void ctx.close();
+      }, 120);
+    } catch {
+      // optional feedback only
+    }
+  };
+
+  const verifyPayload = async (payloadText: string) => {
+    if (!selectedDepId || !payloadText.trim()) return;
+    setError(null);
+    try {
+      const data = await api.verifyCheckin(selectedDepId, payloadText.trim());
+      setVerifyResult(data);
+      playChime(data.result === 'VALID');
+      emitAppEvent('checkin:completed', { departureId: selectedDepId, outcome: data.result });
+      await loadDepartures();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Verification error');
+    }
+  };
+
+  const startCameraScanner = async () => {
+    setCameraMsg(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraMsg('Camera API unavailable in this browser — paste or type the QR token below.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      streamRef.current = stream;
+      setCameraOpen(true);
+      requestAnimationFrame(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play();
+        }
+      });
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const tick = () => {
+        const video = videoRef.current;
+        if (video && video.readyState === video.HAVE_ENOUGH_DATA && ctx) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(img.data, img.width, img.height);
+          if (code?.data) {
+            setQrInput(code.data);
+            stopCamera();
+            void verifyPayload(code.data);
+            return;
+          }
+        }
+        scanRafRef.current = requestAnimationFrame(tick);
+      };
+      scanRafRef.current = requestAnimationFrame(tick);
+    } catch {
+      setCameraMsg('Camera permission denied or no camera detected — use manual token entry below.');
+    }
+  };
 
   if (!token || (userRole !== 'GUIDE' && userRole !== 'ADMIN')) {
     return (
@@ -81,49 +223,39 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
         <p className="text-sm text-slate-600">
           Server-side RBAC restricts QR check-in and guest manifests to authenticated Guide or Admin accounts.
         </p>
-        <button
-          type="button"
-          onClick={onRequireLogin}
-          className="px-5 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-sm transition"
-        >
-          Sign in as Guide / Admin
-        </button>
+        <Button onClick={onRequireLogin}>Sign in as Guide / Admin</Button>
       </div>
     );
   }
 
-  const handleVerify = async () => {
-    if (!selectedDepId || !qrInput.trim()) return;
-    setError(null);
-    const res = await fetch(`${bffUrl}/guide/checkin/verify`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ departureId: selectedDepId, qrPayload: qrInput.trim() }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data.message || 'Verification error');
-      return;
+  const handleArrive = async (depId: string) => {
+    const nowIso = new Date().toISOString();
+    setDepartures((prev) => prev.map((d) => (d.id === depId ? { ...d, guide_arrived_at: nowIso, pickup_status: 'ARRIVED' } : d)));
+    try {
+      await api.confirmGuideArrived(depId);
+      emitAppEvent('guide:arrived', { departureId: depId, arrivedAt: nowIso });
+      await loadDepartures();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to confirm arrival');
+      await loadDepartures();
     }
-    setVerifyResult(data);
-    await loadDepartures();
   };
 
-  const handleArrive = async (depId: string) => {
-    await fetch(`${bffUrl}/guide/departures/${depId}/arrive`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+  const handleReadyToDepart = (depId: string) => {
+    setReadyDepartedIds((prev) => ({ ...prev, [depId]: true }));
+    emitAppEvent('notification:received', {
+      id: crypto.randomUUID(),
+      title: 'Departure Ready',
+      body: 'Manifest locked and guide marked Ready to Depart.',
+      tone: 'success',
     });
-    await loadDepartures();
   };
 
   const selectedDep = departures.find((d) => d.id === selectedDepId) ?? departures[0];
   const checkedInCount = selectedDep
     ? selectedDep.manifest.filter((m) => m.ticket_status === 'USED' || m.booking_status === 'CHECKED_IN').length
     : 0;
+  const outcomeMeta = verifyResult ? normalizeOutcomeLabel(verifyResult.result) : null;
 
   return (
     <div className="space-y-6">
@@ -134,26 +266,35 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
               <Icon name="qr" className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">Guide Boarding Gate</p>
-              <h2 className="text-xl font-extrabold text-slate-900">Single-Use HMAC QR Verifier</h2>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-800">Guide Boarding Gate</p>
+              <h2 className="text-xl font-extrabold text-slate-900">Camera &amp; Manual QR Check-In</h2>
             </div>
           </div>
 
           {selectedDep && (
-            <button
-              type="button"
-              onClick={() => void handleArrive(selectedDep.id)}
-              className="px-4 py-2.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow-sm inline-flex items-center gap-2 transition"
-            >
-              <Icon name="check" className="w-4 h-4" />
-              Confirm Guide Arrived at Pickup
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleArrive(selectedDep.id)}
+              >
+                <Icon name="check" className="w-4 h-4" />
+                I&apos;ve arrived
+              </Button>
+              <Button
+                size="sm"
+                variant={readyDepartedIds[selectedDep.id] ? 'outline' : 'primary'}
+                onClick={() => handleReadyToDepart(selectedDep.id)}
+              >
+                {readyDepartedIds[selectedDep.id] ? 'Marked Ready to Depart ✓' : 'Ready to depart'}
+              </Button>
+            </div>
           )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <select
-            aria-label="Select departure"
+            aria-label="Select assigned departure"
             value={selectedDepId}
             onChange={(e) => setSelectedDepId(e.target.value)}
             className="md:col-span-5 rounded-2xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium bg-stone-50"
@@ -165,55 +306,77 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
             ))}
           </select>
           <input
+            aria-label="QR payload token"
             type="text"
             value={qrInput}
             onChange={(e) => setQrInput(e.target.value)}
-            placeholder="Paste tourist QR payload token..."
-            className="md:col-span-7 rounded-2xl border border-slate-300 px-4 py-2.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+            placeholder="Scan camera QR or paste token manually..."
+            className="md:col-span-7 rounded-2xl border border-slate-300 px-4 py-2.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => void handleVerify()}
-            className="px-5 py-2.5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-sm transition"
+          <Button onClick={() => void verifyPayload(qrInput)}>Verify &amp; Check In</Button>
+          <Button
+            variant="outline"
+            onClick={() => (cameraOpen ? stopCamera() : void startCameraScanner())}
           >
-            Verify &amp; Check In Guest
-          </button>
-          <button
-            type="button"
+            <Icon name="camera" className="w-4 h-4" />
+            {cameraOpen ? 'Close Camera' : 'Scan with Camera'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => setQrInput('eyJ0IjoidGFtcGVyZWQiLCJkIjoiYmFkIiwiZXhwIjoyMDAwMDAwMDAwLCJuIjoiMSIsInMiOiIwMCJ9')}
-            className="px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-stone-50 text-xs font-semibold text-slate-700 hover:bg-stone-100 transition"
           >
-            Test Tampered QR
-          </button>
+            Load Invalid Sample
+          </Button>
+          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 ml-auto cursor-pointer">
+            <input
+              type="checkbox"
+              checked={soundFeedback}
+              onChange={(e) => setSoundFeedback(e.target.checked)}
+            />
+            Audio/vibration cue
+          </label>
         </div>
 
-        {error && <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-sm text-rose-900">{error}</div>}
+        {cameraMsg && (
+          <p className="text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2">
+            {cameraMsg}
+          </p>
+        )}
 
-        {verifyResult && (
+        {cameraOpen && (
+          <div className="rounded-2xl overflow-hidden border-2 border-emerald-700 bg-black max-w-sm">
+            <video ref={videoRef} className="w-full h-56 object-cover" muted playsInline />
+          </div>
+        )}
+
+        {error && <ErrorState message={error} onRetry={() => void loadDepartures()} />}
+
+        {verifyResult && outcomeMeta && (
           <div
             data-testid="checkin-verify-result"
+            role="status"
             className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-4 ${
-              verifyResult.result === 'VALID'
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                : 'bg-rose-50 border-rose-300 text-rose-950'
+              outcomeMeta.tone === 'emerald'
+                ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                : outcomeMeta.tone === 'amber'
+                  ? 'bg-amber-50 border-amber-400 text-amber-950'
+                  : 'bg-rose-50 border-rose-400 text-rose-950'
             }`}
           >
             <div className="flex items-center gap-3">
-              <Icon name={verifyResult.result === 'VALID' ? 'check' : 'alert'} className="w-6 h-6 shrink-0" />
+              <Icon name={outcomeMeta.tone === 'emerald' ? 'check' : 'alert'} className="w-6 h-6 shrink-0" />
               <div>
-                <p className="text-sm font-extrabold">Check-In Result: {verifyResult.result}</p>
-                <p className="text-xs opacity-80">
-                  Ticket: {verifyResult.ticketId ?? 'N/A'} {verifyResult.seats ? `· ${verifyResult.seats} seat(s)` : ''}
+                <p className="text-sm font-extrabold">{outcomeMeta.title}</p>
+                <p className="text-xs opacity-90">
+                  {outcomeMeta.detail} {verifyResult.seats ? `· ${verifyResult.seats} seat(s)` : ''}
                 </p>
               </div>
             </div>
-            <StatusBadge
-              label={verifyResult.result}
-              tone={verifyResult.result === 'VALID' ? 'emerald' : 'rose'}
-            />
+            <StatusChip label={outcomeMeta.code} tone={outcomeMeta.tone} />
           </div>
         )}
       </section>
@@ -221,25 +384,25 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
       {loading ? (
         <LoadingCard />
       ) : !selectedDep ? (
-        <EmptyState title="No departures assigned" subtitle="Switch to Admin or run make demo to seed departures." />
+        <EmptyState title="No assigned departures" subtitle="Seed demo data or switch to Admin." />
       ) : (
         <section className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-extrabold text-slate-900">Manifest · {selectedDep.tour_title}</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5">
                 {selectedDep.pickup_point_name} · Status: <strong>{selectedDep.status}</strong> · Guide Arrived:{' '}
                 {selectedDep.guide_arrived_at ? new Date(selectedDep.guide_arrived_at).toLocaleTimeString() : 'Pending'}
               </p>
             </div>
-            <StatusBadge
+            <StatusChip
               label={`${checkedInCount} / ${selectedDep.manifest.length} Checked In`}
               tone={checkedInCount === selectedDep.manifest.length && selectedDep.manifest.length > 0 ? 'emerald' : 'sky'}
             />
           </div>
 
           {selectedDep.manifest.length === 0 ? (
-            <p className="text-sm text-slate-500 py-4">No confirmed guests on this departure yet.</p>
+            <EmptyState title="No guests booked yet" subtitle="Confirmed bookings for this departure will appear here." />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {selectedDep.manifest.map((m) => {
@@ -259,11 +422,11 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
                       </div>
                       <div>
                         <p className="text-sm font-bold text-slate-900">{m.guest_name}</p>
-                        <p className="text-xs text-slate-500">{m.seats} seat(s)</p>
+                        <p className="text-xs text-slate-600">{m.seats} seat(s)</p>
                       </div>
                     </div>
-                    <StatusBadge
-                      label={m.ticket_status ?? m.booking_status}
+                    <StatusChip
+                      label={checked ? 'CHECKED_IN' : m.booking_status}
                       tone={checked ? 'emerald' : 'amber'}
                     />
                   </div>

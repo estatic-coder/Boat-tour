@@ -1,0 +1,17 @@
+{
+  "name": "Malabar & Backwaters — Kerala Excursions",
+  "short_name": "KeralaTours",
+  "description": "Book verified Kerala boat tours, hikes & walks with instant QR passes, live pickup tracking & weather protection.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF8F5",
+  "theme_color": "#0B3B36",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
