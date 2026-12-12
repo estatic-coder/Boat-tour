@@ -289,6 +289,21 @@ Owner-directed continuation into service-owned files for metrics only
 Still NOT VERIFIED: CR-002 approval, credential alignment, Redis/lag panel
 data, human-narrated video. Everything else in platform scope is live-verified.
 
+## Addendum 7 — Redis counters live; lag panel decision (2026-12-12)
+
+- **Redis hit/miss counters** in catalog-booking tour cache (`listTours`):
+  in-memory counters exposed as `excursions_redis_hit_total` /
+  `excursions_redis_miss_total` in the existing `/internal/metrics`.
+  Verified live: two tours requests → miss=1, hit=1; Prometheus query
+  returns the series and the dashboard hit-rate expression evaluates.
+- **Consumer-lag panel: accepted no-data.** Needs a JMX/sidecar exporter
+  deployment decision (new component in the `cdc` profile); documented in
+  `infra/monitoring/README.md`. Not faked with invented values.
+- README "How AI agents were used" refreshed for the platform lane.
+
+Still NOT VERIFIED: human-narrated video, consumer-lag exporter, CR-002
+approval, credential alignment. Platform scope otherwise complete.
+
 ## Addendum 4 — Metrics endpoint, verify-live profiles, v1.1 proposal (2026-12-12)
 
 - **legacy-sync `/internal/metrics`** (owned service): DB-derived Prometheus

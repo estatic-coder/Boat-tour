@@ -200,5 +200,7 @@ describe('Catalog metrics exposition (prometheus gauges)', () => {
     expect(text).toContain('excursions_bookings_total{outcome="error"} 1');
     expect(text).toContain('excursions_seats_available 42');
     expect(text).toContain('excursions_cancellations_total 3');
+    expect(text).toContain('excursions_redis_hit_total 0');
+    expect(text).toContain('excursions_redis_miss_total 0');
   });
 });

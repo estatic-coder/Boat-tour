@@ -95,6 +95,8 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
   private mongoDb!: Db;
   private readonly outboxRelay = new OutboxRelay(this.pool, this.logger, 'catalog-booking-outbox');
   private readonly qrSecret = process.env.QR_HMAC_SECRET ?? 'change_me_qr_hmac_secret_at_least_32_chars';
+  private redisCacheHits = 0;
+  private redisCacheMisses = 0;
 
   async onModuleInit(): Promise<void> {
     await this.mongoClient.connect();
@@ -166,6 +168,12 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       '# HELP excursions_cancellations_total Cancelled departures (DB snapshot).',
       '# TYPE excursions_cancellations_total gauge',
       `excursions_cancellations_total ${num(cancelledDeps.rows[0]?.n)}`,
+      '# HELP excursions_redis_hit_total Tour-cache Redis hits (in-memory counter, resets on restart).',
+      '# TYPE excursions_redis_hit_total counter',
+      `excursions_redis_hit_total ${this.redisCacheHits ?? 0}`,
+      '# HELP excursions_redis_miss_total Tour-cache Redis misses (in-memory counter, resets on restart).',
+      '# TYPE excursions_redis_miss_total counter',
+      `excursions_redis_miss_total ${this.redisCacheMisses ?? 0}`,
       '# HELP excursions_service_up 1 when this scrape succeeded.',
       '# TYPE excursions_service_up gauge',
       'excursions_service_up 1',
@@ -210,8 +218,10 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
     const cacheKey = `cache:tours:${createHash('sha1').update(JSON.stringify(filters)).digest('hex')}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) {
+      this.redisCacheHits = (this.redisCacheHits ?? 0) + 1;
       return { tours: JSON.parse(cached) as TourSummary[], cacheHit: true };
     }
+    this.redisCacheMisses = (this.redisCacheMisses ?? 0) + 1;
 
     const toursRes = await this.pool.query<{
       id: string;

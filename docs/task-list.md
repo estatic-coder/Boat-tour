@@ -47,7 +47,8 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] Monitoring emitter spec for service owners (`infra/monitoring/README.md`)
 - [x] Booking-domain metrics emitters live (catalog-booking/tracking-ops/weather-ai `/internal/metrics`, DB-derived; panel queries verified in Prometheus)
 - [x] TTS-narrated demo video (`docs/submission/demo-narrated.mp4`, 3m16s espeak-ng over real screenshots)
-- [!] Human-narrated demo video (manual) + Redis/lag panel exporters
+- [x] Redis hit/miss counters (catalog-booking cache) — hit-rate panel live
+- [!] Human-narrated demo video (manual) + consumer-lag exporter deployment
 
 ## Slice 6–7: Verification & Submission Pack
 - [x] `pnpm typecheck`, `pnpm lint`, `pnpm build` (12/12 packages), `javac` compilation

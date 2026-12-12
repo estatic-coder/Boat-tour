@@ -28,7 +28,7 @@ client library) + controller `@Get('metrics')` under the `internal` prefix.
 | `excursions_gps_updates_total` | counter | tracking-ops `tickSimulators` (per emitted point) |
 | `excursions_guide_checkins_total` | counter | tracking-ops check-in success branches (`checkins` inserts) |
 | `excursions_weather_decisions_total{mode,action}` | counter | weather-ai `evaluateDeparture` (optional panel future-use) |
-| `kafka_consumergroup_lag` | gauge | Connect/JMX exporter when `cdc` profile runs (panel intentionally no-data until then) |
+| `kafka_consumergroup_lag` | gauge | Connect/JMX exporter deployment pending (panel intentionally no-data until then — accepted decision 2026-12-12, not faked). Redis hit/miss counters shipped in catalog-booking (in-memory, restart-reset) |
 
 ## Acceptance
 
