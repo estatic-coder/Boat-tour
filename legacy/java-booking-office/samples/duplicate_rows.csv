@@ -1,0 +1,4 @@
+external_ref,departure_id,tour_code,guest_email,guest_name,seats,amount_inr,language
+JAVA-DUP-001,44444444-4444-4444-8444-444444444402,ALLEPPEY_BOAT,ravi@example.com,Ravi Menon,2,3700,en
+JAVA-DUP-001,44444444-4444-4444-8444-444444444402,ALLEPPEY_BOAT,ravi@example.com,Ravi Menon,2,3700,en
+JAVA-DUP-002,44444444-4444-4444-8444-444444444402,ALLEPPEY_BOAT,priya@example.com,Priya Nair,1,1850,ml

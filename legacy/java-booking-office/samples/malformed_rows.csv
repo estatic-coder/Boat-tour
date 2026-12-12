@@ -1,0 +1,6 @@
+external_ref,departure_id,tour_code,guest_email,guest_name,seats,amount_inr,language
+JAVA-OK-001,44444444-4444-4444-8444-444444444402,ALLEPPEY_BOAT,ravi@example.com,Ravi Menon,2,3700,en
+JAVA-BAD-DATE,44444444-4444-4444-8444-444444444402,ALLEPPEY_BOAT,not-an-email,Bad Email Row,2,3700,en
+JAVA-BAD-TOUR,44444444-4444-4444-8444-444444444402,UNKNOWN_TOUR_CODE,arun@example.com,Arun Kumar,1,1850,en
+JAVA-BAD-SEATS,44444444-4444-4444-8444-444444444402,ALLEPPEY_BOAT,arun@example.com,Arun Kumar,-3,0,en
+JAVA-BAD-ID,not-a-uuid,ALLEPPEY_BOAT,arun@example.com,Arun Kumar,1,1850,en

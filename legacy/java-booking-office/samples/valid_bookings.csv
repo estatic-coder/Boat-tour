@@ -1,0 +1,4 @@
+external_ref,departure_id,tour_code,guest_email,guest_name,seats,amount_inr,language
+JAVA-SAMPLE-001,44444444-4444-4444-8444-444444444402,ALLEPPEY_BOAT,ravi@example.com,Ravi Menon,2,3700,en
+JAVA-SAMPLE-002,44444444-4444-4444-8444-444444444401,ALLEPPEY_BOAT,priya@example.com,Priya Nair,3,5550,ml
+JAVA-SAMPLE-003,44444444-4444-4444-8444-444444444403,MUNNAR_HIKE,arun@example.com,Arun Kumar,1,1450,en
