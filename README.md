@@ -70,9 +70,19 @@ Playwright E2E tests (`tests/e2e/workflows.spec.ts`) run against a live Docker C
    - `1:10–2:00` Trigger `Inject Alleppey Rain (AI)` → inspect Weather AI Ops tool trace & risk → switch to Tourist → 1-tap reschedule.
    - `2:00–2:30` Trigger `+25m Clock (Missing Guide)` → show critical alert → trigger `Java Legacy CSV Sync` → show imported & dead-letter rows.
 
+## Platform — Stage 1 (OpenCode branch `opencode/stage0-contracts`)
+- **Compose profiles**: default (core), `--profile cdc` (Debezium Connect, optional P2 — default event path remains the Postgres transactional outbox), `--profile monitoring` (Prometheus `:9090` + Grafana `:3030` with provisioned datasource/dashboard). Verify client-side with `make profiles-check`.
+- **DB ops**: versioned migrations in `infra/db/migrations/` (`make migrate`), idempotent demo seed `infra/db/seed.sql` (`make seed`, all prompt scenarios incl. 2-seats-left concurrency departure), Redis seat warm-up `infra/db/warm-redis-seats.mjs`, Mongo 30-day GPS TTL indexes.
+- **GPS tool**: standalone `tools/gps-simulator` (Kerala route JSONs, ~3 s `pickup.location.updated`, accelerated mode, optional Redpanda sink) alongside the in-app tracking simulator.
+- **Legacy prompt-layout office**: `legacy/java-booking-office` (Java 17 drop-folder export/import + samples); live demo still uses `services/legacy-java-office`.
+- **CI**: 5 jobs (verify, integration with PG/Redis/Mongo containers + seed×2, gitleaks/Semgrep/Trivy-fs, Trivy image, CodeQL) in `.github/workflows/ci.yml`.
+- Stage 0 prompt-shaped contracts live (unapproved) in `packages/contracts/`; divergences vs the running ADR contracts are logged as CR-001…CR-008 in `docs/contract-requests.md`. No `contracts-v1` tag yet.
+- Screenshots/video: **not captured** in the authoring sandbox (no Docker/browser) — none are faked; see `docs/submission/final-checklist.md`.
+
 ## Known Limitations (Honest Scope)
-- Docker Compose (`make up`), live DB/Redpanda integration, and Playwright browser execution were **not executed** in the authoring sandbox because Docker, Postgres, Redis, Redpanda, and Chromium are not installed in that sandbox.
-- Per approved 12-hour scope cuts: Debezium CDC profile, Prometheus/Grafana containers, and Semgrep/Trivy CI containers were omitted.
+- Docker Compose (`make up`), live DB/Redpanda integration, and Playwright browser execution were **not executed** in the authoring sandbox because Docker daemon access, Postgres, Redis, Redpanda, and Chromium are unavailable there (disk also 100% full). Stage 1 items are marked verified only where a command actually ran — see `docs/walkthroughs/opencode-slice-1.md`.
+- Grafana panels assume `excursions_*` metrics from service `/metrics` endpoints (metric contract documented in `infra/monitoring/prometheus.yml`); consumer-lag panel shows no-data until exporters emit it.
+- Demo credentials in the app seed (`@keralatours.demo`, fixed demo passwords in code) diverge from the prompt block (`@demo.test` + `DEMO_PASSWORD` env, used by `infra/db/seed.sql`) — reconciliation pending under CR-001/CR-003.
 
 ## How AI Agents Were Used
 - AI coding assistance was used to draft frozen OpenAPI/JSON Schema/ER contracts first, generate the TypeScript monorepo (`web-shell`, 3 Vite MFEs, BFF, 4 NestJS services, Java office simulator), and author deterministic Vitest unit tests. All code was verified with `tsc --noEmit`, `vite build`, `javac`, and `vitest run` on this machine, with runtime Docker verification explicitly marked pending on a Docker-enabled host.

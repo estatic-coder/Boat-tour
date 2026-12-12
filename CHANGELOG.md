@@ -8,6 +8,14 @@ All notable changes to this project will be documented in this file.
 - `docs/contract-requests.md` CR-001…CR-008 reconciling prompt block vs existing ADR contracts; `docs/walkthroughs/opencode-stage0.md`.
 - Root `eslint.config.js` + `.prettierrc.json` (inert until installed), `tools/` + `legacy/` + `packages/ui|config` `.gitkeep` skeleton placeholders.
 - Verified no regressions: `pnpm typecheck` exit 0; `pnpm test` 15/15 passed. Docker/`make up` NOT verified (daemon socket denied, disk 100% — CR-006).
+### Added (Stage 1 platform, branch `opencode/stage0-contracts`)
+- Compose `cdc` + `monitoring` profiles, Prometheus/Grafana provisioning + 9-panel dashboard, Debezium connector example; Makefile `seed/migrate/clean/reset-demo/profiles-check`.
+- `infra/db/migrations/001+002`, idempotent `infra/db/seed.sql` (required scenarios), Redis warm-up script, Mongo 30d TTL indexes.
+- `tools/gps-simulator` (interpolation tests 6/6; CLI ~3s cadence timestamps captured).
+- `legacy/java-booking-office` Java 17 drop-folder office + samples (javac run verified).
+- legacy-sync `processed/`+`failed/` moves and errors CSV (tests now 4/4 in file); missing-guide job documented in `infra/jobs/README.md` (stays in tracking-ops).
+- CI: integration containers, Semgrep, Trivy image, CodeQL jobs (structural check only).
+- Verified: `pnpm typecheck` exit 0; `pnpm test` 23/23 (7 files); `make profiles-check` OK. Live `make up`/seed×2/CI run/`contracts-v1` tag NOT done (CR-006 blockers; awaiting approval).
 
 ## [0.3.0] - 2026-12-12
 ### Changed

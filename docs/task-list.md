@@ -25,6 +25,18 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] Divergences vs existing ADR contracts logged as CR-001…CR-008 in `docs/contract-requests.md`; walkthrough `docs/walkthroughs/opencode-stage0.md`
 - [!] Owner approval + reconciliation + `contracts-v1` tag (Stage 1 blocked until CR-006 host blockers cleared)
 
+## Stage 1: Platform (OpenCode, 2026-12-12) — branch `opencode/stage0-contracts`
+- [x] Compose `cdc` (Debezium, optional P2) + `monitoring` (Prometheus/Grafana 9090/3030) profiles; `make profiles-check` OK both
+- [x] Makefile `seed`/`migrate`/`clean`/`reset-demo`; `.env.example` completed (DEMO_PASSWORD, monitoring/cdc vars)
+- [x] Versioned migrations `infra/db/migrations/001+002`, Mongo 30d TTL indexes, Redis warm-up script (pure-fn verified)
+- [x] Idempotent SQL seed `infra/db/seed.sql` (all required scenarios; execution NOT VERIFIED — no Postgres)
+- [x] GPS simulator `tools/gps-simulator` (interpolation tests 6/6; ~3s cadence timestamps captured; Redpanda publish NOT VERIFIED)
+- [x] Java office `legacy/java-booking-office` (javac 17 run verified; Docker image NOT built)
+- [x] legacy-sync processed/failed moves + errors CSV (tests 4/4); missing-guide job stays in tracking-ops (`infra/jobs/README.md`, CR-007)
+- [x] CI 5 jobs (verify/integration/Semgrep+Trivy/CodeQL) — structural check only, execution NOT VERIFIED
+- [x] Monitoring dashboard JSON (9 panels) + Prometheus scrape config — JSON parse verified
+- [!] Live acceptance (`make up` healthy, seed/demo ×2, CI run, screenshots) — blocked by CR-006 (Docker denied, disk full)
+
 ## Slice 6–7: Verification & Submission Pack
 - [x] `pnpm typecheck`, `pnpm lint`, `pnpm build` (12/12 packages), `javac` compilation
 - [x] Deterministic Vitest unit/domain suite (`pnpm test`: 4 files, 8 tests passed)

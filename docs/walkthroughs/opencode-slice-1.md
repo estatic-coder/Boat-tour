@@ -1,0 +1,121 @@
+# Walkthrough — OpenCode Stage 1 (Platform)
+
+- **Agent**: OpenCode (platform / legacy / docs)
+- **Branch**: `opencode/stage0-contracts` (Stage 0 proposal `06a3cb3` → Stage 1 commits)
+- **Date**: 2026-12-12
+- **Host blockers unchanged**: Docker daemon socket denied, disk 100% (1.5G free), JDK 27 (no Maven), no psql/redis-cli/actionlint. Everything below is verified only where a real command ran on this host; Docker/live-DB items are marked NOT VERIFIED.
+
+## Objective
+
+Stage 1 in prompt order: (1) Compose profiles, (2) Makefile, (3) migrations +
+Mongo TTL + Redis warm-up, (4) seed, (5) GPS simulator, (6) Java office,
+(7) legacy-sync gaps, (8) missing-guide job placement, (9) CI, (10) monitoring,
+(11) submission pack updates. Acceptance items reported honestly at the end.
+
+## Files changed by step
+
+1. **Compose/Monitoring/Makefile** (`c1c3ffa`): `docker-compose.yml` gains
+   `kafka-connect` (`cdc` profile, Debezium — optional P2; default remains the
+   Postgres transactional outbox), `prometheus`/`grafana` (`monitoring` profile,
+   9090/3030, provisioning volumes); `infra/monitoring/prometheus.yml`;
+   Grafana dashboard JSON (9 panels: bookings/min, seats, Redis hit rate,
+   cancellations, rebooking rate, booking errors, GPS updates, guide
+   check-ins, consumer lag — lag panel shows no-data until exporters exist);
+   `infra/debezium/postgres-connector.json`; Makefile `seed/migrate/clean/
+   reset-demo/profiles-check`; `.env.example` demo/monitoring/cdc vars.
+2. **Migrations/Seed/Warm-up** (`2456094`): `infra/db/migrations/001_init.sql`
+   (verbatim versioned schema), `002_prompt_tables.sql` (additive
+   `pickup_points`/`guide_payouts`/`notifications`), `infra/db/seed.sql`
+   (idempotent; 9 users/6 guides; Alleppey/Munnar/Trivandrum; en/ml/hi/fr;
+   scenarios: 4403 borderline, 4401 cancellable + 4402 tomorrow alternative,
+   4404 starts +20min no guide check-in, 4405 exactly 2 seats left; 5 booking
+   states), `infra/db/warm-redis-seats.mjs` (rebuilds `seats:{id}` +
+   `seats:dep:{id}`), Mongo TTL indexes (30d).
+3. **GPS simulator** (`b894e71`): `tools/gps-simulator/` — pure interpolation
+   lib, 3 Kerala route JSONs, stateful `NOT_STARTED→EN_ROUTE→ARRIVED` runner,
+   CLI (stdout sink; `--redpanda` via KafkaJS; `--accelerated`), 6 unit tests.
+4. **Java office** (`7277424`): `legacy/java-booking-office/` — plain Java 17,
+   `export`/`import`/`export-schedule`, local validation incl. `tour_code`,
+   `pom.xml`, Dockerfile, samples (valid / duplicate external_ref / malformed /
+   byte-identical resent copy).
+5. **legacy-sync + jobs doc** (`1fed70e`): poll now moves files to
+   `processed/` or `failed/` (+ `.errors.csv` via new `buildErrorsCsv`);
+   2 new tests (errors CSV; processed move with real tmp dirs). Missing-guide
+   job placement documented in `infra/jobs/README.md`: stays in tracking-ops
+   (CR-007) — idempotent via `missing_guide_alerted`, virtual-clock demo.
+6. **CI** (`c6820f6`): 5 jobs — verify (+Java17 compile, contracts validator,
+   JSON checks), integration (PG/Redis/Mongo containers; schema+seed ×2
+   idempotency; profiles-check), security-scans (gitleaks, Semgrep auto,
+   Trivy fs HIGH+ exit 1), trivy-image, CodeQL JS/TS (caveat documented).
+7. **Submission pack** (this commit): README Stage 1 section + corrected
+   limitations, final-checklist Stage 1 rows, task-list ticks, CHANGELOG.
+
+## Commands run (real results)
+
+```text
+$ make profiles-check
+compose default OK
+compose cdc+monitoring OK
+
+$ node -e "JSON.parse(...dashboard...); JSON.parse(...connector...)"
+DASHBOARD_JSON_OK / CONNECTOR_JSON_OK
+
+$ node --check infra/db/warm-redis-seats.mjs && pure-fn import test
+SYNTAX_OK / PURE_FN_OK  (dual keys; negative seats_remaining filtered)
+
+$ pnpm vitest run tools/gps-simulator/test/interpolate.test.ts
+✓ 6 tests passed
+
+$ ./node_modules/.bin/tsc -p tools/gps-simulator/tsconfig.json
+BUILD_OK
+
+$ node tools/gps-simulator/dist/cli.js --route alleppey --ticks 3
+2026-12-12T12:20:02.182Z EN_ROUTE lat=9.49010 lng=76.32640 eta=7min hdg=52
+2026-12-12T12:20:05.188Z EN_ROUTE lat=9.49020 lng=76.32653 eta=7min hdg=52
+2026-12-12T12:20:08.192Z EN_ROUTE lat=9.49030 lng=76.32666 eta=6min hdg=52
+(~3.006 s cadence; accelerated mode also demonstrated)
+
+$ javac --release 17 -d /tmp/opencode/legacy-out legacy/java-booking-office/src/LegacyBookingOffice.java
+JAVAC_OK
+$ LegacyBookingOffice export --demo        -> exported 5 rows
+$ LegacyBookingOffice import malformed_rows.csv -> valid=1 invalid=4
+    (bad email row3, unknown tour_code row4, negative seats row5, non-UUID row6)
+$ LegacyBookingOffice import valid_bookings.csv -> valid=3 invalid=0
+$ cmp valid_bookings.csv resent_valid_bookings.csv -> identical
+
+$ pnpm vitest run services/legacy-sync/test/csv.test.ts
+✓ 4 tests passed (dup checksum skip, external_ref idempotent no double-decrement,
+  errors CSV, processed/ move) ; tsc --noEmit OK
+
+$ python3 structural check .github/workflows/ci.yml
+CI_STRUCTURAL_OK jobs=5
+
+$ pnpm typecheck  -> exit 0
+$ pnpm test        -> Test Files 7 passed (7) · Tests 23 passed (23)
+$ node packages/contracts/scripts/validate.mjs -> VALIDATION OK (unchanged)
+```
+
+## Acceptance (actual status)
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| `make up` healthy | **NOT VERIFIED** | Docker daemon socket permission denied on this host; only `docker compose config` (client-side) verified for default + cdc + monitoring profiles |
+| `make seed`/`make demo` twice, same result | **NOT VERIFIED** (execution) | SQL authored idempotent (`ON CONFLICT DO NOTHING` ×6 blocks); CI integration job proves it on runners. App demo seed unchanged |
+| Simulator ~3 s points | **VERIFIED** | Timestamps above (02.182→05.188→08.192Z); interpolation 6/6 unit tests |
+| Legacy: valid in, dup skipped, malformed dead-lettered, same file twice ignored | **VERIFIED (unit/mock level)** | legacy-sync tests 4/4 incl. checksum-skip + external_ref + processed move; Java office classification run; live-DB import **NOT VERIFIED** |
+| CI workflow lint clean | **NOT VERIFIED** | `actionlint` unavailable; structural YAML check only. Jobs not executed |
+| Debezium CDC works | **NOT claimed** | `cdc` profile authored only; default path is transactional outbox. Never ran Connect |
+
+## Known issues
+
+- Host: disk 100% (1.5G free) — no `pnpm install` for new packages; JDK 27 vs
+  prompt Java 17 (code compiles with `--release 17`; Dockerfile uses Temurin 17);
+  Maven absent (pom.xml provided for Maven hosts/CI image build).
+- Grafana panels assume `excursions_*` metrics on service `/metrics`
+  endpoints — service owners must emit them; consumer-lag panel will show
+  no-data until then (by design, not fabricated).
+- Demo credentials diverge: app seed uses `@keralatours.demo` + fixed demo
+  passwords in code; prompt block says `@demo.test` + `DEMO_PASSWORD` env.
+  SQL seed uses prompt addresses. Reconcile under CR-001/CR-003.
+- `packages/contracts` remains an unapproved proposal (no `contracts-v1` tag);
+  Stage 1 shipped in the existing layout per CR assumptions.
