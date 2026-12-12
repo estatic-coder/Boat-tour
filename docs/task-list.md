@@ -58,3 +58,9 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] Verify Playwright E2E (Workflows 1–3, `MapFallback`, RBAC guard, `390px` mobile & `1280px` desktop) + `@axe-core/playwright` (`0` serious/critical violations on 5 key screens) in `VITE_API_MODE=mock`
 - [x] Capture 9 screenshots in `docs/screenshots/`, `docs/recordings/wf1-walkthrough.webm`, manual recording steps in `docs/recordings/README.md`, and `docs/walkthroughs/antigravity-slice-1..7.md`
 - [ ] Switch `VITE_API_MODE=real` and re-verify against live BFF + record voiced 3-minute demo (awaiting explicit switch instruction)
+
+## Codex — Backend and AI
+
+- [x] Compare the tagged v1 resolution, split-service proposal and booking migrations. Proposal structural validation passed.
+- [ ] Step 1 booking blocked on CR-009 contract selection and OpenCode persistence mapping.
+- [ ] Steps 2–6 in sequence after booking verification — tours, outbox, BFF, weather agent and notifications.

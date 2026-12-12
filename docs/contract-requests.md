@@ -120,3 +120,22 @@ Basis: the owner was presented CR-001…CR-008 with recommendations and replied
   commit on branch `opencode/stage0-contracts`. `packages/contracts/` remains
   the Stage 0 proposal (future v2), validated by
   `node packages/contracts/scripts/validate.mjs`; adopting it requires a new CR.
+
+## CR-009 — Codex backend target and booking persistence (pending owner and OpenCode)
+
+The new backend brief assigns five split services under `services/` and requires
+`packages/contracts/openapi.yaml` exactly. The tagged resolution above keeps
+the combined services, `apps/bff`, uppercase roles and six events. The frontend
+mock work targets the proposal. Please approve the split contract as v2 for
+this build or retain v1 and explicitly reassign the existing service paths.
+Assumption pending approval: v1 stays intact. No service or schema changes yet.
+
+If v2 is approved, OpenCode please supply compatible Compose wiring, migrations,
+seed and Redis warm-up. For step 1, reconcile `departures.seats_remaining`
+with the proposed bounded `seats_booked`, booking and check-in enums, and
+`tickets.checked_in_at`. Please provide durable storage for mutation replay
+(actor, operation, key, request digest, original response and status) and
+failed attempts surviving rollback. Unique keys on mutable rows alone cannot
+replay an original response after rescheduling. Confirm the payout calculation
+and uniqueness per guide and departure. For the platform env example, document
+the Postgres and Redis connections and a dedicated QR HMAC secret without values.
