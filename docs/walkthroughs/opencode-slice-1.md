@@ -150,3 +150,45 @@ $ node packages/contracts/scripts/validate.mjs -> VALIDATION OK
 Still NOT VERIFIED: `make up` healthy, `make seed`/`make demo` ×2 execution,
 live legacy DB import, Redpanda GPS publish, CI job execution, Playwright
 E2E, screenshots/video. Unblock: free disk + Docker socket access (CR-006).
+
+## Addendum 2 — Live verification (2026-12-12, Docker unblocked)
+
+Owner granted Docker access (`docker` group) and disk was freed from
+regenerable caches (1.5G → 13–15G). After a host restart stopped containers,
+`restart: unless-stopped` was added to the 4 stores. Real results:
+
+- **Core healthy**: postgres/mongodb/redis/redpanda `(healthy)`; `wal_level=logical` confirmed.
+- **Seed ×2 (clean volumes)**: run1 `9/6/3/6/5` inserts; run2 all `INSERT 0 0`;
+  counts `departures=6, seats_remaining=2 → 1, guides=6, bookings=5, users=9`.
+  (First attempt on the pre-existing volume was masked by app-seeded rows with
+  the same IDs — volumes reset for the clean proof.) Warm-up wrote 12 keys.
+- **`make up` exit 0** (14/14 containers); BFF aggregate health `ok` ×5 services.
+- **`make demo` exit 0**: `{"tours":3,"departures":5,"bookings":2}`.
+- **Legacy live**: valid→`processed/` (imported=3); malformed→`failed/` +
+  `.errors.csv` (dead-letters: invalid email, seats, invalid uuid; the
+  unknown-`tour_code` row imports since legacy-sync ignores that column —
+  documented); resent identical file skipped by checksum (bookings stayed 3).
+- **Booking live**: CONFIRMED + HMAC QR on an available departure; same
+  `Idempotency-Key` replay returned the same booking id. (Alleppey morning is
+  genuinely sold out in app seed: PG+Redis `seats:dep:` = 0 → correct 409.)
+- **GPS→Redpanda live**: simulator published at t=0.0s/3.0s; `rpk consume`
+  returned both envelopes (offsets 0/1, ~3.006s apart). Fix applied: KafkaJS
+  resolved from `packages/observability` (anchor added in `cli.ts`).
+- **Monitoring live**: Prometheus `/-/healthy` ok; Grafana `/api/health` ok (11.2.0).
+- **Debezium CDC live (real event)**: image tag corrected to
+  `debezium/connect:2.7.3.Final` (2.7 doesn't exist) + missing
+  `BOOTSTRAP_SERVERS=redpanda:9092` fixed; connector+task RUNNING; snapshot
+  topics `cdc.public.*` created; consumed a real `cdc.public.tours` change
+  event (key = tour UUID). Default path remains the outbox; CDC is opt-in.
+- **Playwright E2E**: installed `@playwright/test` + Chromium; aligned 4
+  drifted selectors to the redesigned UI (Tourist/Admin names, search
+  placeholder, “Weather AI” nav) → **2 passed** (WF1 book+QR, WF3 rain inject).
+- **Screenshots**: 3 real PNGs in `docs/submission/screenshots/`
+  (web-shell 728K, tour-search 634K, live-pickup 198K). Video still not recorded.
+- **`verify-live.sh` hardened** from live lessons: outbox writes via
+  `docker exec` (dir is root-owned), topic create + `--offset start` consume.
+
+Still NOT VERIFIED: GitHub Actions execution (no runner here; structural +
+local equivalents pass), Java Docker image build (host `javac` run verified),
+demo video recording, Grafana panel data (services must emit `excursions_*`
+metrics), dark-mode/visual regression.

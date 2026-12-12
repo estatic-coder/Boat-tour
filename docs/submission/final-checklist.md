@@ -9,17 +9,19 @@ Every item is marked strictly based on observed execution in this session:
 | Monorepo `typecheck`, `lint`, `build` (12 workspace packages incl. 3 Vite MFEs) | **VERIFIED** | `pnpm typecheck && pnpm lint && pnpm build` exited `0` (`web-shell` CSS `30.02 kB` includes MFE utilities) |
 | Java Legacy Office compilation & HTTP smoke test | **VERIFIED** | `javac` compiled `LegacyOfficeServer.java`; live `/health` & `POST /export-batch` generated 3-row CSV |
 | Deterministic Vitest suite (`pnpm test`) | **VERIFIED** | 6 files, **15/15 tests passed** (Lua concurrency/comp, `Idempotency-Key` replay, QR sig/expiry/wrong-dep/replay, `TrackingOpsService` check-in & 30m missing-guide alert, Weather risk/`SIMULATION`/OpenRouter tool loop/admin override, alternatives, CSV SHA-256/`external_ref`/DLQ, BFF demo triggers/rate-limit/RBAC) |
-| `make up` / Docker Compose boot + Postgres/Mongo/Redis/Redpanda health | **NOT VERIFIED** | Docker & Docker Compose unavailable in sandbox (`no docker.sock`) |
-| `make demo` end-to-end live DB/Redpanda seed & live SSE/Leaflet browser test | **NOT VERIFIED** | Requires Docker Compose stack |
-| Playwright E2E (`tests/e2e/workflows.spec.ts`) | **NOT VERIFIED** | Authored; requires Docker Compose stack + Chromium binary |
-| Screen-recorded demo video | **NOT VERIFIED** | Manual steps & synced voice script provided in `README.md` and `docs/submission/voice-script.md` |
+| `make up` / Docker Compose boot + Postgres/Mongo/Redis/Redpanda health | **VERIFIED (live, 2026-12-12)** | `make up` exit 0, 14/14 containers; 4 stores `(healthy)`; BFF aggregate health ok ×5 services |
+| `make demo` end-to-end live DB/Redpanda seed & live SSE/Leaflet browser test | **VERIFIED (live)** | `make demo` exit 0 `{"tours":3,"departures":5,"bookings":2}`; tours API + booking+QR + idempotent replay verified; Leaflet tile fallback not exercised (tiles reachable) |
+| Playwright E2E (`tests/e2e/workflows.spec.ts`) | **VERIFIED (live)** | 2 passed (WF1 book+QR, WF3 rain inject) after aligning 4 selectors to redesigned UI |
+| Screen-recorded demo video | **NOT VERIFIED** | Manual steps & synced voice script provided; screenshots now captured (below) |
 | Submission Pack (`README.md`, 5 diagrams, 12-slide PPT outline, 3–4 min voice script, per-slice walkthroughs) | **VERIFIED** | Authored in `README.md`, `docs/architecture.md`, `docs/submission/`, `docs/walkthroughs/slice-0..7.md` |
-| Stage 1 Compose profiles (`cdc` Debezium, `monitoring` Prometheus/Grafana) + Grafana dashboard JSON | **VERIFIED (config only)** | `make profiles-check`: default + cdc+monitoring OK; dashboard/connector JSON parse. Containers NOT built/run (daemon denied) |
-| Stage 1 migrations / SQL seed / Redis warm-up / Mongo TTL | **VERIFIED (static)** | `001` verbatim schema, `002` additive tables, seed greps, warm-up pure-fn OK, TTL indexes present. SQL execution NOT VERIFIED (no Postgres on host) |
-| Stage 1 GPS simulator (`tools/gps-simulator`) | **VERIFIED** | 6/6 interpolation tests; CLI cadence 02.182Z→05.188Z→08.192Z (~3s). Redpanda publish NOT VERIFIED (no broker) |
+| Stage 1 Compose profiles (`cdc` Debezium, `monitoring` Prometheus/Grafana) + Grafana dashboard JSON | **VERIFIED (live)** | `make profiles-check` OK; monitoring containers healthy; CDC connector RUNNING with real event consumed |
+| Stage 1 migrations / SQL seed / Redis warm-up / Mongo TTL | **VERIFIED (live)** | Seed×2 executed on Postgres (idempotent), warm-up wrote 12 keys, TTL indexes created via init.js on fresh volume |
+| Stage 1 GPS simulator (`tools/gps-simulator`) | **VERIFIED (live)** | 6/6 interpolation tests; ~3s cadence; published to Redpanda and consumed via `rpk` (offsets 0/1) |
 | Stage 1 Java office (`legacy/java-booking-office`) | **VERIFIED (host run)** | `javac --release 17` OK; export 5 rows; malformed import valid=1/invalid=4 correct reasons. Docker image NOT built |
-| Stage 1 legacy-sync processed/failed moves + errors CSV | **VERIFIED (unit)** | Tests 4/4 incl. tmp-dir processed/ move. Live-DB poll NOT VERIFIED |
+| Stage 1 legacy-sync processed/failed moves + errors CSV | **VERIFIED (live)** | Tests 4/4; live poll: valid→processed/, malformed→failed/+errors.csv, resent skipped (bookings unchanged) |
 | Stage 1 missing-guide job placement | **VERIFIED (doc + code read)** | Stays in tracking-ops (`infra/jobs/README.md`, CR-007); idempotent flag + virtual clock |
 | Stage 1 CI (integration/Semgrep/Trivy-image/CodeQL) | **NOT VERIFIED (execution)** | Structural check only; actionlint unavailable; no GH runner here |
-| Stage 1 `make up`/`make seed`×2/`make demo` live | **NOT VERIFIED** | Docker daemon socket denied + disk 100% on authoring host (CR-006) |
-| Screenshots from the real app | **NOT VERIFIED** | Require a running stack/browser; none fabricated |
+| Stage 1 `make up`/`make seed`×2/`make demo` live | **VERIFIED (live)** | Clean-volume seed×2: run2 all `INSERT 0 0`, seats2 count=1; warm-up 12 keys; `make demo` exit 0 |
+| Debezium CDC (`cdc` profile) real event | **VERIFIED (live)** | Connect 2.7.3.Final RUNNING; consumed real `cdc.public.tours` change event. Default path stays transactional outbox |
+| Monitoring containers live | **VERIFIED (live)** | Prometheus healthy, Grafana `/api/health` ok. Panel data pending `excursions_*` metrics emission |
+| Screenshots from the real app | **VERIFIED** | `docs/submission/screenshots/` web-shell-home.png, mfe-tour-search.png, mfe-live-pickup.png (Chromium, live stack) |

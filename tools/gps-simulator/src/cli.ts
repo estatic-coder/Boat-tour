@@ -41,7 +41,7 @@ async function kafkaSink(brokers: string[], topic: string): Promise<EventSink> {
   const here = dirname(fileURLToPath(import.meta.url));
   const repoRoot = join(here, '..', '..', '..');
   let KafkaJS: any;
-  for (const anchor of ['services/tracking-ops/package.json', 'services/catalog-booking/package.json', 'package.json']) {
+  for (const anchor of ['packages/observability/package.json', 'services/tracking-ops/package.json', 'services/catalog-booking/package.json', 'package.json']) {
     try {
       KafkaJS = createRequire(join(repoRoot, anchor, '..', 'noop.js'))('kafkajs');
       break;

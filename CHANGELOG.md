@@ -20,6 +20,13 @@ All notable changes to this project will be documented in this file.
 - CR-001…005, CR-007 approved as "ratify existing v1" (see Resolution in `docs/contract-requests.md`); CR-006 remains open (ops); CR-008 done.
 - Annotated tag `contracts-v1` created at the resolution commit: canonical contracts = `docs/contracts/*` + `packages/shared-types`. `packages/contracts/` remains the future-v2 proposal.
 - Full `pnpm build` re-verified green (exit 0) on the branch.
+### Verified live (2026-12-12, Docker unblocked)
+- `make up` 14/14 containers healthy; BFF aggregate health ok. SQL seed applied twice on clean volumes (run2 all `INSERT 0 0`; 2-seats departure present); Redis warm-up 12 keys. `make demo` exit 0.
+- Legacy live via poll+status API: valid→`processed/`, malformed→`failed/`+errors CSV with dead-letters, resent file checksum-skipped. Booking live: CONFIRMED+QR, `Idempotency-Key` replay identical.
+- GPS simulator published to Redpanda and consumed via `rpk` (offsets 0/1). Monitoring: Prometheus/Grafana healthy.
+- Debezium CDC: image corrected to `debezium/connect:2.7.3.Final`, `BOOTSTRAP_SERVERS` added, Postgres `wal_level=logical`; connector RUNNING and a real `cdc.public.tours` event consumed. Restart policies added to stores.
+- Playwright: `@playwright/test` devDep + Chromium; 4 spec selectors aligned to redesigned UI → E2E 2 passed. Real screenshots in `docs/submission/screenshots/`.
+- `verify-live.sh` hardened (exec-cat outbox writes, topic create + offset-start consume). Still not verified: GH Actions execution, Java image build, demo video.
 
 ## [0.3.0] - 2026-12-12
 ### Changed

@@ -77,10 +77,10 @@ Playwright E2E tests (`tests/e2e/workflows.spec.ts`) run against a live Docker C
 - **Legacy prompt-layout office**: `legacy/java-booking-office` (Java 17 drop-folder export/import + samples); live demo still uses `services/legacy-java-office`.
 - **CI**: 5 jobs (verify, integration with PG/Redis/Mongo containers + seed×2, gitleaks/Semgrep/Trivy-fs, Trivy image, CodeQL) in `.github/workflows/ci.yml`.
 - Stage 0 prompt-shaped contracts live (unapproved) in `packages/contracts/`; divergences vs the running ADR contracts are logged as CR-001…CR-008 in `docs/contract-requests.md`. No `contracts-v1` tag yet.
-- Screenshots/video: **not captured** in the authoring sandbox (no Docker/browser) — none are faked; see `docs/submission/final-checklist.md`.
+- Screenshots: real captures in `docs/submission/screenshots/` (Chromium vs live stack, 2026-12-12). Demo **video** still not recorded — follow `docs/submission/voice-script.md`.
 
 ## Known Limitations (Honest Scope)
-- Docker Compose (`make up`), live DB/Redpanda integration, and Playwright browser execution were **not executed** in the authoring sandbox because Docker daemon access, Postgres, Redis, Redpanda, and Chromium are unavailable there (disk also 100% full). Stage 1 items are marked verified only where a command actually ran — see `docs/walkthroughs/opencode-slice-1.md`.
+- Live-verified on the authoring host (2026-12-12, after Docker group fix + cache cleanup): `make up` (14/14), `make demo`, SQL seed×2, legacy live flow, GPS→Redpanda, monitoring containers, Debezium CDC real event, Playwright E2E 2/2. Still **not verified**: GitHub Actions execution (no runner locally), Java Docker image build (host `javac` run verified instead), demo video — see `docs/walkthroughs/opencode-slice-1.md` Addendum 2.
 - Grafana panels assume `excursions_*` metrics from service `/metrics` endpoints (metric contract documented in `infra/monitoring/prometheus.yml`); consumer-lag panel shows no-data until exporters emit it.
 - Demo credentials in the app seed (`@keralatours.demo`, fixed demo passwords in code) diverge from the prompt block (`@demo.test` + `DEMO_PASSWORD` env, used by `infra/db/seed.sql`) — reconciliation pending under CR-001/CR-003.
 

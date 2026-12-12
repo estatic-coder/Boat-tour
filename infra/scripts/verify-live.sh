@@ -66,8 +66,9 @@ for CREDS in "admin@keralatours.demo:DemoAdmin!2026" "admin@demo.test:DemoAdmin!
 done
 if [ -z "$TOKEN" ]; then fail "admin login"; else
   pass "admin login"
-  cp legacy/java-booking-office/samples/valid_bookings.csv legacy-io/outbox/verify_valid.csv
-  cp legacy/java-booking-office/samples/malformed_rows.csv legacy-io/outbox/verify_malformed.csv
+  # Outbox dir is container-owned (root) - write through the mounted volume via exec.
+  docker compose exec -T legacy-sync sh -c 'cat > /app/legacy-io/outbox/verify_valid.csv' < legacy/java-booking-office/samples/valid_bookings.csv
+  docker compose exec -T legacy-sync sh -c 'cat > /app/legacy-io/outbox/verify_malformed.csv' < legacy/java-booking-office/samples/malformed_rows.csv
   STATUS=""
   for _ in 1 2 3; do
     sleep 20
@@ -75,7 +76,7 @@ if [ -z "$TOKEN" ]; then fail "admin login"; else
     echo "$STATUS" | python3 -c "import sys,json; d=json.load(sys.stdin); assert len(d.get('files',[]))>=1 and len(d.get('deadLetters',[]))>=1" 2>/dev/null && break || STATUS=""
   done
   if [ -n "$STATUS" ]; then pass "legacy import + dead letters visible via status endpoint"; else fail "legacy import/dead-letter visibility"; fi
-  cp legacy/java-booking-office/samples/valid_bookings.csv legacy-io/outbox/verify_valid_resent.csv
+  docker compose exec -T legacy-sync sh -c 'cat > /app/legacy-io/outbox/verify_valid_resent.csv' < legacy/java-booking-office/samples/resent_valid_bookings.csv
   sleep 20
   STATUS2=$(curl -s http://localhost:3000/api/v1/admin/legacy/status -H "Authorization: Bearer ${TOKEN}" || true)
   if echo "$STATUS2" | python3 -c "import sys,json; d=json.load(sys.stdin); files=d.get('files',[]); assert len([f for f in files if f.get('filename','').startswith('verify_valid')])<=1 or sum(f.get('rows_imported',0) for f in files)>=3" 2>/dev/null; then
@@ -88,7 +89,8 @@ fi
 echo "== 6. GPS simulator -> Redpanda (real publish + consume) =="
 ./node_modules/.bin/tsc -p tools/gps-simulator/tsconfig.json || true
 if timeout 30 node tools/gps-simulator/dist/cli.js --route alleppey --ticks 2 --redpanda localhost:19092 --topic pickup.location.updated 2>/tmp/gps-sim.log; then
-  if timeout 30 docker compose exec -T redpanda rpk topic consume pickup.location.updated -n 2 --offset end-2 2>/dev/null | grep -q "pickup.location.updated"; then
+  docker compose exec -T redpanda rpk topic create pickup.location.updated >/dev/null 2>&1 || true
+  if timeout 30 docker compose exec -T redpanda rpk topic consume pickup.location.updated -n 2 --offset start 2>/dev/null | grep -q "pickup.location.updated"; then
     pass "gps-simulator published pickup.location.updated to Redpanda (consumed via rpk)"
   else
     fail "redpanda consume (see /tmp/gps-sim.log)"; cat /tmp/gps-sim.log || true

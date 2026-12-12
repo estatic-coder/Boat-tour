@@ -1,6 +1,10 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
+    # wal_level=logical enables the optional Debezium CDC profile (cdc);
+    # harmless for the default outbox path.
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=4", "-c", "max_wal_senders=4"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-excursions}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_dev}
@@ -18,6 +22,7 @@ services:
 
   mongodb:
     image: mongo:7
+    restart: unless-stopped
     ports:
       - "27018:27017"
     volumes:
@@ -31,6 +36,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
@@ -44,6 +50,7 @@ services:
 
   redpanda:
     image: docker.redpanda.com/redpandadata/redpanda:v24.2.11
+    restart: unless-stopped
     command:
       - redpanda
       - start
@@ -248,9 +255,10 @@ services:
     # transactional outbox (outbox_events) relayed by services - never
     # conflate the two. Enable with: docker compose --profile cdc up -d
     # Register infra/debezium/postgres-connector.json via the Connect REST API.
-    image: debezium/connect:2.7
+    image: debezium/connect:2.7.3.Final
     profiles: ["cdc"]
     environment:
+      BOOTSTRAP_SERVERS: redpanda:9092
       GROUP_ID: excursions-connect
       CONFIG_STORAGE_TOPIC: excursions-connect-configs
       OFFSET_STORAGE_TOPIC: excursions-connect-offsets
