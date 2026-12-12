@@ -22,10 +22,11 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile || pnpm install
+      # Build first: workspace packages resolve @excursions/* via dist types.
+      - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
-      - run: pnpm build
       - name: Compile Java legacy office simulator
         run: mkdir -p services/legacy-java-office/out && javac -d services/legacy-java-office/out services/legacy-java-office/src/LegacyOfficeServer.java
       - name: Compile prompt-layout Java booking office (release 17)
@@ -85,6 +86,7 @@ jobs:
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/seed.sql
       - name: Compose config (all profiles) parses
         run: make profiles-check
+      - run: pnpm build
       - run: pnpm test
 
   security-scans:
@@ -102,7 +104,7 @@ jobs:
         with:
           config: auto
       - name: Trivy vulnerability & config scan (fs)
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -116,7 +118,7 @@ jobs:
       - name: Build catalog-booking image
         run: docker build -f infra/docker/Dockerfile.node --build-arg PKG_DIR=services/catalog-booking -t excursions-catalog-booking:ci .
       - name: Trivy image scan (HIGH+ fails)
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           image-ref: excursions-catalog-booking:ci
           format: table
@@ -145,8 +147,8 @@ jobs:
         uses: github/codeql-action/init@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3
         with:
           languages: javascript-typescript
-          build-mode: manual
-      - run: pnpm install --frozen-lockfile || pnpm install
-      - run: pnpm build
+          # JS/TS does not support manual build mode (verified in CI run 1);
+          # default extraction needs no build step.
+          build-mode: none
       - name: Analyze
         uses: github/codeql-action/analyze@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3
