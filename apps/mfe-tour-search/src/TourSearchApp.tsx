@@ -5,7 +5,7 @@ import type {
   DepartureSummary,
   TourSummary,
 } from '@excursions/shared-types';
-import { EmptyState, LoadingCard, QrTicketCard, StatusBadge } from '@excursions/ui-kit';
+import { EmptyState, Icon, LoadingCard, QrTicketCard, StatusBadge } from '@excursions/ui-kit';
 
 export interface TourSearchProps {
   bffUrl: string;
@@ -15,6 +15,25 @@ export interface TourSearchProps {
   onOpenPickup?: (departureId: string) => void;
   onRequireLogin?: () => void;
 }
+
+interface TourDetailPayload extends TourSummary {
+  reviews?: Array<{ authorDisplay: string; rating: number; comment: string; createdAt: string }>;
+}
+
+const CATEGORY_TABS = [
+  { key: '', label: 'All Tours', icon: 'compass' as const },
+  { key: 'BOAT', label: 'Boat Trips', icon: 'boat' as const },
+  { key: 'HIKE', label: 'Mountain Hikes', icon: 'mountain' as const },
+  { key: 'CITY_WALK', label: 'City Walks', icon: 'walk' as const },
+];
+
+const LANG_CHIPS = [
+  { key: '', label: 'Any Lang' },
+  { key: 'en', label: 'EN' },
+  { key: 'ml', label: 'ML' },
+  { key: 'hi', label: 'HI' },
+  { key: 'fr', label: 'FR' },
+];
 
 export const TourSearchApp: React.FC<TourSearchProps> = ({
   bffUrl,
@@ -33,10 +52,12 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   const [language, setLanguage] = useState('');
   const [category, setCategory] = useState('');
 
+  const [detailTour, setDetailTour] = useState<TourDetailPayload | null>(null);
   const [selectedTour, setSelectedTour] = useState<TourSummary | null>(null);
   const [selectedDep, setSelectedDep] = useState<DepartureSummary | null>(null);
   const [seats, setSeats] = useState(1);
   const [paymentMethod, setPaymentMethod] = useState<'MOCK_UPI' | 'MOCK_CARD'>('MOCK_UPI');
+  const [simulateDecline, setSimulateDecline] = useState(false);
   const [bookingBusy, setBookingBusy] = useState(false);
   const [bookings, setBookings] = useState<BookingResponse[]>([]);
   const [activeBooking, setActiveBooking] = useState<BookingResponse | null>(null);
@@ -102,6 +123,17 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
     void fetchBookings();
   }, [fetchBookings, refreshNonce]);
 
+  const openDetail = async (tourId: string) => {
+    try {
+      const res = await fetch(`${bffUrl}/tours/${tourId}`);
+      if (res.ok) {
+        setDetailTour((await res.json()) as TourDetailPayload);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
   const handleBook = async () => {
     if (!selectedDep) return;
     if (!token) {
@@ -122,12 +154,14 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           departureId: selectedDep.id,
           seats,
           paymentMethod,
+          simulatePaymentFailure: simulateDecline,
         }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.message || `Booking failed (${res.status})`);
       setActiveBooking(body as BookingResponse);
       setSelectedDep(null);
+      setSimulateDecline(false);
       await fetchTours();
       await fetchBookings();
     } catch (err) {
@@ -160,7 +194,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
     }
     setSwapMsg(
       choice === 'REBOOK'
-        ? 'Rescheduled in one tap! Your new HMAC QR pass is ready below.'
+        ? 'Rescheduled in one tap! Your updated HMAC QR pass is ready below.'
         : 'Full refund issued immediately.',
     );
     if (choice === 'REBOOK') setActiveBooking(data as BookingResponse);
@@ -169,89 +203,125 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Search & Filter Hero */}
-      <section className="rounded-3xl bg-gradient-to-br from-emerald-900 via-teal-800 to-emerald-700 text-white p-6 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-widest text-emerald-200 font-semibold">
-              Verified Local Kerala Excursions
-            </p>
-            <h2 className="text-2xl font-bold mt-1">
-              Book Boat Trips, Tea-Ridge Hikes &amp; City Walks
+    <div className="space-y-8">
+      {/* Editorial Hero + Floating Search Pill */}
+      <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#072A27] via-[#0B3B36] to-[#0D746B] text-white p-6 sm:p-9 shadow-2xl shadow-emerald-950/15">
+        <div className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-amber-400/15 blur-3xl pointer-events-none" />
+        <div className="absolute -left-20 -bottom-24 w-64 h-64 rounded-full bg-teal-300/15 blur-3xl pointer-events-none" />
+
+        <div className="relative flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-2xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-semibold uppercase tracking-widest text-emerald-200">
+              <Icon name="shield" className="w-3.5 h-3.5 text-amber-300" />
+              Verified Kerala Guides · Live Pickup · Weather Protected
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight mt-3 leading-[1.12]">
+              Discover Kerala’s Backwaters, Tea Ridges &amp; Heritage Walks
             </h2>
+            <p className="text-sm sm:text-base text-emerald-100/90 mt-2.5 max-w-xl">
+              Lock real-time seats atomically, follow your shuttle live to the jetty, and swap in one tap if monsoon weather hits.
+            </p>
           </div>
-          <span className="text-xs px-3 py-1 rounded-full bg-white/15 backdrop-blur">
-            Catalog source: {cacheHit ? 'Redis Cache HIT' : 'Postgres Live'}
-          </span>
+          <div className="flex flex-col items-end gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full bg-black/25 border border-white/10 text-emerald-100">
+              <span className={`w-2 h-2 rounded-full ${cacheHit ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+              {cacheHit ? 'Redis Cache HIT' : 'Postgres Live Read'}
+            </span>
+          </div>
         </div>
 
-        <div className="mt-5 grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search Alleppey, Munnar, Fort..."
-            className="sm:col-span-2 px-4 py-2.5 rounded-xl bg-white text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
-          />
-          <select
-            aria-label="Language"
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            className="px-3 py-2.5 rounded-xl bg-white text-slate-900 text-sm"
-          >
-            <option value="">All Languages</option>
-            <option value="en">English (en)</option>
-            <option value="ml">Malayalam (ml)</option>
-            <option value="hi">Hindi (hi)</option>
-            <option value="fr">French (fr)</option>
-          </select>
-          <select
-            aria-label="Category"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="px-3 py-2.5 rounded-xl bg-white text-slate-900 text-sm"
-          >
-            <option value="">All Tour Types</option>
-            <option value="BOAT">Boat Tours</option>
-            <option value="HIKE">Mountain Hikes</option>
-            <option value="CITY_WALK">City Walks</option>
-          </select>
-        </div>
+        {/* Search & Filter Controls */}
+        <div className="relative mt-6 bg-white/95 backdrop-blur-md text-slate-900 rounded-2xl p-3 shadow-xl border border-white/40 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+            <div className="md:col-span-6 relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                <Icon name="pin" className="w-4 h-4" />
+              </span>
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Where to? Try Alleppey, Munnar, Fort..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-stone-100/80 border border-slate-200/80 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+            </div>
 
-        <div className="mt-3 flex items-center justify-between text-xs text-emerald-100">
-          <label className="inline-flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={sameDay}
-              onChange={(e) => setSameDay(e.target.checked)}
-              className="rounded"
-            />
-            Same-day departures only
-          </label>
-          <button
-            type="button"
-            onClick={() => void fetchTours()}
-            className="underline hover:text-white"
-          >
-            Refresh seat availability
-          </button>
+            <div className="md:col-span-4 flex flex-wrap gap-1.5">
+              {LANG_CHIPS.map((l) => (
+                <button
+                  key={l.key || 'all'}
+                  type="button"
+                  onClick={() => setLanguage(l.key)}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold transition ${
+                    language === l.key
+                      ? 'bg-emerald-800 text-white shadow-sm'
+                      : 'bg-stone-100 text-slate-600 hover:bg-stone-200'
+                  }`}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="md:col-span-2 flex items-center justify-between md:justify-end gap-2 px-2">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={sameDay}
+                  onChange={(e) => setSameDay(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-700 rounded"
+                />
+                Today only
+              </label>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap gap-1.5">
+              {CATEGORY_TABS.map((cat) => (
+                <button
+                  key={cat.key || 'all'}
+                  type="button"
+                  onClick={() => setCategory(cat.key)}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ${
+                    category === cat.key
+                      ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
+                      : 'text-slate-600 hover:bg-stone-100 border border-transparent'
+                  }`}
+                >
+                  <Icon name={cat.icon} className="w-3.5 h-3.5" />
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => void fetchTours()}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 px-2.5 py-1 rounded-lg hover:bg-emerald-50 transition"
+            >
+              <Icon name="refresh" className="w-3.5 h-3.5" />
+              Refresh seats
+            </button>
+          </div>
         </div>
       </section>
 
       {error && (
-        <div className="rounded-xl bg-rose-50 border border-rose-300 p-3 text-sm text-rose-900">
-          {error}
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3.5 text-sm text-rose-900 flex items-center gap-2.5 shadow-sm">
+          <Icon name="alert" className="w-4 h-4 text-rose-600 shrink-0" />
+          <span className="font-medium">{error}</span>
         </div>
       )}
 
       {swapMsg && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-300 p-3 text-sm font-medium text-emerald-900">
-          {swapMsg}
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3.5 text-sm font-semibold text-emerald-900 flex items-center gap-2.5 shadow-sm">
+          <Icon name="check" className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{swapMsg}</span>
         </div>
       )}
 
-      {/* Prominent Cancellation Notice + One-Tap Swap */}
+      {/* Friendly Weather Cancellation & 1-Tap Reschedule */}
       {bookings
         .filter((b) => b.status === 'CANCELLED')
         .map((cancelled) => {
@@ -260,45 +330,52 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             <section
               key={cancelled.id}
               data-testid="cancellation-alert-card"
-              className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-5 shadow-md space-y-3"
+              className="rounded-3xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-6 shadow-lg space-y-5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <StatusBadge label="WEATHER DISRUPTION — CANCELLED" tone="rose" />
-                  <h3 className="text-lg font-bold text-slate-900 mt-1">
-                    {cancelled.tourTitle} was cancelled for safety
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1.5">
+                  <StatusBadge label="WEATHER PROTECTION ACTIVATED" tone="rose" pulse />
+                  <h3 className="text-xl font-extrabold text-slate-900">
+                    {cancelled.tourTitle} was paused for safety
                   </h3>
-                  <p className="text-sm text-slate-700">
-                    Choose a free one-tap reschedule below or get an instant ₹{cancelled.totalInr} refund. We never auto-move you without consent.
+                  <p className="text-sm text-slate-600 max-w-2xl">
+                    Severe weather breached our safety threshold. Choose a matched replacement departure below in one tap, or take an instant 100% refund of ₹{cancelled.totalInr}. We never auto-move you without your choice.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleRebookOrRefund(cancelled.id, 'REFUND')}
-                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-sm font-semibold text-slate-800"
+                  className="px-4 py-2.5 rounded-2xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 shadow-sm transition"
                 >
-                  Refund ₹{cancelled.totalInr} in 1 Tap
+                  Instant Full Refund (₹{cancelled.totalInr})
                 </button>
               </div>
 
               {alts.length > 0 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {alts.slice(0, 2).map((alt) => (
                     <div
                       key={alt.departureId}
-                      className="rounded-xl bg-white border border-amber-200 p-4 flex items-center justify-between gap-3"
+                      className="rounded-2xl bg-white border border-amber-200/90 p-4 shadow-sm flex items-center justify-between gap-4 hover:border-emerald-400 transition"
                     >
-                      <div>
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-extrabold">
+                            {alt.matchScore}% Match
+                          </span>
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            {alt.language.toUpperCase()} · {alt.seatsRemaining} seats open
+                          </span>
+                        </div>
                         <p className="text-sm font-bold text-slate-900">{alt.tourTitle}</p>
                         <p className="text-xs text-slate-600">
-                          {new Date(alt.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · Lang: {alt.language.toUpperCase()} · {alt.seatsRemaining} seats left
+                          Today at {new Date(alt.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {alt.reason}
                         </p>
-                        <p className="text-xs text-emerald-700 font-medium mt-0.5">{alt.reason} ({alt.matchScore}% match)</p>
                       </div>
                       <button
                         type="button"
                         onClick={() => void handleRebookOrRefund(cancelled.id, 'REBOOK', alt.departureId)}
-                        className="shrink-0 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold"
+                        className="shrink-0 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition"
                       >
                         1-Tap Rebook
                       </button>
@@ -310,17 +387,20 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           );
         })}
 
-      {/* Prominent QR Ticket Modal/Card */}
+      {/* Prominent QR Ticket Overlay Card */}
       {activeBooking?.ticket && (
-        <section className="flex flex-col items-center bg-emerald-50/70 border border-emerald-200 rounded-2xl p-6">
-          <div className="w-full flex justify-between items-center max-w-md mb-3">
-            <h3 className="text-base font-bold text-emerald-950">Your Instant Boarding QR Pass</h3>
+        <section className="rounded-3xl bg-gradient-to-b from-emerald-50/90 to-stone-50 border border-emerald-200 p-6 sm:p-8 flex flex-col items-center shadow-inner">
+          <div className="w-full max-w-md flex justify-between items-center mb-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Booking Confirmed</p>
+              <h3 className="text-lg font-extrabold text-slate-900">Ready to Board</h3>
+            </div>
             <button
               type="button"
               onClick={() => setActiveBooking(null)}
-              className="text-xs text-slate-600 hover:underline"
+              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
             >
-              Close
+              Dismiss
             </button>
           </div>
           <QrTicketCard
@@ -334,147 +414,151 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
         </section>
       )}
 
-      {/* Checkout Drawer */}
-      {selectedDep && selectedTour && (
-        <section className="rounded-2xl border-2 border-emerald-700 bg-white p-5 shadow-lg space-y-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase text-emerald-700">Instant Seat Lock (Redis Atomic Lua)</p>
-              <h3 className="text-lg font-bold text-slate-900">{selectedTour.title}</h3>
-              <p className="text-sm text-slate-600">
-                Pickup: {selectedTour.pickupPointName} · {new Date(selectedDep.startsAt).toLocaleString()} · Guide: {selectedDep.guideName}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedDep(null)}
-              className="text-sm text-slate-500 hover:text-slate-800"
-            >
-              Cancel
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
-            <label className="block text-sm">
-              <span className="text-slate-600 font-medium">Seats ({selectedDep.seatsRemaining} left)</span>
-              <input
-                type="number"
-                min={1}
-                max={Math.min(8, selectedDep.seatsRemaining)}
-                value={seats}
-                onChange={(e) => setSeats(Math.max(1, Number(e.target.value)))}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="text-slate-600 font-medium">Mock Payment Method</span>
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as 'MOCK_UPI' | 'MOCK_CARD')}
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2"
-              >
-                <option value="MOCK_UPI">UPI Instant (Mock)</option>
-                <option value="MOCK_CARD">Card (Mock)</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              disabled={bookingBusy}
-              onClick={() => void handleBook()}
-              className="py-2.5 px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-sm"
-            >
-              {bookingBusy ? 'Locking seats...' : `Pay ₹${selectedTour.priceInr * seats} & Issue QR`}
-            </button>
-          </div>
-        </section>
-      )}
-
       {/* Tours Grid */}
       {loading ? (
         <LoadingCard />
       ) : tours.length === 0 ? (
         <EmptyState
-          title="No matching departures found"
-          subtitle="Try clearing your language or same-day filter."
+          title="No departures match those filters"
+          subtitle="Clear your language filter or uncheck 'Today only' to explore all scheduled Kerala tours."
+          action={
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setLanguage('');
+                setCategory('');
+                setSameDay(false);
+              }}
+              className="px-4 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold"
+            >
+              Reset all filters
+            </button>
+          }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {tours.map((tour) => (
             <article
               key={tour.id}
               data-testid={`tour-card-${tour.slug}`}
-              className="rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden flex flex-col"
+              className="group rounded-3xl bg-white border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 overflow-hidden flex flex-col"
             >
-              <div className="relative h-44 bg-slate-200">
-                {tour.coverPhotoUrl ? (
+              <div className="relative h-52 bg-slate-200 overflow-hidden">
+                {tour.coverPhotoUrl && (
                   <img
                     src={tour.coverPhotoUrl}
                     alt={tour.title}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
-                ) : null}
-                <div className="absolute top-3 left-3 flex gap-1.5">
-                  <StatusBadge label={tour.category} tone="emerald" />
-                  <StatusBadge label={`★ ${tour.avgRating}`} tone="amber" />
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-transparent" />
+                <div className="absolute top-3.5 left-3.5 flex gap-2">
+                  <span className="px-2.5 py-1 rounded-full bg-white/95 backdrop-blur text-[11px] font-bold text-slate-900 shadow-sm">
+                    {tour.category.replace('_', ' ')}
+                  </span>
+                </div>
+                <div className="absolute top-3.5 right-3.5">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur text-[11px] font-bold text-amber-300">
+                    <Icon name="star" className="w-3 h-3" />
+                    {tour.avgRating}
+                  </span>
+                </div>
+                <div className="absolute bottom-3.5 left-4 right-4 text-white">
+                  <p className="text-[11px] font-semibold text-emerald-200 flex items-center gap-1">
+                    <Icon name="pin" className="w-3 h-3" />
+                    {tour.locationName}
+                  </p>
+                  <h3 className="text-lg font-extrabold leading-snug mt-0.5 line-clamp-2">{tour.title}</h3>
                 </div>
               </div>
 
-              <div className="p-4 flex-1 flex flex-col justify-between space-y-4">
-                <div>
-                  <p className="text-xs font-medium text-emerald-700">{tour.locationName}</p>
-                  <h3 className="text-base font-bold text-slate-900 mt-0.5">{tour.title}</h3>
-                  <p className="text-xs text-slate-600 mt-1 line-clamp-2">{tour.description}</p>
-                  <p className="text-xs text-slate-500 mt-2">
-                    Pickup: <span className="font-medium text-slate-700">{tour.pickupPointName}</span>
-                  </p>
+              <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                <div className="space-y-2.5">
+                  <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{tour.description}</p>
+                  <div className="flex items-center justify-between text-xs pt-1">
+                    <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
+                      <Icon name="clock" className="w-3.5 h-3.5 text-emerald-700" />
+                      {tour.durationMins} mins · {tour.pickupPointName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void openDetail(tour.id)}
+                      className="text-emerald-700 font-bold hover:underline shrink-0"
+                    >
+                      Reviews
+                    </button>
+                  </div>
                 </div>
 
-                <div className="space-y-2 border-t border-slate-100 pt-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-lg font-extrabold text-slate-900">₹{tour.priceInr}</span>
-                    <span className="text-xs text-slate-500">{tour.durationMins} mins</span>
+                <div className="space-y-2.5 border-t border-slate-100 pt-4">
+                  <div className="flex items-baseline justify-between">
+                    <div>
+                      <span className="text-2xl font-black text-slate-900">₹{tour.priceInr}</span>
+                      <span className="text-xs text-slate-500 ml-1">/ guest</span>
+                    </div>
+                    <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                      {tour.departures.length} slot(s)
+                    </span>
                   </div>
 
-                  {tour.departures.map((dep) => (
-                    <div
-                      key={dep.id}
-                      className="rounded-xl bg-stone-50 border border-slate-200 p-2.5 flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-slate-800">
-                          {new Date(dep.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {dep.language.toUpperCase()}
-                        </p>
-                        <p className="text-slate-600">
-                          {dep.status === 'CANCELLED' ? (
-                            <span className="text-rose-700 font-bold">CANCELLED</span>
-                          ) : (
-                            <span>{dep.seatsRemaining}/{dep.capacity} seats · {dep.pickupStatus}</span>
-                          )}
-                        </p>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onOpenPickup?.(dep.id)}
-                          className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 font-medium text-slate-700"
+                  <div className="space-y-2">
+                    {tour.departures.map((dep) => {
+                      const urgent = dep.seatsRemaining > 0 && dep.seatsRemaining <= 3 && dep.status !== 'CANCELLED';
+                      return (
+                        <div
+                          key={dep.id}
+                          className="rounded-2xl bg-stone-50/90 border border-slate-200/80 p-3 flex items-center justify-between gap-2 text-xs"
                         >
-                          Map
-                        </button>
-                        <button
-                          type="button"
-                          disabled={dep.status === 'CANCELLED' || dep.seatsRemaining <= 0}
-                          onClick={() => {
-                            setSelectedTour(tour);
-                            setSelectedDep(dep);
-                            setSeats(1);
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white font-semibold"
-                        >
-                          {dep.status === 'CANCELLED' ? 'Halted' : dep.seatsRemaining <= 0 ? 'Full' : 'Book'}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-slate-900">
+                                {new Date(dep.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700">
+                                {dep.language.toUpperCase()}
+                              </span>
+                              {urgent && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-bold">
+                                  Only {dep.seatsRemaining} left
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                              {dep.status === 'CANCELLED' ? (
+                                <span className="text-rose-700 font-bold">CANCELLED (Weather)</span>
+                              ) : (
+                                <>Guide: {dep.guideName} · {dep.seatsRemaining}/{dep.capacity} seats</>
+                              )}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onOpenPickup?.(dep.id)}
+                              title="Live Pickup Map"
+                              className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 transition"
+                            >
+                              <Icon name="bus" className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={dep.status === 'CANCELLED' || dep.seatsRemaining <= 0}
+                              onClick={() => {
+                                setSelectedTour(tour);
+                                setSelectedDep(dep);
+                                setSeats(1);
+                              }}
+                              className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white font-bold transition shadow-sm"
+                            >
+                              {dep.status === 'CANCELLED' ? 'Paused' : dep.seatsRemaining <= 0 ? 'Full' : 'Book'}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </article>
@@ -484,35 +568,42 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
 
       {/* My Bookings Strip */}
       {bookings.length > 0 && (
-        <section className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3">
-          <h3 className="text-base font-bold text-slate-900">My Tickets &amp; Bookings</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <section className="rounded-3xl bg-white border border-slate-200 p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-extrabold text-slate-900">Your Active Passes &amp; Bookings</h3>
+            <span className="text-xs font-semibold text-slate-500">{bookings.length} total</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {bookings.map((b) => (
               <div
                 key={b.id}
-                className="rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-3"
+                className="rounded-2xl border border-slate-200 bg-stone-50/70 p-4 flex items-center justify-between gap-3"
               >
-                <div>
+                <div className="space-y-1">
                   <p className="text-sm font-bold text-slate-900">{b.tourTitle}</p>
-                  <p className="text-xs text-slate-600">
-                    {b.seats} seat(s) · ₹{b.totalInr} · Status: <span className="font-semibold">{b.status}</span>
-                  </p>
+                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                    <span>{b.seats} seat(s) · ₹{b.totalInr}</span>
+                    <StatusBadge
+                      label={b.status}
+                      tone={b.status === 'CONFIRMED' ? 'emerald' : b.status === 'CANCELLED' ? 'rose' : 'sky'}
+                    />
+                  </div>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => onOpenPickup?.(b.departureId)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                    className="px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700"
                   >
-                    Live Pickup
+                    Map
                   </button>
                   {b.ticket && b.status === 'CONFIRMED' && (
                     <button
                       type="button"
                       onClick={() => setActiveBooking(b)}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold"
+                      className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm"
                     >
-                      Show QR
+                      QR Pass
                     </button>
                   )}
                 </div>
@@ -520,6 +611,133 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             ))}
           </div>
         </section>
+      )}
+
+      {/* Checkout Modal */}
+      {selectedDep && selectedTour && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <StatusBadge label="Redis Lua Atomic Seat Lock" tone="emerald" />
+                <h3 className="text-xl font-extrabold text-slate-900 mt-2">{selectedTour.title}</h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {selectedTour.pickupPointName} · {new Date(selectedDep.startsAt).toLocaleString()} · Guide: {selectedDep.guideName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDep(null)}
+                className="px-3 py-1 rounded-xl bg-slate-100 text-xs font-bold text-slate-600 hover:bg-slate-200"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between bg-stone-50 rounded-2xl p-4 border border-slate-200">
+              <div>
+                <p className="text-sm font-bold text-slate-900">Number of Guests</p>
+                <p className="text-xs text-slate-500">{selectedDep.seatsRemaining} seat(s) remaining</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSeats((s) => Math.max(1, s - 1))}
+                  className="w-9 h-9 rounded-xl border border-slate-300 bg-white font-bold text-lg"
+                >
+                  -
+                </button>
+                <span className="text-base font-extrabold w-5 text-center">{seats}</span>
+                <button
+                  type="button"
+                  onClick={() => setSeats((s) => Math.min(Math.min(8, selectedDep.seatsRemaining), s + 1))}
+                  className="w-9 h-9 rounded-xl border border-slate-300 bg-white font-bold text-lg"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              {(['MOCK_UPI', 'MOCK_CARD'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setPaymentMethod(m)}
+                  className={`p-3.5 rounded-2xl border-2 text-left transition ${
+                    paymentMethod === m
+                      ? 'border-emerald-700 bg-emerald-50/70'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <p className="text-xs font-extrabold text-slate-900">
+                    {m === 'MOCK_UPI' ? 'UPI Instant (Mock)' : 'Credit / Debit Card (Mock)'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Idempotent payment</p>
+                </button>
+              ))}
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-500">
+              <input
+                type="checkbox"
+                checked={simulateDecline}
+                onChange={(e) => setSimulateDecline(e.target.checked)}
+              />
+              Simulate payment decline (verifies Redis seat rollback compensation)
+            </label>
+
+            <button
+              type="button"
+              disabled={bookingBusy}
+              onClick={() => void handleBook()}
+              className="w-full py-3.5 px-5 rounded-2xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-extrabold text-sm shadow-lg shadow-emerald-900/20 transition"
+            >
+              {bookingBusy ? 'Confirming Seats & Signing QR...' : `Pay ₹${selectedTour.priceInr * seats} & Get QR Pass`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Tour Reviews & Detail Modal */}
+      {detailTour && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex justify-between items-start gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase text-emerald-700">{detailTour.locationName}</p>
+                <h3 className="text-xl font-extrabold text-slate-900">{detailTour.title}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailTour(null)}
+                className="px-3 py-1 rounded-xl bg-slate-100 text-xs font-bold"
+              >
+                Close
+              </button>
+            </div>
+            <p className="text-sm text-slate-600">{detailTour.description}</p>
+            <div className="rounded-2xl bg-stone-50 p-3.5 text-xs text-slate-700 border border-slate-200">
+              <strong>Verified Pickup Pin:</strong> {detailTour.pickupPointName} ({detailTour.pickupLat.toFixed(4)}, {detailTour.pickupLng.toFixed(4)})
+            </div>
+            <div className="space-y-2.5">
+              <h4 className="text-sm font-bold text-slate-900">Guest Reviews (MongoDB)</h4>
+              {(detailTour.reviews ?? []).length === 0 ? (
+                <p className="text-xs text-slate-500">No reviews yet.</p>
+              ) : (
+                detailTour.reviews?.map((r, i) => (
+                  <div key={i} className="rounded-2xl border border-slate-200 p-3.5 space-y-1">
+                    <div className="flex justify-between text-xs font-bold">
+                      <span>{r.authorDisplay}</span>
+                      <span className="text-amber-600">★ {r.rating}/5</span>
+                    </div>
+                    <p className="text-xs text-slate-600">{r.comment}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

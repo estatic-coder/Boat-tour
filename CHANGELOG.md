@@ -2,21 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.2.1] - 2026-12-12
-### Fixed
-- Included `@excursions/observability` build step in `infra/docker/Dockerfile.node` so all NestJS containers resolve `@excursions/observability/dist`.
-- Added federated MFE source globs (`../mfe-*/src/**/*.{ts,tsx}`) to `apps/web-shell/tailwind.config.js` so all MFE Tailwind utility styles bundle in the host shell.
-- Switched NestJS controller Zod validation to `.safeParse()` returning HTTP `400 Bad Request`.
+## [0.3.0] - 2026-12-12
+### Changed
+- Redesigned `packages/ui-kit`, `apps/web-shell`, `apps/mfe-tour-search`, `apps/mfe-live-pickup`, and `apps/mfe-guide-checkin` with a Kerala coastal editorial travel-booking UI:
+  - `Plus Jakarta Sans` + `JetBrains Mono` typography, Leaflet CSS link in `web-shell`, custom SVG icons (`Icon`), perforated digital boarding-pass `QrTicketCard`.
+  - Glassmorphic search bar with category/language chips, urgency seat pills, guest reviews modal, checkout stepper modal with payment-decline compensation toggle, and friendly weather-disruption 1-tap swap cards.
+  - Map-first split Live Pickup view with floating ETA card, pulsing live status, and 3-stage verification milestone panel.
+  - Guide Gate console with checked-in progress badge and avatar manifest cards.
+  - Floating collapsible Admin Demo Control Dock and Weather AI telemetry gauge dashboard.
 
-### Added
-- Expanded deterministic Vitest suite to 11 tests across 4 files (adding `Idempotency-Key` booking replay, `overrideDecision` admin override, and `LegacySyncService` SHA-256/`external_ref` idempotency tests).
-- Verified `LegacyOfficeServer.java` live HTTP `/health` and `/export-batch` CSV generation locally.
-- Individual slice walkthroughs (`docs/walkthroughs/slice-0.md` through `slice-7.md`).
+## [0.2.2] - 2026-12-12
+### Fixed & Added
+- Mapped MongoDB host port to `27018:27017` in `docker-compose.yml`.
+- Added `tracking-ops`, `bff`, and OpenRouter tool-loop tests (15/15 passing) and CI security scan jobs.
 
 ## [0.2.0] - 2026-12-12
 ### Added
-- Full `pnpm` monorepo, Docker Compose stack, MFEs, BFF, 4 NestJS services, Java office simulator, CI workflow, Playwright E2E spec, and Submission Pack.
-
-## [0.1.0] - 2026-12-12
-### Added
-- Phase 0 planning docs, `AGENTS.md`, and frozen contracts (`openapi-bff.yaml`, `events.schema.json`, `data-model.md`).
+- Full `pnpm` monorepo, Docker Compose stack, MFEs, BFF, 4 NestJS services, Java office simulator, and Submission Pack.
