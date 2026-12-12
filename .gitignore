@@ -12,3 +12,6 @@ legacy-io/outbox/*.csv
 legacy-io/inbox/*.csv
 !legacy-io/samples/*.csv
 services/legacy-java-office/out/
+tools/gps-simulator/dist/
+legacy/java-booking-office/out/
+legacy/java-booking-office/target/

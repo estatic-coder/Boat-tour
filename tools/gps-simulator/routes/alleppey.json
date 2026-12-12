@@ -1,0 +1,11 @@
+{
+  "id": "alleppey",
+  "label": "Alleppey KSRTC to Finishing Point Jetty",
+  "defaultSpeedKmh": 22,
+  "waypoints": [
+    { "lat": 9.4901, "lng": 76.3264, "label": "Alleppey KSRTC Bus Stand" },
+    { "lat": 9.4945, "lng": 76.3321, "label": "Mullakkal Temple Junction" },
+    { "lat": 9.4978, "lng": 76.3389, "label": "Canal View Bridge" },
+    { "lat": 9.5009, "lng": 76.3435, "label": "Finishing Point Jetty (Pickup)" }
+  ]
+}

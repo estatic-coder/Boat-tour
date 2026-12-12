@@ -1,0 +1,9 @@
+{
+  "id": "trivandrum",
+  "label": "Thampanoor Central to East Fort Heritage Arch",
+  "defaultSpeedKmh": 14,
+  "waypoints": [
+    { "lat": 8.4875, "lng": 76.9525, "label": "Thampanoor Central" },
+    { "lat": 8.4839, "lng": 76.9462, "label": "East Fort Heritage Arch (Pickup)" }
+  ]
+}

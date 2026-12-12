@@ -1,0 +1,12 @@
+{
+  "name": "@excursions/gps-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone GPS pickup simulator: publishes pickup.location.updated every ~3s for configurable Kerala routes. Default sink is stdout JSON-lines; --redpanda publishes via KafkaJS when a broker is reachable.",
+  "type": "module",
+  "main": "dist/cli.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/cli.js"
+  }
+}

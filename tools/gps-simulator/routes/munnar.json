@@ -1,0 +1,10 @@
+{
+  "id": "munnar",
+  "label": "Munnar Town to Rajamalai Base Gate",
+  "defaultSpeedKmh": 18,
+  "waypoints": [
+    { "lat": 10.0889, "lng": 77.0595, "label": "Munnar Town Post Office" },
+    { "lat": 10.1052, "lng": 77.0561, "label": "KDH Tea Museum Gate" },
+    { "lat": 10.1235, "lng": 77.0522, "label": "Rajamalai Base Gate (Pickup)" }
+  ]
+}
