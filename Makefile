@@ -1,4 +1,4 @@
-.PHONY: up down logs demo reset-demo test typecheck lint build
+.PHONY: up down logs seed demo migrate test lint typecheck clean reset-demo build profiles-check
 
 up:
 	docker compose up -d --build
@@ -24,3 +24,22 @@ lint:
 
 build:
 	pnpm build
+
+seed:
+	docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < infra/db/seed.sql
+	node infra/db/warm-redis-seats.mjs
+
+migrate:
+	for f in infra/db/migrations/*.sql; do echo "== $$f"; docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < "$$f"; done
+
+clean:
+	docker compose down -v
+
+reset-demo:
+	docker compose down -v
+	docker compose up -d --build
+	$(MAKE) demo
+
+profiles-check:
+	docker compose config >/dev/null && echo "compose default OK"
+	docker compose --profile cdc --profile monitoring config >/dev/null && echo "compose cdc+monitoring OK"

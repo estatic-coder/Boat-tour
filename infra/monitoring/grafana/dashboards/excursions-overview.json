@@ -1,0 +1,108 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Bookings per minute (all outcomes). Metric contract: excursions_bookings_total.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 1,
+      "title": "Bookings / min",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_bookings_total[1m])) * 60", "legendFormat": "bookings/min", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Currently available seats across departures. Metric contract: excursions_seats_available gauge.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 2,
+      "title": "Available seats",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(excursions_seats_available)", "legendFormat": "seats", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Redis cache hit ratio. Metric contract: excursions_redis_hit_total / excursions_redis_miss_total.",
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "id": 3,
+      "title": "Redis hit rate",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_redis_hit_total[5m])) / clamp_min(sum(rate(excursions_redis_hit_total[5m]) + rate(excursions_redis_miss_total[5m])), 0.000001)", "legendFormat": "hit ratio", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Departure cancellations per minute. Metric contract: excursions_cancellations_total.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "id": 4,
+      "title": "Cancellations / min",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_cancellations_total[1m])) * 60", "legendFormat": "cancellations/min", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Rebookings as share of cancellations. Metric contract: excursions_bookings_total{outcome=rebooked}.",
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "id": 5,
+      "title": "Rebooking rate",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_bookings_total{outcome=\"rebooked\"}[5m])) / clamp_min(sum(rate(excursions_cancellations_total[5m])), 0.000001)", "legendFormat": "rebook ratio", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Booking errors per minute. Metric contract: excursions_bookings_total{outcome=error}.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "id": 6,
+      "title": "Booking errors / min",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_bookings_total{outcome=\"error\"}[1m])) * 60", "legendFormat": "errors/min", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "GPS pickup updates per second. Metric contract: excursions_gps_updates_total.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+      "id": 7,
+      "title": "GPS updates / sec",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_gps_updates_total[1m]))", "legendFormat": "gps/s", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Guide check-ins per minute. Metric contract: excursions_guide_checkins_total.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+      "id": 8,
+      "title": "Guide check-ins / min",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_guide_checkins_total[1m])) * 60", "legendFormat": "checkins/min", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Kafka/Redpanda consumer lag (max per group). Requires JMX exporter or Connect metrics; absent until cdc profile emits it - panel intentionally shows no-data rather than a fabricated value.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 32 },
+      "id": 9,
+      "title": "Consumer lag (max)",
+      "type": "timeseries",
+      "targets": [{ "expr": "max(kafka_consumergroup_lag)", "legendFormat": "lag", "refId": "A" }]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["excursions", "auto-provisioned"],
+  "templating": { "list": [{ "name": "DS_PROMETHEUS", "type": "datasource", "query": "prometheus", "current": {}, "hide": 0, "includeAll": false, "multi": false, "options": [], "refresh": 1, "regex": "", "skipUrlSync": false }] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "Excursions Overview",
+  "uid": "excursions-overview",
+  "version": 1
+}

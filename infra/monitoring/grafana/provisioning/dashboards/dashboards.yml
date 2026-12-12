@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: excursions
+    orgId: 1
+    folder: Excursions
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

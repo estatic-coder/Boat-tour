@@ -243,7 +243,60 @@ services:
       mfe-live-pickup: { condition: service_started }
       mfe-guide-checkin: { condition: service_started }
 
+  kafka-connect:
+    # Optional P2 Debezium CDC profile. Default path is the Postgres
+    # transactional outbox (outbox_events) relayed by services - never
+    # conflate the two. Enable with: docker compose --profile cdc up -d
+    # Register infra/debezium/postgres-connector.json via the Connect REST API.
+    image: debezium/connect:2.7
+    profiles: ["cdc"]
+    environment:
+      GROUP_ID: excursions-connect
+      CONFIG_STORAGE_TOPIC: excursions-connect-configs
+      OFFSET_STORAGE_TOPIC: excursions-connect-offsets
+      STATUS_STORAGE_TOPIC: excursions-connect-status
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      KEY_CONVERTER_SCHEMAS_ENABLE: "false"
+      VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
+      ENABLE_DEBEZIUM_SCRIPTING: "false"
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    profiles: ["monitoring"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    profiles: ["monitoring"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change_me_grafana_dev}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "${GRAFANA_PORT:-3030}:3000"
+    depends_on:
+      - prometheus
+
 volumes:
   pgdata:
   mongodata:
   redisdata:
+  promdata:
+  grafanadata:
