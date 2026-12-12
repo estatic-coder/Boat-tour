@@ -1,0 +1,9 @@
+[
+  {
+    "bookingId": "44444444-4444-4444-8444-444444444401",
+    "guestName": "Demo Tourist",
+    "seats": 2,
+    "status": "CONFIRMED",
+    "checkedIn": false
+  }
+]

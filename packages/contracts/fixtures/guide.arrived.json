@@ -1,0 +1,15 @@
+{
+  "departureId": "22222222-2222-4222-8222-222222222221",
+  "guideStatus": "ARRIVED",
+  "pickupPoint": {
+    "id": "66666666-6666-4666-8666-666666666601",
+    "name": "Alleppey Boat Jetty - Finishing Point",
+    "lat": 9.4981,
+    "lng": 76.3388,
+    "instructions": "Report at the jetty counter 15 minutes before departure."
+  },
+  "lastReportedLocation": null,
+  "confirmedArrivalAt": "2026-12-12T15:05:00+05:30",
+  "etaMinutes": 0,
+  "updatedAt": "2026-12-12T15:05:00+05:30"
+}

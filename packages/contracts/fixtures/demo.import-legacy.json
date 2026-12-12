@@ -1,0 +1,10 @@
+{
+  "id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01",
+  "fileName": "sample_java_export.csv",
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "status": "COMPLETED",
+  "rowsTotal": 6,
+  "rowsImported": 3,
+  "rowsFailed": 3,
+  "importedAt": "2026-12-12T12:15:00+05:30"
+}

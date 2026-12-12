@@ -1,0 +1,3 @@
+# Stage 0 skeleton placeholder per prompt layout (/tools/gps-simulator).
+# The working GPS simulator currently lives in services/tracking-ops.
+# See docs/contract-requests.md CR-005 before moving code.

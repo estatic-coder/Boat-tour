@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://excursions-platform.local/contracts/risk-thresholds.schema.json",
+  "title": "Weather risk thresholds per tour type (Stage 0 proposal)",
+  "description": "PROPOSAL pending approval. Deterministic hard thresholds per tour type; the weather agent never invents measurements, never overrides hard thresholds automatically, and never auto-moves a customer without explicit choice. Wave height applies to boat only (null elsewhere).",
+  "type": "object",
+  "required": ["version", "tourTypes"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "tourTypes": {
+      "type": "object",
+      "required": ["boat", "hike", "city_walk"],
+      "additionalProperties": false,
+      "properties": {
+        "boat": { "$ref": "#/$defs/TourTypeThresholds" },
+        "hike": { "$ref": "#/$defs/TourTypeThresholds" },
+        "city_walk": { "$ref": "#/$defs/TourTypeThresholds" }
+      }
+    }
+  },
+  "$defs": {
+    "TourTypeThresholds": {
+      "type": "object",
+      "required": ["hardCancel", "monitor", "policyAutoCancel"],
+      "additionalProperties": false,
+      "properties": {
+        "hardCancel": {
+          "type": "object",
+          "description": "Hard threshold breach. Breach of any non-null field triggers hardThresholdBreached=true.",
+          "required": ["rainMmPerHr", "windKnots", "waveHeightM", "thunderstorm"],
+          "additionalProperties": false,
+          "properties": {
+            "rainMmPerHr": { "type": ["number", "null"], "minimum": 0 },
+            "windKnots": { "type": ["number", "null"], "minimum": 0 },
+            "waveHeightM": { "type": ["number", "null"], "minimum": 0 },
+            "thunderstorm": { "type": "boolean" }
+          }
+        },
+        "monitor": {
+          "type": "object",
+          "description": "Soft breach band: recommend-only, admin/customer decision required.",
+          "required": ["rainMmPerHr", "windKnots", "waveHeightM"],
+          "additionalProperties": false,
+          "properties": {
+            "rainMmPerHr": { "type": ["number", "null"], "minimum": 0 },
+            "windKnots": { "type": ["number", "null"], "minimum": 0 },
+            "waveHeightM": { "type": ["number", "null"], "minimum": 0 }
+          }
+        },
+        "policyAutoCancel": {
+          "type": "boolean",
+          "description": "True only where a hard breach may auto-cancel without admin approval. Customer rebook/refund still requires explicit customer choice."
+        },
+        "weights": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rain": { "type": "number", "minimum": 0, "maximum": 1 },
+            "wind": { "type": "number", "minimum": 0, "maximum": 1 },
+            "wave": { "type": "number", "minimum": 0, "maximum": 1 },
+            "thunderstorm": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "version": 1,
+      "tourTypes": {
+        "boat": {
+          "hardCancel": { "rainMmPerHr": 20, "windKnots": 25, "waveHeightM": 1.5, "thunderstorm": true },
+          "monitor": { "rainMmPerHr": 10, "windKnots": 18, "waveHeightM": 1.0 },
+          "policyAutoCancel": true,
+          "weights": { "rain": 0.35, "wind": 0.3, "wave": 0.25, "thunderstorm": 0.1 }
+        },
+        "hike": {
+          "hardCancel": { "rainMmPerHr": 15, "windKnots": 30, "waveHeightM": null, "thunderstorm": true },
+          "monitor": { "rainMmPerHr": 8, "windKnots": 22, "waveHeightM": null },
+          "policyAutoCancel": false,
+          "weights": { "rain": 0.45, "wind": 0.35, "wave": 0, "thunderstorm": 0.2 }
+        },
+        "city_walk": {
+          "hardCancel": { "rainMmPerHr": 30, "windKnots": 35, "waveHeightM": null, "thunderstorm": true },
+          "monitor": { "rainMmPerHr": 15, "windKnots": 25, "waveHeightM": null },
+          "policyAutoCancel": false,
+          "weights": { "rain": 0.5, "wind": 0.3, "wave": 0, "thunderstorm": 0.2 }
+        }
+      }
+    }
+  ]
+}

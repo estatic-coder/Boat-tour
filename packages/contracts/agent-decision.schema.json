@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://excursions-platform.local/contracts/agent-decision.schema.json",
+  "title": "Weather agent decision (Stage 0 proposal)",
+  "description": "PROPOSAL pending approval. One persisted row per evaluation. agentMode SIMULATION must be used (and visibly labelled) whenever no live Gemini key is configured; never claim Gemini ran in simulation mode.",
+  "type": "object",
+  "required": ["decisionId", "departureId", "tourType", "agentMode", "decisionAction", "riskScore", "riskLevel", "hardThresholdBreached", "breachedRules", "recommendedAction", "confidence", "rationale", "toolCalls", "forecast", "createdAt"],
+  "additionalProperties": false,
+  "properties": {
+    "decisionId": { "type": "string", "format": "uuid" },
+    "departureId": { "type": "string", "format": "uuid" },
+    "tourType": { "type": "string", "enum": ["boat", "hike", "city_walk"] },
+    "agentMode": { "type": "string", "enum": ["GEMINI", "SIMULATION"] },
+    "modelName": { "type": ["string", "null"], "description": "Null in SIMULATION mode (deterministic scripted agent, same tool interface)." },
+    "decisionAction": { "type": "string", "enum": ["RECOMMENDED", "EXECUTED", "OVERRIDDEN"] },
+    "riskScore": { "type": "number", "minimum": 0, "maximum": 100 },
+    "riskLevel": { "type": "string", "enum": ["LOW", "MODERATE", "HIGH", "CRITICAL"] },
+    "hardThresholdBreached": { "type": "boolean" },
+    "breachedRules": { "type": "array", "items": { "type": "string" } },
+    "recommendedAction": { "type": "string", "enum": ["PROCEED", "MONITOR", "CANCEL"] },
+    "executedAction": { "type": ["string", "null"], "enum": ["NONE", "CANCELLED", null] },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "rationale": { "type": "string" },
+    "toolCalls": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["tool", "input", "output"],
+        "additionalProperties": false,
+        "properties": {
+          "tool": { "type": "string", "enum": ["get_forecast", "get_marine", "evaluate_risk", "check_alternatives", "cancel_departure"] },
+          "input": { "type": "object", "additionalProperties": true },
+          "output": { "type": "object", "additionalProperties": true }
+        }
+      }
+    },
+    "forecast": {
+      "type": "object",
+      "required": ["source", "rainMmPerHr", "windKnots"],
+      "additionalProperties": true,
+      "properties": {
+        "source": { "type": "string", "enum": ["OPEN_METEO", "FIXTURE"] },
+        "rainMmPerHr": { "type": "number", "minimum": 0 },
+        "windKnots": { "type": "number", "minimum": 0 },
+        "waveHeightM": { "type": ["number", "null"] },
+        "thunderstormRisk": { "type": "boolean" },
+        "locationName": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      }
+    },
+    "overrideBy": { "type": ["string", "null"], "format": "uuid" },
+    "overrideReason": { "type": ["string", "null"] },
+    "createdAt": { "type": "string", "format": "date-time" }
+  }
+}

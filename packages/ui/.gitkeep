@@ -1,0 +1,3 @@
+# Stage 0 skeleton placeholder per prompt layout (packages/ui).
+# The working shared UI kit is packages/ui-kit. See docs/contract-requests.md CR-005.
+# No package.json here on purpose: not enrolled in the pnpm workspace yet.

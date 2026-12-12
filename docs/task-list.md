@@ -19,6 +19,12 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] `apps/web-shell` + `apps/mfe-tour-search` + `apps/mfe-live-pickup` + `apps/mfe-guide-checkin` (Vite Module Federation)
 - [!] Run `make up && make demo` on Docker-enabled host (blocked in sandbox: no Docker)
 
+## Stage 0 Re-issue Audit (OpenCode, 2026-12-12) — pending approval
+- [x] Environment inspected (Arch Linux, Node v26.13.1, pnpm 12.25.1, Docker CLI present but daemon socket denied, disk 100% full, JDK 27 / no Maven)
+- [x] Prompt-shaped proposal created in `packages/contracts/` (OpenAPI 32 paths, 10-event envelope, data-model, risk/agent schemas, 32 fixtures, strict TS types) — validated: `VALIDATION OK`, `tsc --strict` OK, workspace typecheck + 15/15 tests still green
+- [x] Divergences vs existing ADR contracts logged as CR-001…CR-008 in `docs/contract-requests.md`; walkthrough `docs/walkthroughs/opencode-stage0.md`
+- [!] Owner approval + reconciliation + `contracts-v1` tag (Stage 1 blocked until CR-006 host blockers cleared)
+
 ## Slice 6–7: Verification & Submission Pack
 - [x] `pnpm typecheck`, `pnpm lint`, `pnpm build` (12/12 packages), `javac` compilation
 - [x] Deterministic Vitest unit/domain suite (`pnpm test`: 4 files, 8 tests passed)

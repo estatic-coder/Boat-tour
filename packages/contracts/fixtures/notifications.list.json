@@ -1,0 +1,12 @@
+[
+  {
+    "id": "cccccccc-cccc-4ccc-8ccc-cccccccccc01",
+    "userId": "33333333-3333-4333-8333-333333333301",
+    "bookingId": "44444444-4444-4444-8444-444444444401",
+    "channel": "IN_APP",
+    "title": "Departure cancelled - weather risk",
+    "body": "Your Alleppey boat tour was cancelled due to severe weather. Choose one-tap reschedule or a full refund.",
+    "read": false,
+    "createdAt": "2026-12-12T12:00:30+05:30"
+  }
+]

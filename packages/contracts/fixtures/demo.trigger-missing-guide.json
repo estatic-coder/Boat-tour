@@ -1,0 +1,11 @@
+[
+  {
+    "id": "99999999-9999-4999-8999-999999999901",
+    "type": "MISSING_GUIDE",
+    "departureId": "22222222-2222-4222-8222-222222222223",
+    "severity": "CRITICAL",
+    "message": "No guide check-in within 30 minutes of departure 22222222-2222-4222-8222-222222222223 (Alleppey Backwater Boat Tour).",
+    "acknowledged": false,
+    "createdAt": "2026-12-12T12:10:00+05:30"
+  }
+]

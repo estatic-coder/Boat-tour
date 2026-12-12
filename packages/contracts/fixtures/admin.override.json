@@ -1,0 +1,19 @@
+{
+  "decisionId": "88888888-8888-4888-8888-888888888802",
+  "departureId": "22222222-2222-4222-8222-222222222222",
+  "agentMode": "SIMULATION",
+  "decisionAction": "OVERRIDDEN",
+  "riskScore": 68,
+  "riskLevel": "HIGH",
+  "hardThresholdBreached": false,
+  "breachedRules": ["boat.rainMmPerHr>=10 (monitor band)"],
+  "recommendedAction": "MONITOR",
+  "confidence": 0.71,
+  "rationale": "SIMULATION: monitor-band rain only; no hard breach. Admin override keeps departure active with hourly re-evaluation.",
+  "toolCalls": [
+    { "tool": "get_forecast", "input": { "departureId": "22222222-2222-4222-8222-222222222222" }, "output": { "source": "FIXTURE", "rainMmPerHr": 12, "windKnots": 14, "thunderstormRisk": false } }
+  ],
+  "overrideBy": "33333333-3333-4333-8333-333333333303",
+  "overrideReason": "Borderline fixture: keep active, re-evaluate in 60 minutes.",
+  "createdAt": "2026-12-12T12:05:00+05:30"
+}

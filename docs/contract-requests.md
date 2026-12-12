@@ -1,0 +1,85 @@
+# Contract Requests
+
+Rules (prompt block): never edit `/packages/contracts` silently. To request a
+contract change, append a proposal below and continue with the documented
+assumption. Nothing here is `contracts-v1` until the owner approves and tags it.
+
+## Template
+
+```markdown
+### CR-NNN: <title>
+- **Status**: OPEN | APPROVED | REJECTED
+- **Requested by**: <agent/person> · <date>
+- **Area**: BFF API | Events | Data model | Enums | Ports | Folders | Ops
+- **Proposal**: <exact change>
+- **Rationale**: <why>
+- **Assumption until approved**: <what code does meanwhile>
+- **Impact if approved**: <who migrates, fixtures/tests to update>
+```
+
+---
+
+### CR-001: Service decomposition and ports
+- **Status**: OPEN
+- **Requested by**: OpenCode (Stage 0 re-issue audit) · 2026-12-12
+- **Area**: Ports / architecture
+- **Proposal**: Prompt block prescribes `tour-service:3001`, `booking-service:3002`, `weather-agent:3003`, `notification-service:3004`, `legacy-sync:3005`. Existing implementation (ADR-003) runs `catalog-booking:3001`, `tracking-ops:3002`, `weather-ai:3003`, `legacy-sync:3004` with no separate notification service (Mongo `notifications_log` sink). Decide: adopt prompt split (migration) or ratify ADR-003 as canonical.
+- **Rationale**: Fewer processes fit small Docker hosts; services already built/tested under existing names.
+- **Assumption until approved**: Existing ports/names. `packages/contracts/openapi.yaml` stays transport-level (`/api/v1` on BFF :3000) and does not mandate the split.
+- **Impact if approved**: Compose, `.env.example`, BFF proxy URLs, observability job names.
+
+### CR-002: Event envelope and event-type set
+- **Status**: OPEN
+- **Requested by**: OpenCode · 2026-12-12
+- **Area**: Events
+- **Proposal**: Prompt envelope `{ id, type, version, key, occurredAt, payload }` with 10 types vs existing `{ eventId, eventType, schemaVersion, occurredAt, producer, correlationId, aggregateId, payload }` with 6 types (missing `booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`, `weather.decision.recorded`). Proposal in `packages/contracts/events.schema.json` adopts the prompt envelope + all 10 types. Decide: migrate producers/consumers, dual-publish during transition, or ratify existing envelope and add the 4 missing types to it.
+- **Assumption until approved**: Existing envelope in running code; proposal schemas are documentation-only.
+- **Impact if approved**: `packages/observability` messaging, all producers/consumers, SSE payloads, fixtures.
+
+### CR-003: Enum casing/values and table/collection/key names
+- **Status**: OPEN
+- **Requested by**: OpenCode · 2026-12-12
+- **Area**: Enums / data model
+- **Proposal**: Roles `TOURIST|GUIDE|ADMIN` (existing) vs `tourist|guide|admin` (prompt); `DepartureStatus` adds `BOARDING|EN_ROUTE|ARRIVED` (existing) vs `AT_RISK|DEPARTED` (prompt); `BookingStatus` `PENDING_PAYMENT` vs `PENDING`; `PickupStatus` vs `GuideStatus`; Postgres `pickup_points`+`guide_payouts`+`notifications`+`legacy_imports` (prompt) vs embedded pickup fields/no payouts/Mongo `notifications_log`/`legacy_import_files` (existing); Mongo `tour_media`/`gps_pickup_logs` vs `tour_photos`/`gps_logs`; Redis `seats:{departureId}` vs `seats:dep:{departureId}`. Proposal: BFF/serialization alias map (prompt names on the wire, existing names in storage) or full migration.
+- **Assumption until approved**: Existing names in storage/code; prompt names only inside `packages/contracts/` proposal.
+- **Impact if approved**: Migrations, seed, Redis warm-up, every DTO.
+
+### CR-004: Endpoint aliases (`/stream`, split demo endpoints, reschedule/refund, `/auth/me`)
+- **Status**: OPEN
+- **Requested by**: OpenCode · 2026-12-12
+- **Area**: BFF API
+- **Proposal**: Prompt requires `GET /stream?departureId=` (JWT), split demo endpoints (`/demo/reset`, `/demo/inject-weather`, `/demo/advance-time`, `/demo/trigger-missing-guide`, `/demo/import-legacy`, `/demo/start-gps`), separate `POST /bookings/{id}/reschedule` + `/refund`, `GET /auth/me`, tickets get/verify/check-in split. Existing BFF has `/departures/{id}/pickup/stream`, single `POST /admin/demo/trigger {scenario}`, combined `rebook-or-refund`, no `/auth/me`. Also existing `openapi-bff.yaml` omits `GET /bookings/{id}`, admin weather-decisions list (controller implements it), and notifications list (controller implements it). Proposal: add prompt-shaped aliases at the BFF (keep legacy routes working) so either client generation works.
+- **Assumption until approved**: Existing routes serve the demo; `packages/contracts/openapi.yaml` documents the prompt shapes as the proposal.
+- **Impact if approved**: BFF controller additions + contract tests; no service changes.
+
+### CR-005: Folder layout (`/tools`, `/legacy`, `packages/{contracts,ui,config}`)
+- **Status**: OPEN
+- **Requested by**: OpenCode · 2026-12-12
+- **Area**: Folders
+- **Proposal**: Prompt layout puts GPS simulator in `/tools/gps-simulator`, Java office in `/legacy/java-booking-office`, shared UI/config in `packages/ui`+`packages/config`. Existing: GPS sim inside `services/tracking-ops`, Java office in `services/legacy-java-office`, `packages/{shared-types,ui-kit,observability}`, drop folders in `legacy-io/`. Proposal: ratify existing layout; Stage 0 created only empty `.gitkeep` placeholders (`tools/`, `legacy/`, `packages/ui/`, `packages/config/`) so the prompt tree exists without moving code.
+- **Assumption until approved**: Existing layout is canonical for builds/CI.
+- **Impact if approved**: Move+import rewrites (not recommended pre-demo).
+
+### CR-006: Host blockers before Stage 1 (Docker socket, disk, Java 27, Maven, YAML tooling)
+- **Status**: OPEN (ops decision needed)
+- **Requested by**: OpenCode · 2026-12-12
+- **Area**: Ops
+- **Proposal**: Verified 2026-12-12: Docker CLI 29.10.1/Compose 5.8.1 present but daemon socket `permission denied`; root disk 100% full (1.5G free); OpenJDK 27.0.1.1 (Stage 1 specifies Java 17) and Maven absent; no YAML parser (pyyaml/yq/ruby/actionlint all missing). `make up` cannot be honestly verified until the owner frees disk and grants Docker socket access (or names a Docker host). Decide Java 17 container image vs host JDK 27 for the legacy office.
+- **Assumption until approved**: No Stage 1 verification claims; contracts validated with Node stdlib only.
+- **Impact if approved**: Stage 1 execution unblocked.
+
+### CR-007: Missing-guide alert job placement (Stage 1 item 8)
+- **Status**: OPEN
+- **Requested by**: OpenCode · 2026-12-12
+- **Area**: Architecture
+- **Proposal**: Existing implementation already runs the 30-minute missing-guide check inside `services/tracking-ops` (with demo clock offset). Prompt suggests `/services/ops-alerts` or `/infra/jobs`. Recommendation: keep in `tracking-ops` (already wired to departures + alerts + audit) and document the choice here rather than extracting a new service pre-demo.
+- **Assumption until approved**: Job stays in `tracking-ops`.
+- **Impact if approved**: None (documentation only).
+
+### CR-008: Tag `contracts-v1` after reconciliation
+- **Status**: OPEN
+- **Requested by**: OpenCode · 2026-12-12
+- **Area**: Process
+- **Proposal**: Repo currently has no git tags; `docs/contracts/*` was frozen in Phase 0 but never tagged, and the Stage 0 proposal in `packages/contracts/` is untagged by design. After CR-001…CR-005 decisions: merge the winning contract set into one canonical location, re-run `node packages/contracts/scripts/validate.mjs` (or successor), then `git tag contracts-v1`.
+- **Assumption until approved**: Both contract sets coexist; neither is tagged.
+- **Impact if approved**: Single source of truth for all three agents.

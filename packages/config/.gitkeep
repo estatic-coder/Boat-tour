@@ -1,0 +1,3 @@
+# Stage 0 skeleton placeholder per prompt layout (packages/config).
+# Shared env/config currently lives in root tsconfig.base.json + .env.example.
+# See docs/contract-requests.md CR-005. No package.json: not in workspace yet.

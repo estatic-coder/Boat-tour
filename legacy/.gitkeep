@@ -1,0 +1,3 @@
+# Stage 0 skeleton placeholder per prompt layout (/legacy/java-booking-office).
+# The working Java booking office currently lives in services/legacy-java-office
+# and drop folders in legacy-io/. See docs/contract-requests.md CR-005.

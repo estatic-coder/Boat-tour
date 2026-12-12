@@ -1,0 +1,19 @@
+{
+  "decisionId": "88888888-8888-4888-8888-888888888801",
+  "departureId": "22222222-2222-4222-8222-222222222221",
+  "agentMode": "SIMULATION",
+  "decisionAction": "EXECUTED",
+  "riskScore": 92,
+  "riskLevel": "CRITICAL",
+  "hardThresholdBreached": true,
+  "breachedRules": ["boat.rainMmPerHr>=20", "boat.thunderstorm=true"],
+  "recommendedAction": "CANCEL",
+  "confidence": 0.94,
+  "rationale": "SIMULATION: injected RAIN scenario breaches boat hard thresholds.",
+  "toolCalls": [
+    { "tool": "get_forecast", "input": { "departureId": "22222222-2222-4222-8222-222222222221", "scenario": "RAIN" }, "output": { "source": "FIXTURE", "rainMmPerHr": 26, "windKnots": 22, "thunderstormRisk": true } }
+  ],
+  "overrideBy": null,
+  "overrideReason": null,
+  "createdAt": "2026-12-12T12:00:00+05:30"
+}

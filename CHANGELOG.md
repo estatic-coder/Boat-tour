@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+### Added (Stage 0 proposal — pending owner approval, NOT contracts-v1)
+- `packages/contracts/`: prompt-shaped BFF OpenAPI (32 paths incl. split demo endpoints + `/stream`), 10-type event envelope schemas, risk-threshold + agent-decision schemas, data-model (17 PG tables/Mongo TTL/Redis keys/ER/cache rules), strict TS types, 32 endpoint fixtures, stdlib validator (`node packages/contracts/scripts/validate.mjs` → `VALIDATION OK`).
+- `docs/contract-requests.md` CR-001…CR-008 reconciling prompt block vs existing ADR contracts; `docs/walkthroughs/opencode-stage0.md`.
+- Root `eslint.config.js` + `.prettierrc.json` (inert until installed), `tools/` + `legacy/` + `packages/ui|config` `.gitkeep` skeleton placeholders.
+- Verified no regressions: `pnpm typecheck` exit 0; `pnpm test` 15/15 passed. Docker/`make up` NOT verified (daemon socket denied, disk 100% — CR-006).
+
 ## [0.3.0] - 2026-12-12
 ### Changed
 - Redesigned `packages/ui-kit`, `apps/web-shell`, `apps/mfe-tour-search`, `apps/mfe-live-pickup`, and `apps/mfe-guide-checkin` with a Kerala coastal editorial travel-booking UI:

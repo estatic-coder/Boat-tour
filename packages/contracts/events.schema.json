@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://excursions-platform.local/contracts/events.schema.json",
+  "title": "Kerala Excursions Domain Events (Stage 0 proposal)",
+  "description": "PROPOSAL pending approval - see docs/contract-requests.md CR-002. Canonical envelope { id, type, version, key, occurredAt, payload } with the 10 shared-block event types. Existing implementation uses { eventId, eventType, schemaVersion, occurredAt, producer, correlationId, aggregateId, payload } in docs/contracts/events.schema.json; reconcile on approval before tagging contracts-v1.",
+  "$defs": {
+    "EventEnvelope": {
+      "type": "object",
+      "required": ["id", "type", "version", "key", "occurredAt", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "type": {
+          "type": "string",
+          "enum": [
+            "seat.booked",
+            "booking.confirmed",
+            "booking.cancelled",
+            "departure.cancelled",
+            "tour.status.changed",
+            "guide.arrived",
+            "pickup.location.updated",
+            "ticket.checked_in",
+            "alert.missing_guide",
+            "weather.decision.recorded"
+          ]
+        },
+        "version": { "type": "integer", "minimum": 1, "default": 1 },
+        "key": { "type": "string", "description": "Partition/routing key, normally the departureId or bookingId." },
+        "occurredAt": { "type": "string", "format": "date-time" },
+        "payload": { "type": "object" }
+      }
+    },
+    "SeatBookedPayload": {
+      "type": "object",
+      "required": ["bookingId", "departureId", "seatsReserved", "seatsRemaining", "source"],
+      "properties": {
+        "bookingId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "seatsReserved": { "type": "integer", "minimum": 1 },
+        "seatsRemaining": { "type": "integer", "minimum": 0 },
+        "source": { "type": "string", "enum": ["WEB", "LEGACY_CSV"] }
+      },
+      "additionalProperties": false
+    },
+    "BookingConfirmedPayload": {
+      "type": "object",
+      "required": ["bookingId", "departureId", "userId", "ticketId", "seats", "totalInr", "paymentRef"],
+      "properties": {
+        "bookingId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "userId": { "type": "string", "format": "uuid" },
+        "ticketId": { "type": "string", "format": "uuid" },
+        "seats": { "type": "integer", "minimum": 1 },
+        "totalInr": { "type": "integer", "minimum": 0 },
+        "paymentRef": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "BookingCancelledPayload": {
+      "type": "object",
+      "required": ["bookingId", "departureId", "reason", "refundInr"],
+      "properties": {
+        "bookingId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "reason": { "type": "string" },
+        "refundInr": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "DepartureCancelledPayload": {
+      "type": "object",
+      "required": ["departureId", "reason", "triggeredBy", "aiDecisionId", "affectedBookingIds"],
+      "properties": {
+        "departureId": { "type": "string", "format": "uuid" },
+        "reason": { "type": "string" },
+        "triggeredBy": { "type": "string", "enum": ["WEATHER_AI_AUTO", "WEATHER_AI_SIMULATION", "ADMIN_OVERRIDE", "ADMIN_MANUAL"] },
+        "aiDecisionId": { "type": ["string", "null"], "format": "uuid" },
+        "affectedBookingIds": { "type": "array", "items": { "type": "string", "format": "uuid" } }
+      },
+      "additionalProperties": false
+    },
+    "TourStatusChangedPayload": {
+      "type": "object",
+      "required": ["departureId", "previousStatus", "newStatus", "guideStatus", "changedBy"],
+      "properties": {
+        "departureId": { "type": "string", "format": "uuid" },
+        "previousStatus": { "type": "string", "enum": ["SCHEDULED", "AT_RISK", "CANCELLED", "DEPARTED", "COMPLETED"] },
+        "newStatus": { "type": "string", "enum": ["SCHEDULED", "AT_RISK", "CANCELLED", "DEPARTED", "COMPLETED"] },
+        "guideStatus": { "type": "string", "enum": ["NOT_STARTED", "EN_ROUTE", "ARRIVED"] },
+        "changedBy": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "GuideArrivedPayload": {
+      "type": "object",
+      "required": ["departureId", "guideId", "arrivedAt", "lat", "lng"],
+      "properties": {
+        "departureId": { "type": "string", "format": "uuid" },
+        "guideId": { "type": "string", "format": "uuid" },
+        "arrivedAt": { "type": "string", "format": "date-time" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "PickupLocationUpdatedPayload": {
+      "type": "object",
+      "required": ["departureId", "lat", "lng", "guideStatus", "speedKmh", "headingDeg", "etaMinutes", "reportedAt"],
+      "properties": {
+        "departureId": { "type": "string", "format": "uuid" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "guideStatus": { "type": "string", "enum": ["NOT_STARTED", "EN_ROUTE", "ARRIVED"] },
+        "speedKmh": { "type": "number", "minimum": 0 },
+        "headingDeg": { "type": "number", "minimum": 0, "maximum": 360 },
+        "etaMinutes": { "type": "integer", "minimum": 0 },
+        "reportedAt": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "TicketCheckedInPayload": {
+      "type": "object",
+      "required": ["ticketId", "departureId", "bookingId", "guideId", "checkedInAt"],
+      "properties": {
+        "ticketId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "bookingId": { "type": "string", "format": "uuid" },
+        "guideId": { "type": "string", "format": "uuid" },
+        "checkedInAt": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "AlertMissingGuidePayload": {
+      "type": "object",
+      "required": ["departureId", "tourTitle", "startsAt", "alertedAt"],
+      "properties": {
+        "departureId": { "type": "string", "format": "uuid" },
+        "tourTitle": { "type": "string" },
+        "startsAt": { "type": "string", "format": "date-time" },
+        "alertedAt": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    },
+    "WeatherDecisionRecordedPayload": {
+      "type": "object",
+      "required": ["decisionId", "departureId", "agentMode", "decisionAction", "riskScore", "recommendedAction"],
+      "properties": {
+        "decisionId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "agentMode": { "type": "string", "enum": ["GEMINI", "SIMULATION"] },
+        "decisionAction": { "type": "string", "enum": ["RECOMMENDED", "EXECUTED", "OVERRIDDEN"] },
+        "riskScore": { "type": "number", "minimum": 0, "maximum": 100 },
+        "recommendedAction": { "type": "string", "enum": ["PROCEED", "MONITOR", "CANCEL"] }
+      },
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "seat.booked" }, "payload": { "$ref": "#/$defs/SeatBookedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "booking.confirmed" }, "payload": { "$ref": "#/$defs/BookingConfirmedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "booking.cancelled" }, "payload": { "$ref": "#/$defs/BookingCancelledPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "departure.cancelled" }, "payload": { "$ref": "#/$defs/DepartureCancelledPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "tour.status.changed" }, "payload": { "$ref": "#/$defs/TourStatusChangedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "guide.arrived" }, "payload": { "$ref": "#/$defs/GuideArrivedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "pickup.location.updated" }, "payload": { "$ref": "#/$defs/PickupLocationUpdatedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "ticket.checked_in" }, "payload": { "$ref": "#/$defs/TicketCheckedInPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "alert.missing_guide" }, "payload": { "$ref": "#/$defs/AlertMissingGuidePayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "weather.decision.recorded" }, "payload": { "$ref": "#/$defs/WeatherDecisionRecordedPayload" } } }] }
+  ]
+}

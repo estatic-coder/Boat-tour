@@ -1,0 +1,995 @@
+openapi: 3.1.0
+info:
+  title: Kerala Excursions Platform - BFF API (Stage 0 proposal)
+  version: 1.0.0-proposal.0
+  description: >
+    PROPOSAL pending owner approval (docs/contract-requests.md). Canonical contract
+    per prompt shared block: REST under /api/v1 on the BFF, SSE at
+    /api/v1/stream?departureId=... (JWT required), error envelope
+    { error: { code, message, details? } }, roles tourist|guide|admin enforced
+    server-side from JWT claims.
+servers:
+  - url: http://localhost:3000/api/v1
+    description: Local Docker Compose BFF
+tags:
+  - name: auth
+  - name: tours
+  - name: departures
+  - name: bookings
+  - name: tickets
+  - name: guide
+  - name: admin
+  - name: notifications
+  - name: demo
+  - name: stream
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Required on booking create/reschedule/refund mutations; replay returns the original result.
+    PageSize:
+      name: pageSize
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+  schemas:
+    Role:
+      type: string
+      enum: [tourist, guide, admin]
+    LanguageCode:
+      type: string
+      enum: [en, ml, hi, fr]
+    TourCategory:
+      type: string
+      enum: [BOAT, HIKE, CITY_WALK]
+    DepartureStatus:
+      type: string
+      enum: [SCHEDULED, AT_RISK, CANCELLED, DEPARTED, COMPLETED]
+    BookingStatus:
+      type: string
+      enum: [PENDING, CONFIRMED, CHECKED_IN, CANCELLED, RESCHEDULED, REFUNDED]
+    GuideStatus:
+      type: string
+      enum: [NOT_STARTED, EN_ROUTE, ARRIVED]
+    AgentMode:
+      type: string
+      enum: [GEMINI, SIMULATION]
+    DecisionAction:
+      type: string
+      enum: [RECOMMENDED, EXECUTED, OVERRIDDEN]
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: SEATS_UNAVAILABLE }
+            message: { type: string, example: Only 2 seats remain on this departure. }
+            details:
+              type: object
+              additionalProperties: true
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+    PickupPoint:
+      type: object
+      required: [id, name, lat, lng]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: Alleppey Boat Jetty - Finishing Point }
+        lat: { type: number, example: 9.4981 }
+        lng: { type: number, example: 76.3388 }
+        instructions: { type: string }
+    Departure:
+      type: object
+      required: [id, tourId, startsAt, capacity, seatsRemaining, status, guideStatus, language]
+      properties:
+        id: { type: string, format: uuid }
+        tourId: { type: string, format: uuid }
+        guideId: { type: string, format: uuid, nullable: true }
+        guideName: { type: string, nullable: true }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        language: { $ref: '#/components/schemas/LanguageCode' }
+        capacity: { type: integer, minimum: 1 }
+        seatsRemaining: { type: integer, minimum: 0 }
+        status: { $ref: '#/components/schemas/DepartureStatus' }
+        guideStatus: { $ref: '#/components/schemas/GuideStatus' }
+        guideArrivedAt: { type: string, format: date-time, nullable: true }
+        pickupPoint: { $ref: '#/components/schemas/PickupPoint' }
+    TourSummary:
+      type: object
+      required: [id, slug, title, category, locationName, languages, priceInr, durationMins]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        title: { type: string }
+        description: { type: string }
+        category: { $ref: '#/components/schemas/TourCategory' }
+        locationName: { type: string }
+        languages:
+          type: array
+          items: { $ref: '#/components/schemas/LanguageCode' }
+        priceInr: { type: integer, minimum: 0 }
+        durationMins: { type: integer, minimum: 1 }
+        coverPhotoUrl: { type: string }
+        avgRating: { type: number, minimum: 0, maximum: 5 }
+        departures:
+          type: array
+          items: { $ref: '#/components/schemas/Departure' }
+    Ticket:
+      type: object
+      required: [ticketId, departureId, bookingId, expiresAt, status]
+      properties:
+        ticketId: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        qrPayload:
+          type: string
+          description: Signed payload containing ONLY ticketId, departureId, exp, nonce, sig (HMAC-SHA256). Zero PII or payment data.
+        expiresAt: { type: string, format: date-time }
+        status: { type: string, enum: [ACTIVE, USED, REVOKED, EXPIRED] }
+    Booking:
+      type: object
+      required: [id, departureId, seats, totalInr, status]
+      properties:
+        id: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        seats: { type: integer, minimum: 1 }
+        totalInr: { type: integer, minimum: 0 }
+        currency: { type: string, default: INR }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        idempotencyKey: { type: string, format: uuid }
+        ticket: { $ref: '#/components/schemas/Ticket' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateBookingRequest:
+      type: object
+      required: [departureId, seats]
+      properties:
+        departureId: { type: string, format: uuid }
+        seats: { type: integer, minimum: 1, maximum: 8 }
+        paymentMethod: { type: string, enum: [MOCK_UPI, MOCK_CARD] }
+    RescheduleBookingRequest:
+      type: object
+      required: [targetDepartureId]
+      properties:
+        targetDepartureId: { type: string, format: uuid }
+        reason: { type: string }
+    RefundBookingRequest:
+      type: object
+      properties:
+        reason: { type: string }
+    VerifyTicketRequest:
+      type: object
+      required: [qrPayload]
+      properties:
+        qrPayload: { type: string }
+        departureId: { type: string, format: uuid }
+    VerifyTicketResponse:
+      type: object
+      required: [valid, outcome]
+      properties:
+        valid: { type: boolean }
+        outcome:
+          type: string
+          enum: [VALID, ALREADY_USED, EXPIRED, INVALID_SIGNATURE, WRONG_DEPARTURE, CANCELLED_DEPARTURE]
+        ticketId: { type: string, format: uuid, nullable: true }
+        bookingId: { type: string, format: uuid, nullable: true }
+        seats: { type: integer, nullable: true }
+    GuideDeparture:
+      type: object
+      required: [departureId, tourTitle, startsAt, guideStatus]
+      properties:
+        departureId: { type: string, format: uuid }
+        tourId: { type: string, format: uuid }
+        tourTitle: { type: string }
+        startsAt: { type: string, format: date-time }
+        guideStatus: { $ref: '#/components/schemas/GuideStatus' }
+        pickupPoint: { $ref: '#/components/schemas/PickupPoint' }
+        manifestCount: { type: integer, minimum: 0 }
+    ManifestEntry:
+      type: object
+      required: [bookingId, seats, status]
+      properties:
+        bookingId: { type: string, format: uuid }
+        guestName: { type: string }
+        seats: { type: integer }
+        status: { $ref: '#/components/schemas/BookingStatus' }
+        checkedIn: { type: boolean }
+    AgentDecision:
+      type: object
+      required: [decisionId, departureId, agentMode, decisionAction, riskScore, rationale, createdAt]
+      properties:
+        decisionId: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        agentMode: { $ref: '#/components/schemas/AgentMode' }
+        decisionAction: { $ref: '#/components/schemas/DecisionAction' }
+        riskScore: { type: number, minimum: 0, maximum: 100 }
+        riskLevel: { type: string, enum: [LOW, MODERATE, HIGH, CRITICAL] }
+        hardThresholdBreached: { type: boolean }
+        breachedRules:
+          type: array
+          items: { type: string }
+        recommendedAction: { type: string, enum: [PROCEED, MONITOR, CANCEL] }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        rationale: { type: string }
+        toolCalls:
+          type: array
+          items:
+            type: object
+            required: [tool, input, output]
+            properties:
+              tool: { type: string }
+              input: { type: object, additionalProperties: true }
+              output: { type: object, additionalProperties: true }
+        overrideBy: { type: string, format: uuid, nullable: true }
+        overrideReason: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    Alert:
+      type: object
+      required: [id, type, severity, message, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [MISSING_GUIDE, WEATHER_RISK, LEGACY_DEAD_LETTER] }
+        departureId: { type: string, format: uuid, nullable: true }
+        severity: { type: string, enum: [WARN, CRITICAL] }
+        message: { type: string }
+        acknowledged: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    AuditLogEntry:
+      type: object
+      required: [id, actorId, actorRole, action, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorId: { type: string, format: uuid }
+        actorRole: { $ref: '#/components/schemas/Role' }
+        action: { type: string }
+        targetType: { type: string }
+        targetId: { type: string }
+        metadata: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+    LegacyImport:
+      type: object
+      required: [id, fileName, sha256, status]
+      properties:
+        id: { type: string, format: uuid }
+        fileName: { type: string }
+        sha256: { type: string }
+        status: { type: string, enum: [PENDING, COMPLETED, FAILED, DUPLICATE_SKIPPED] }
+        rowsTotal: { type: integer }
+        rowsImported: { type: integer }
+        rowsFailed: { type: integer }
+        importedAt: { type: string, format: date-time, nullable: true }
+    Notification:
+      type: object
+      required: [id, userId, channel, title, body, read, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid, nullable: true }
+        channel: { type: string, enum: [IN_APP, MOCK_SMS, MOCK_PUSH] }
+        title: { type: string }
+        body: { type: string }
+        read: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    PickupSnapshot:
+      type: object
+      required: [departureId, guideStatus, pickupPoint, updatedAt]
+      properties:
+        departureId: { type: string, format: uuid }
+        guideStatus: { $ref: '#/components/schemas/GuideStatus' }
+        pickupPoint: { $ref: '#/components/schemas/PickupPoint' }
+        lastReportedLocation:
+          type: object
+          nullable: true
+          properties:
+            lat: { type: number }
+            lng: { type: number }
+            headingDeg: { type: number }
+            speedKmh: { type: number }
+            reportedAt: { type: string, format: date-time }
+        confirmedArrivalAt: { type: string, format: date-time, nullable: true }
+        etaMinutes: { type: integer, nullable: true }
+        updatedAt: { type: string, format: date-time }
+    DemoResetResponse:
+      type: object
+      required: [reset, seededCounts]
+      properties:
+        reset: { type: boolean }
+        seededCounts:
+          type: object
+          additionalProperties: { type: integer }
+  responses:
+    BadRequest:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthorized:
+      description: Missing or invalid JWT
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Role not permitted for this endpoint
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Conflict:
+      description: Sold out, replay, or illegal state transition
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    TooManyRequests:
+      description: Rate limited
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+paths:
+  /health:
+    get:
+      tags: [auth]
+      summary: Aggregate health of BFF and downstream services
+      responses:
+        '200': { description: Healthy }
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Log in with email/password; issues JWT (demo accounts - tourist@demo.test, guide@demo.test, admin@demo.test; password from DEMO_PASSWORD env)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Access token and user profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken, user]
+                properties:
+                  accessToken: { type: string }
+                  tokenType: { type: string, default: Bearer }
+                  expiresIn: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/me:
+    get:
+      tags: [auth]
+      summary: Current authenticated user from JWT claims
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /tours:
+    get:
+      tags: [tours]
+      summary: Search tours with filters date/language/category/availability/sameDay
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: sameDay, in: query, schema: { type: boolean } }
+        - { name: language, in: query, schema: { $ref: '#/components/schemas/LanguageCode' } }
+        - { name: category, in: query, schema: { $ref: '#/components/schemas/TourCategory' } }
+        - { name: availability, in: query, schema: { type: string, enum: [available, any], default: available } }
+        - { name: q, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200':
+          description: Matching tours with live departures and seat counts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TourSummary' }
+  /tours/{tourId}:
+    get:
+      tags: [tours]
+      summary: Tour detail with departures, pickup points, media and reviews
+      parameters:
+        - { name: tourId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Tour detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TourSummary' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /departures:
+    get:
+      tags: [departures]
+      summary: List departures (Redis-backed availability)
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: tourId, in: query, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Departures list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Departure' }
+  /departures/{departureId}:
+    get:
+      tags: [departures]
+      summary: Departure detail including pickup point and guide status
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Departure detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Departure' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /departures/{departureId}/pickup:
+    get:
+      tags: [departures]
+      summary: Current pickup snapshot (REST fallback for the SSE stream)
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Pickup snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickupSnapshot' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bookings:
+    get:
+      tags: [bookings]
+      summary: List bookings for the authenticated tourist (admin sees all)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/BookingStatus' } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Bookings list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [bookings]
+      summary: Create booking - atomically reserve seats, idempotent mock payment, issue HMAC QR ticket
+      description: Idempotent via Idempotency-Key header; replay returns the original booking. Emits seat.booked then booking.confirmed.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateBookingRequest' }
+      responses:
+        '201':
+          description: Booking confirmed with QR ticket
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /bookings/{bookingId}:
+    get:
+      tags: [bookings]
+      summary: Get a single booking (owner or admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: bookingId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Booking detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bookings/{bookingId}/reschedule:
+    post:
+      tags: [bookings]
+      summary: Reschedule a booking onto an alternative departure (explicit tourist choice after cancellation)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: bookingId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RescheduleBookingRequest' }
+      responses:
+        '200':
+          description: Rescheduled booking with new ticket
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bookings/{bookingId}/refund:
+    post:
+      tags: [bookings]
+      summary: Refund a booking in full (explicit tourist choice after cancellation)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: bookingId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RefundBookingRequest' }
+      responses:
+        '200':
+          description: Refunded booking
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tickets/{ticketId}:
+    get:
+      tags: [tickets]
+      summary: Get QR ticket pass for a booking owner
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ticketId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Ticket pass
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Ticket' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /tickets/verify:
+    post:
+      tags: [tickets]
+      summary: Verify (without consuming) an HMAC QR payload - guide/admin only
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VerifyTicketRequest' }
+      responses:
+        '200':
+          description: Verification outcome
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VerifyTicketResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /tickets/{ticketId}/check-in:
+    post:
+      tags: [tickets]
+      summary: Consume a ticket exactly once (single-use, transactional) - guide/admin only; emits ticket.checked_in
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: ticketId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                departureId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Checked in
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VerifyTicketResponse' }
+        '409':
+          description: Already used or cancelled departure
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /guide/departures:
+    get:
+      tags: [guide]
+      summary: Guide-assigned departures (guide/admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Assigned departures
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/GuideDeparture' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /guide/departures/{departureId}/manifest:
+    get:
+      tags: [guide]
+      summary: Guest manifest for a guide departure (guide/admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Manifest entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ManifestEntry' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /guide/departures/{departureId}/arrived:
+    post:
+      tags: [guide]
+      summary: Mark guide arrived at pickup point; emits guide.arrived
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Arrival confirmed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickupSnapshot' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /guide/departures/{departureId}/ready:
+    post:
+      tags: [guide]
+      summary: Mark guide ready / en route to pickup (GuideStatus NOT_STARTED to EN_ROUTE)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Guide marked ready/en route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuideDeparture' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/weather/decisions:
+    get:
+      tags: [admin]
+      summary: List agent weather decisions (admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: query, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Agent decisions
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AgentDecision' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/weather/decisions/{decisionId}:
+    get:
+      tags: [admin]
+      summary: Agent decision detail with tool-call trace (admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: decisionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Agent decision detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentDecision' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/weather/decisions/{decisionId}/override:
+    post:
+      tags: [admin]
+      summary: Admin overrides an agent recommendation (records DecisionAction OVERRIDDEN)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: decisionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, reason]
+              properties:
+                action: { type: string, enum: [KEEP_DEPARTURE, CANCEL_DEPARTURE] }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Updated decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentDecision' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/weather/decisions/{decisionId}/approve:
+    post:
+      tags: [admin]
+      summary: Admin approves/executes a recommended cancellation (records DecisionAction EXECUTED)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: decisionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200':
+          description: Approved and executed decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentDecision' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/weather/evaluate/{departureId}:
+    post:
+      tags: [admin]
+      summary: Trigger a fresh weather-agent evaluation for a departure (admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: New agent decision
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentDecision' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/alerts:
+    get:
+      tags: [admin]
+      summary: Operational alerts including alert.missing_guide (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Alerts list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Alert' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/audit-logs:
+    get:
+      tags: [admin]
+      summary: Immutable audit log (admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AuditLogEntry' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/legacy/imports:
+    get:
+      tags: [admin]
+      summary: Legacy CSV import history incl. SHA-256 dedupe and dead-letter counts (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Legacy imports
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/LegacyImport' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin]
+      summary: Trigger a legacy CSV import run (admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fileName: { type: string }
+      responses:
+        '200':
+          description: Import summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegacyImport' }
+  /notifications:
+    get:
+      tags: [notifications]
+      summary: Current user notifications (persisted mock sink when no push/SMS credentials)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Notification' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /notifications/{notificationId}/read:
+    patch:
+      tags: [notifications]
+      summary: Mark a notification read
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: notificationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Updated notification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notification' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /demo/reset:
+    post:
+      tags: [demo]
+      summary: Reset DB/caches and re-seed the 3-minute Kerala demo scenario (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Reset complete
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DemoResetResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /demo/inject-weather:
+    post:
+      tags: [demo]
+      summary: Inject a deterministic weather scenario for a departure (admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [departureId, scenario]
+              properties:
+                departureId: { type: string, format: uuid }
+                scenario: { type: string, enum: [RAIN, HIGH_WIND, ROUGH_SEA, CLEAR] }
+      responses:
+        '200':
+          description: Injected forecast and resulting agent decision if evaluated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentDecision' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /demo/advance-time:
+    post:
+      tags: [demo]
+      summary: Advance the demo clock offset (accelerated time for missing-guide alert) (admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minutes]
+              properties:
+                minutes: { type: integer }
+      responses:
+        '200': { description: New demo clock offset applied }
+  /demo/trigger-missing-guide:
+    post:
+      tags: [demo]
+      summary: Force-run the missing-guide check; emits alert.missing_guide once per departure (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Alerts emitted (or empty if none due)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Alert' }
+  /demo/import-legacy:
+    post:
+      tags: [demo]
+      summary: Import a named legacy CSV file from the drop folder (admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fileName]
+              properties:
+                fileName: { type: string }
+      responses:
+        '200':
+          description: Import summary including dead-letter count
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LegacyImport' }
+  /demo/start-gps:
+    post:
+      tags: [demo]
+      summary: Start GPS simulation publishing pickup.location.updated for a departure (admin only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [departureId]
+              properties:
+                departureId: { type: string, format: uuid }
+      responses:
+        '200': { description: GPS simulation started }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /stream:
+    get:
+      tags: [stream]
+      summary: SSE live stream (JWT required) of pickup.location.updated, tour.status.changed, departure.cancelled, guide.arrived, alert.missing_guide, weather.decision.recorded
+      description: >
+        Connect with EventSource-equivalent carrying the JWT (Authorization bearer
+        or token query param per BFF implementation). Each SSE data payload is a
+        full event-envelope object { id, type, version, key, occurredAt, payload }.
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }

@@ -1,0 +1,21 @@
+{
+  "soldOut": {
+    "error": {
+      "code": "SEATS_UNAVAILABLE",
+      "message": "Only 2 seats remain on this departure.",
+      "details": { "seatsRemaining": 2 }
+    }
+  },
+  "alreadyUsed": {
+    "error": {
+      "code": "TICKET_ALREADY_USED",
+      "message": "This QR ticket has already been checked in."
+    }
+  },
+  "forbidden": {
+    "error": {
+      "code": "FORBIDDEN",
+      "message": "Only guides assigned to this departure can check in tickets."
+    }
+  }
+}

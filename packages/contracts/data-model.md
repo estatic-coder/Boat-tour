@@ -1,0 +1,238 @@
+# Data Model — Kerala Excursions Platform (Stage 0 proposal)
+
+> **Status: PROPOSAL pending owner approval** (`docs/contract-requests.md` CR-003).
+> This file specifies the prompt shared-block model. The existing implementation
+> model lives in `docs/contracts/data-model.md` (ADR-004) and differs in table
+> names and a few fields (e.g. `pickup_points` table, `guide_payouts`,
+> `notifications` vs `notifications_log`, `legacy_imports` vs `legacy_import_files`,
+> Mongo `tour_media`/`gps_pickup_logs` vs `tour_photos`/`gps_logs`). Do **not**
+> treat either as `contracts-v1` until the owner reconciles them. Tagging
+> `contracts-v1` happens only after explicit approval.
+
+## 1. PostgreSQL tables (source of truth)
+
+| Table | Key columns | Constraints / notes |
+|---|---|---|
+| `users` | `id` uuid PK, `email` unique, `password_hash`, `full_name`, `role` (`tourist`\|`guide`\|`admin`), `created_at` | Role enforced server-side from JWT claims; frontend state never grants authority. |
+| `guides` | `id` uuid PK, `user_id` FK→users (1:1), `languages` text[], `phone_masked`, `verified`, `payout_details_ref` | A guide is a user with `role=guide` plus profile row. |
+| `tours` | `id` uuid PK, `slug` unique, `title`, `description`, `category` (`BOAT`\|`HIKE`\|`CITY_WALK`), `location_name`, `price_inr`, `duration_mins`, `cover_photo_url` | Languages on departures (per-departure guide language) and/or tour-level list; see CR-003. |
+| `departures` | `id` uuid PK, `tour_id` FK, `guide_id` FK nullable, `pickup_point_id` FK, `starts_at`, `ends_at`, `language`, `capacity`, `seats_booked`, `status` (`SCHEDULED`\|`AT_RISK`\|`CANCELLED`\|`DEPARTED`\|`COMPLETED`), `guide_status` (`NOT_STARTED`\|`EN_ROUTE`\|`ARRIVED`), `guide_arrived_at`, `missing_guide_alerted` boolean | `CHECK (seats_booked >= 0 AND seats_booked <= capacity)`. `seatsRemaining = capacity - seats_booked` derived; Redis `seats:{departureId}` is the atomic hot counter, Postgres is durable truth. |
+| `pickup_points` | `id` uuid PK, `tour_id` FK, `name`, `lat`, `lng`, `instructions`, `is_default` | Real Kerala coordinates (Alleppey jetty, Munnar town, Trivandrum museum) seeded in Stage 1. |
+| `bookings` | `id` uuid PK, `departure_id` FK, `user_id` FK, `seats`, `total_inr`, `status` (`PENDING`\|`CONFIRMED`\|`CHECKED_IN`\|`CANCELLED`\|`RESCHEDULED`\|`REFUNDED`), `idempotency_key` unique, `external_ref` unique nullable (legacy), `rescheduled_from_booking_id` FK nullable, `created_at`, `updated_at` | `Idempotency-Key` unique constraint is mandatory for create/reschedule/refund; replay returns original row. |
+| `tickets` | `id` uuid PK, `booking_id` FK unique, `departure_id` FK, `nonce` unique, `hmac_sig`, `status` (`ACTIVE`\|`USED`\|`REVOKED`\|`EXPIRED`), `expires_at`, `checked_in_at` | QR payload contains ONLY `ticketId`, `departureId`, `exp`, `nonce`, `sig` (HMAC-SHA256) — zero PII/payment data. Single-use enforced transactionally (row lock + status transition). |
+| `payments` | `id` uuid PK, `booking_id` FK, `amount_inr`, `method` (`MOCK_UPI`\|`MOCK_CARD`\|`LEGACY_CASH`), `status` (`CAPTURED`\|`FAILED`), `idempotency_key` unique, `created_at` | Mock gateway only in demo; idempotent capture. |
+| `refunds` | `id` uuid PK, `booking_id` FK, `amount_inr`, `reason`, `status`, `idempotency_key` unique, `created_at` | Full refund on explicit tourist choice after cancellation. |
+| `guide_payouts` | `id` uuid PK, `guide_id` FK, `departure_id` FK, `amount_inr`, `status` (`PENDING`\|`PAID`\|`HELD`), `created_at` | New in prompt model (absent in current ADR-004 model); see CR-003. |
+| `agent_decisions` | `id` uuid PK, `departure_id` FK, `agent_mode` (`GEMINI`\|`SIMULATION`), `model_name` nullable, `weather_snapshot` jsonb, `risk_evaluation` jsonb, `recommended_action`, `decision_action` (`RECOMMENDED`\|`EXECUTED`\|`OVERRIDDEN`), `executed_action`, `confidence`, `rationale`, `override_by` FK nullable, `override_reason`, `created_at` | Schema: `agent-decision.schema.json`. Never claim Gemini when `SIMULATION`. |
+| `agent_tool_calls` | `id` uuid PK, `decision_id` FK, `tool`, `input` jsonb, `output` jsonb, `sequence`, `created_at` | One row per tool invocation; same 5-tool interface in GEMINI and SIMULATION modes. |
+| `audit_logs` | `id` uuid PK, `actor_id` FK, `actor_role`, `action`, `target_type`, `target_id`, `metadata` jsonb, `created_at` | Append-only; admin-only read. |
+| `notifications` | `id` uuid PK, `user_id` FK, `booking_id` FK nullable, `channel` (`IN_APP`\|`MOCK_SMS`\|`MOCK_PUSH`), `title`, `body`, `read`, `created_at` | Persisted mock sink when no SMS/push credentials (graceful degradation). Current code keeps this in Mongo `notifications_log`; see CR-003. |
+| `outbox_events` | `id` uuid PK, `topic`, `key`, `aggregate_id`, `payload` jsonb (full envelope), `created_at`, `published_at` nullable | Transactional outbox relayed to Redpanda. **Never call this "Debezium CDC"** — Debezium is an optional P2 profile only. |
+| `legacy_imports` | `id` uuid PK, `file_name`, `sha256` unique, `rows_total`, `rows_imported`, `rows_failed`, `status`, `imported_at` | SHA-256 file registry prevents duplicate file imports. |
+| `legacy_dead_letters` | `id` uuid PK, `import_id` FK, `row_number`, `raw_row` jsonb, `error_reason`, `created_at` | Invalid rows (bad date, unknown tour code, negative seats, …) land here + errors CSV. |
+
+### ER diagram
+
+```mermaid
+erDiagram
+    USERS ||--o{ BOOKINGS : places
+    USERS ||--o| GUIDES : "profile for"
+    GUIDES ||--o{ DEPARTURES : leads
+    GUIDES ||--o{ GUIDE_PAYOUTS : earns
+    TOURS ||--o{ DEPARTURES : schedules
+    TOURS ||--o{ PICKUP_POINTS : defines
+    PICKUP_POINTS ||--o{ DEPARTURES : "meets at"
+    DEPARTURES ||--o{ BOOKINGS : contains
+    DEPARTURES ||--o{ AGENT_DECISIONS : evaluated_by
+    DEPARTURES ||--o{ GUIDE_PAYOUTS : pays_for
+    AGENT_DECISIONS ||--o{ AGENT_TOOL_CALLS : traces
+    BOOKINGS ||--o{ PAYMENTS : paid_by
+    BOOKINGS ||--o{ REFUNDS : refunded_by
+    BOOKINGS ||--o| TICKETS : issues
+    BOOKINGS ||--o{ NOTIFICATIONS : notifies
+    USERS ||--o{ AUDIT_LOGS : performs
+    LEGACY_IMPORTS ||--o{ LEGACY_DEAD_LETTERS : rejects
+
+    USERS {
+        uuid id PK
+        string email UK
+        string password_hash
+        string full_name
+        string role "tourist|guide|admin"
+        timestamptz created_at
+    }
+    GUIDES {
+        uuid id PK
+        uuid user_id FK
+        string languages
+        string phone_masked
+        boolean verified
+    }
+    TOURS {
+        uuid id PK
+        string slug UK
+        string title
+        string category "BOAT|HIKE|CITY_WALK"
+        string location_name
+        int price_inr
+        int duration_mins
+    }
+    PICKUP_POINTS {
+        uuid id PK
+        uuid tour_id FK
+        string name
+        float lat
+        float lng
+        string instructions
+        boolean is_default
+    }
+    DEPARTURES {
+        uuid id PK
+        uuid tour_id FK
+        uuid guide_id FK
+        uuid pickup_point_id FK
+        timestamptz starts_at
+        timestamptz ends_at
+        string language "en|ml|hi|fr"
+        int capacity
+        int seats_booked "CHECK <= capacity"
+        string status "SCHEDULED|AT_RISK|CANCELLED|DEPARTED|COMPLETED"
+        string guide_status "NOT_STARTED|EN_ROUTE|ARRIVED"
+        timestamptz guide_arrived_at
+        boolean missing_guide_alerted
+    }
+    BOOKINGS {
+        uuid id PK
+        uuid departure_id FK
+        uuid user_id FK
+        int seats
+        int total_inr
+        string status "PENDING|CONFIRMED|CHECKED_IN|CANCELLED|RESCHEDULED|REFUNDED"
+        string idempotency_key UK
+        string external_ref UK "legacy idempotency"
+        uuid rescheduled_from_booking_id FK
+        timestamptz created_at
+    }
+    TICKETS {
+        uuid id PK
+        uuid booking_id FK
+        uuid departure_id FK
+        string nonce UK
+        string hmac_sig
+        string status "ACTIVE|USED|REVOKED|EXPIRED"
+        timestamptz expires_at
+    }
+    PAYMENTS {
+        uuid id PK
+        uuid booking_id FK
+        int amount_inr
+        string method
+        string status "CAPTURED|FAILED"
+        string idempotency_key UK
+    }
+    REFUNDS {
+        uuid id PK
+        uuid booking_id FK
+        int amount_inr
+        string reason
+        string status
+        string idempotency_key UK
+    }
+    GUIDE_PAYOUTS {
+        uuid id PK
+        uuid guide_id FK
+        uuid departure_id FK
+        int amount_inr
+        string status "PENDING|PAID|HELD"
+    }
+    AGENT_DECISIONS {
+        uuid id PK
+        uuid departure_id FK
+        string agent_mode "GEMINI|SIMULATION"
+        string model_name
+        jsonb weather_snapshot
+        jsonb risk_evaluation
+        string recommended_action
+        string decision_action "RECOMMENDED|EXECUTED|OVERRIDDEN"
+        float confidence
+        string rationale
+    }
+    AGENT_TOOL_CALLS {
+        uuid id PK
+        uuid decision_id FK
+        string tool
+        jsonb input
+        jsonb output
+        int sequence
+    }
+    AUDIT_LOGS {
+        uuid id PK
+        uuid actor_id FK
+        string actor_role
+        string action
+        string target_type
+        string target_id
+        jsonb metadata
+    }
+    NOTIFICATIONS {
+        uuid id PK
+        uuid user_id FK
+        uuid booking_id FK
+        string channel "IN_APP|MOCK_SMS|MOCK_PUSH"
+        string title
+        string body
+        boolean read
+    }
+    OUTBOX_EVENTS {
+        uuid id PK
+        string topic
+        string key
+        string aggregate_id
+        jsonb payload
+        timestamptz published_at
+    }
+    LEGACY_IMPORTS {
+        uuid id PK
+        string file_name
+        string sha256 UK
+        int rows_total
+        int rows_imported
+        int rows_failed
+        string status
+    }
+    LEGACY_DEAD_LETTERS {
+        uuid id PK
+        uuid import_id FK
+        int row_number
+        jsonb raw_row
+        string error_reason
+    }
+```
+
+## 2. MongoDB collections
+
+| Collection | Purpose | Key fields / indexes |
+|---|---|---|
+| `tour_media` | Attributed placeholder photos per tour | `tourId` (idx), `url`, `attribution`, `isCover`, `sortOrder` |
+| `reviews` | Tourist reviews/ratings | `tourId` (idx), `userId`, `authorDisplay`, `rating` 1–5, `comment`, `createdAt` |
+| `gps_pickup_logs` | Time-series GPS breadcrumbs | compound idx `departureId`+`reportedAt`; **TTL index on `reportedAt` (30 days)**; `lat`, `lng`, `speedKmh`, `headingDeg`, `guideStatus` |
+
+> Name divergence vs current code (`tour_photos`, `gps_logs`): CR-003.
+
+## 3. Redis keys
+
+| Key pattern | Type | TTL / behavior | Purpose |
+|---|---|---|---|
+| `seats:{departureId}` | String (int) | Persistent while departure is bookable | Atomic Lua decrement/increment hot counter; rebuilt from Postgres by warm-up script (Stage 1). |
+| `departures:{date}` | Set/String (JSON) | Expires end-of-day + 1h | Same-day departure index for `?date=&sameDay=true` search. |
+| `qr:used:{ticketId}` | String | Until ticket expiry + 1h | Single-use replay guard mirror (Postgres ticket status remains authoritative). |
+| `ratelimit:*` | Counter | Window TTL (60s) | BFF rate limiting per user/IP + route. |
+
+## 4. Cache invalidation rules
+
+1. **Seat book / cancel / reschedule / refund** → `DECRBY`/`INCRBY seats:{departureId}` in the same Lua/compensation flow; delete `departures:{date}` entries whose seat counts changed (or decrement cached JSON). Postgres `seats_booked` updated in the booking transaction; Redis is never the durable truth.
+2. **Tour/departure admin edits** → invalidate `departures:{date}` for affected dates and any tour-search cache key.
+3. **Departure cancelled / status changed** → invalidate `departures:{date}`, publish `departure.cancelled`, never serve stale `SCHEDULED` seats.
+4. **GPS update** → overwrite latest-position key (TTL 24h); append to Mongo `gps_pickup_logs` (TTL 30d).
+5. **Ticket check-in** → set `qr:used:{ticketId}` and transition Postgres ticket `ACTIVE→USED` transactionally; a Redis hit without Postgres confirmation must still verify against Postgres on the guide path.
+6. **Demo reset** (`POST /demo/reset`) → flush demo keys (`seats:*`, `departures:*`, `qr:used:*`, `ratelimit:*` demo buckets), re-seed Postgres, re-warm `seats:{departureId}` from Postgres.

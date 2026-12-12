@@ -1,0 +1,20 @@
+{
+  "id": "44444444-4444-4444-8444-444444444401",
+  "departureId": "22222222-2222-4222-8222-222222222221",
+  "userId": "33333333-3333-4333-8333-333333333301",
+  "seats": 2,
+  "totalInr": 2400,
+  "currency": "INR",
+  "status": "CONFIRMED",
+  "idempotencyKey": "77777777-7777-4777-8777-777777777701",
+  "ticket": {
+    "ticketId": "55555555-5555-4555-8555-555555555501",
+    "departureId": "22222222-2222-4222-8222-222222222221",
+    "bookingId": "44444444-4444-4444-8444-444444444401",
+    "qrPayload": "eyJ0IjoiNTU1NTU1NTUtNTU1NS00NTU1LTg1NTUtNTU1NTU1NTU1NTAxIiwiZCI6IjIyMjIyMjIyLTIyMjItNDIyMi04MjIyLTIyMjIyMjIyMjIyMSIsImV4cCI6MTc2NTU1OTAwMCwibiI6ImRlbW8tbm9uY2UtMDEiLCJzIjoi4oKsZGVtbwifQ",
+    "expiresAt": "2026-12-12T17:30:00+05:30",
+    "status": "ACTIVE"
+  },
+  "createdAt": "2026-12-12T10:05:00+05:30",
+  "updatedAt": "2026-12-12T10:05:00+05:30"
+}

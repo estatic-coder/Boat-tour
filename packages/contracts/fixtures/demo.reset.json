@@ -1,0 +1,11 @@
+{
+  "reset": true,
+  "seededCounts": {
+    "users": 9,
+    "guides": 6,
+    "tours": 6,
+    "departures": 18,
+    "pickupPoints": 6,
+    "bookings": 12
+  }
+}

@@ -1,0 +1,23 @@
+[
+  {
+    "decisionId": "88888888-8888-4888-8888-888888888801",
+    "departureId": "22222222-2222-4222-8222-222222222221",
+    "agentMode": "SIMULATION",
+    "decisionAction": "EXECUTED",
+    "riskScore": 92,
+    "riskLevel": "CRITICAL",
+    "hardThresholdBreached": true,
+    "breachedRules": ["boat.rainMmPerHr>=20", "boat.thunderstorm=true"],
+    "recommendedAction": "CANCEL",
+    "confidence": 0.94,
+    "rationale": "SIMULATION: deterministic fixture forecast breaches boat hard thresholds (heavy rain + thunderstorm). Policy auto-cancel applies; tourists offered one-tap reschedule or refund.",
+    "toolCalls": [
+      { "tool": "get_forecast", "input": { "departureId": "22222222-2222-4222-8222-222222222221" }, "output": { "source": "FIXTURE", "rainMmPerHr": 26, "windKnots": 22, "thunderstormRisk": true } },
+      { "tool": "evaluate_risk", "input": { "tourType": "boat" }, "output": { "riskScore": 92, "hardThresholdBreached": true } },
+      { "tool": "cancel_departure", "input": { "departureId": "22222222-2222-4222-8222-222222222221" }, "output": { "cancelled": true } }
+    ],
+    "overrideBy": null,
+    "overrideReason": null,
+    "createdAt": "2026-12-12T12:00:00+05:30"
+  }
+]

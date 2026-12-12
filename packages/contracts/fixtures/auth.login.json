@@ -1,0 +1,11 @@
+{
+  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.demo-only-not-a-real-secret",
+  "tokenType": "Bearer",
+  "expiresIn": "12h",
+  "user": {
+    "id": "33333333-3333-4333-8333-333333333301",
+    "email": "tourist@demo.test",
+    "fullName": "Demo Tourist",
+    "role": "tourist"
+  }
+}
