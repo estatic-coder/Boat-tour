@@ -120,3 +120,20 @@ Basis: the owner was presented CR-001…CR-008 with recommendations and replied
   commit on branch `opencode/stage0-contracts`. `packages/contracts/` remains
   the Stage 0 proposal (future v2), validated by
   `node packages/contracts/scripts/validate.mjs`; adopting it requires a new CR.
+
+---
+
+### CR-009: Stage 0b (`contracts-v2`) Contract Request for V2 Features F1–F3 & F5–F9
+- **Status**: OPEN (awaiting OpenCode Stage 0b & owner approval)
+- **Requested by**: Antigravity · 2026-12-12
+- **Area**: OpenAPI / Fixtures / Events (`F1`, `F2`, `F3`, `F5`, `F6`, `F7`, `F8`, `F9`)
+- **Proposal**: Antigravity has completed Track A (Monsoon & Backwater WCAG AA design system, `F4` on-device pickup assistant, PWA install prompt, Demo Story Stepper) strictly on `contracts-v1`. Track B features require OpenCode's Stage 0b (`contracts-v2` tag + fixtures) covering:
+  - **F1**: `GET /api/v1/tours/:id/health` (or `healthScore`, `healthSummary`, `outlook48h[]` inside `TourDetail`/`DepartureSummary`)
+  - **F2**: `weatherGuardChoice?: { mode: 'REBOOK' | 'REFUND'; preferredDepartureId?: string }` on `POST /api/v1/bookings` + `BookingResponse`
+  - **F3**: `hash`, `prevHash`, and `POST/GET /api/v1/admin/weather/decisions/:id/verify` returning `{ valid: boolean; recomputedHash: string }`
+  - **F5**: `POST /api/v1/concierge/query` (`{ query, language } -> { reply, agentMode, recommendedTours[] }`) read-only search/health tools
+  - **F6**: `POST /api/v1/waitlist` + `GET /api/v1/admin/recovery-metrics` (`retainedRevenuePct`, `seatsRefilled`, `refundsAvoidedInr`, `waitlistEntries[]`)
+  - **F7**: Replacement-guide recommendation & approval (`POST /api/v1/admin/alerts/:id/assign-replacement`)
+  - **F8**: `GET /api/v1/tickets/public-key` (Ed25519 JWK/PEM) + `POST /api/v1/guide/checkins/sync` (offline queued batch sync)
+  - **F9**: `POST /api/v1/bookings/:id/share-pickup` -> `{ shareToken, expiresAt }` + public `GET /api/v1/share/pickup/:token` (`410 Gone` when expired)
+- **Assumption until approved**: Track B remains paused per V2 gating rule until `contracts-v2` is tagged and fixtures added.
