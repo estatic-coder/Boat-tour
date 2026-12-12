@@ -39,7 +39,9 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] Contract reconciliation recorded (`docs/contract-requests.md` Resolution): CR-001…005/007 approved (ratify existing v1), CR-008 done — annotated tag `contracts-v1` (canonical = `docs/contracts/*` + `packages/shared-types`)
 - [x] Full `pnpm build` green on branch (12 packages + MFEs); battery re-verified (typecheck 0, tests 23/23)
 - [x] **Live verification (2026-12-12)**: `make up` 14/14 + BFF health ok; SQL seed×2 idempotent (2-seats scenario present); `make demo` ok; legacy valid/malformed/resent live; booking+QR+idempotent replay live; GPS→Redpanda consumed via rpk; Prometheus/Grafana healthy; Debezium CDC real event consumed (`cdc.public.tours`); Playwright E2E 2/2; 3 real screenshots in `docs/submission/screenshots/`
-- [!] GitHub Actions execution + Java Docker image build + demo video (no runner/browser-video tooling here)
+- [x] Java Docker image built + container smoke (non-root USER); security scans executed locally (gitleaks pass, Trivy 9→0 via overrides, Semgrep 25→0 via SHA pins/pnpm policies); automated demo WebMs recorded (`docs/recordings/` + `docs/submission/demo-walkthrough.webm`)
+- [x] `make verify-live` clean-slate: **ALL LIVE CHECKS PASSED** (after fixing env-leak / producer-disconnect / auto-seed ordering defects found by running it)
+- [!] GitHub Actions execution (first push) + human-narrated demo video
 
 ## Slice 6–7: Verification & Submission Pack
 - [x] `pnpm typecheck`, `pnpm lint`, `pnpm build` (12/12 packages), `javac` compilation

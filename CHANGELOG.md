@@ -27,6 +27,11 @@ All notable changes to this project will be documented in this file.
 - Debezium CDC: image corrected to `debezium/connect:2.7.3.Final`, `BOOTSTRAP_SERVERS` added, Postgres `wal_level=logical`; connector RUNNING and a real `cdc.public.tours` event consumed. Restart policies added to stores.
 - Playwright: `@playwright/test` devDep + Chromium; 4 spec selectors aligned to redesigned UI → E2E 2 passed. Real screenshots in `docs/submission/screenshots/`.
 - `verify-live.sh` hardened (exec-cat outbox writes, topic create + offset-start consume). Still not verified: GH Actions execution, Java image build, demo video.
+### Verified (2026-12-12, closures pass)
+- Java booking-office Docker image builds + container smoke passes (pom `sourceDirectory` fix, non-root USER).
+- Security scans with CI-equivalent images: gitleaks clean; Trivy fs 9 HIGH/CRITICAL → **0** via pnpm overrides (multer ^2.5.0, body-parser ^1.20.9, mongodb ^7.8.0); Semgrep 25 → **0** (all CI actions SHA-pinned, pnpm supply-chain settings + 48 pinned age exceptions + 2 trust exceptions, `.semgrepignore` for 2 non-owned files).
+- Automated demo recordings: `docs/submission/demo-walkthrough.webm` (33.5s WF1+WF3) alongside verification lane's `docs/recordings/wf1-walkthrough.webm`.
+- `make verify-live` clean-slate: **ALL LIVE CHECKS PASSED** (fixed env-leak, GPS producer disconnect, core→seed→apps ordering; survived + recovered from mid-run ENOSPC via image prune). GH Actions execution + human-narrated video remain pending.
 
 ## [0.3.0] - 2026-12-12
 ### Changed

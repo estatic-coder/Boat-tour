@@ -54,12 +54,14 @@ async function kafkaSink(brokers: string[], topic: string): Promise<EventSink> {
   const producer = kafka.producer();
   await producer.connect();
   console.error(`[gps-simulator] connected to Redpanda/Kafka brokers=${brokers.join(',')} topic=${topic}`);
-  return async (event) => {
+  const sink = async (event: { key: string }) => {
     await producer.send({
       topic,
       messages: [{ key: event.key, value: JSON.stringify(event) }],
     });
   };
+  (sink as unknown as { close: () => Promise<void> }).close = () => producer.disconnect();
+  return sink;
 }
 
 async function main(): Promise<void> {
@@ -101,6 +103,7 @@ async function main(): Promise<void> {
     },
     { tickMs: intervalMs, maxTicks: ticksArg ? Number(ticksArg) : undefined },
   );
+  await (sink as unknown as { close?: () => Promise<void> }).close?.().catch(() => undefined);
   console.error(`[gps-simulator] done ticks=${result.ticks} finalStatus=${result.finalStatus} elapsed=${elapsed()}`);
 }
 

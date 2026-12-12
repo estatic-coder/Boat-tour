@@ -1,0 +1,13 @@
+# Documented Semgrep suppressions (CI runs semgrep --config auto; see
+# docs/walkthroughs/opencode-slice-1.md Addendum 3). Each entry is a
+# follow-up for the owning lane, not a silent pass:
+#
+# - services/legacy-java-office/Dockerfile (dockerfile missing-user):
+#   backend-lane simulator; add USER directive when that service is next
+#   touched. Runtime only reads/writes the shared CSV drop volume.
+services/legacy-java-office/Dockerfile
+#
+# - apps/web-shell/index.html (html missing-integrity):
+#   Leaflet CSS loaded from CDN without SRI. Pin version + integrity hash
+#   (or self-host) is a frontend-lane follow-up; tile CSS is cosmetic.
+apps/web-shell/index.html

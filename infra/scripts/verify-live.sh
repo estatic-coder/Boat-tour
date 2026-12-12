@@ -15,10 +15,11 @@ PG_USER="${POSTGRES_USER:-excursions}"
 PG_PASS="${POSTGRES_PASSWORD:-change_me_postgres_dev}"
 PG_DB="${POSTGRES_DB:-excursions_db}"
 HOST_DATABASE_URL="postgresql://${PG_USER}:${PG_PASS}@localhost:5432/${PG_DB}"
-export DATABASE_URL="${HOST_DATABASE_URL}"
-export REDIS_URL="${REDIS_URL:-redis://localhost:6379}"
-case "$REDIS_URL" in *redis://redis:*) REDIS_URL="redis://localhost:6379" ;; esac
-export REDIS_URL
+HOST_REDIS_URL="redis://localhost:6379"
+# CRITICAL: do not export DATABASE_URL/REDIS_URL - Compose interpolates them
+# into container env (localhost would poison in-container hosts). They are
+# passed inline only to the host-side warm-up command below.
+unset DATABASE_URL REDIS_URL || true
 
 echo "== 1. Docker daemon =="
 if docker info >/dev/null 2>&1; then pass "docker daemon reachable"; else
@@ -26,15 +27,17 @@ if docker info >/dev/null 2>&1; then pass "docker daemon reachable"; else
   echo "ABORT: cannot continue without Docker."; exit 1
 fi
 
-echo "== 2. make up (core stack healthy) =="
-if docker compose up -d --build; then
+echo "== 2. Core stores healthy (apps come up in step 4, after SQL seed) =="
+# NOTE: catalog-booking auto-seeds demo data on boot (onModuleInit), which
+# would conflict-skip SQL-seed rows sharing DEMO_IDS. Seed SQL first.
+if docker compose up -d postgres mongodb redis redpanda >/dev/null 2>&1; then
   if docker compose up -d --wait postgres mongodb redis redpanda >/dev/null 2>&1; then
     pass "core services healthy (postgres/mongodb/redis/redpanda)"
   else
     fail "core services healthy"; docker compose ps || true
   fi
 else
-  fail "docker compose build/up"
+  fail "core services up"
 fi
 
 echo "== 3. SQL seed x2 idempotency + warm-up =="
@@ -47,14 +50,28 @@ if seed_once >/dev/null 2>&1 && seed_once >/dev/null 2>&1; then
 else
   fail "seed.sql execution"
 fi
-if node infra/db/warm-redis-seats.mjs; then pass "redis warm-up"; else fail "redis warm-up"; fi
+if DATABASE_URL="${HOST_DATABASE_URL}" REDIS_URL="${HOST_REDIS_URL}" node infra/db/warm-redis-seats.mjs; then pass "redis warm-up"; else fail "redis warm-up"; fi
 
-echo "== 4. App demo seed + BFF health =="
-# App-level seed (authoritative demo data) via BFF reset endpoint.
-docker compose exec -T bff node -e "fetch('http://localhost:3000/api/v1/admin/demo/reset-cli',{method:'POST'}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" \
-  || curl -sf -X POST http://localhost:3000/api/v1/admin/demo/reset-cli >/dev/null \
-  || true
-sleep 2
+echo "== 4. Full stack up + app demo seed + BFF health =="
+if docker compose up -d --build >/dev/null 2>&1; then
+  pass "full stack up (docker compose up -d --build)"
+else
+  fail "full stack up"
+fi
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  curl -sf http://localhost:3000/api/v1/health >/dev/null 2>&1 && break
+  sleep 5
+done
+# App-level seed (authoritative demo data) via BFF reset endpoint. Retry
+# until tours are served (BFF health alone does not prove the seed ran).
+SEEDED=0
+for _ in 1 2 3 4 5 6; do
+  curl -sf -X POST http://localhost:3000/api/v1/admin/demo/reset-cli >/dev/null 2>&1 || true
+  N=$(curl -s http://localhost:3000/api/v1/tours 2>/dev/null | python3 -c "import sys,json; d=json.load(sys.stdin); print(len(d.get('tours', d if isinstance(d,list) else [])))" 2>/dev/null || echo 0)
+  if [ "${N:-0}" -gt 0 ]; then SEEDED=1; echo "app seed served tours=${N}"; break; fi
+  sleep 5
+done
+[ "$SEEDED" = 1 ] && pass "app demo seed (tours>0)" || fail "app demo seed"
 if curl -sf http://localhost:3000/api/v1/health >/dev/null; then pass "BFF health"; else fail "BFF health"; fi
 
 echo "== 5. Legacy flow (valid import, malformed dead-letter, resent ignored) =="

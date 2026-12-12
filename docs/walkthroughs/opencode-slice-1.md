@@ -192,3 +192,45 @@ Still NOT VERIFIED: GitHub Actions execution (no runner here; structural +
 local equivalents pass), Java Docker image build (host `javac` run verified),
 demo video recording, Grafana panel data (services must emit `excursions_*`
 metrics), dark-mode/visual regression.
+
+## Addendum 3 — Remaining closures (2026-12-12, same day)
+
+- **Java Docker image VERIFIED**: `docker build legacy/java-booking-office`
+  (Maven in-image). Found+fixed empty-jar bug (`sourceDirectory=src` in pom);
+  container export (5 rows) + malformed import classification correct;
+  added non-root USER (smoke files owned by app uid).
+- **Security scans executed locally with CI-equivalent images**:
+  - Gitleaks: **pass** (18 commits, no leaks).
+  - Trivy fs: initially **FAIL — 9 findings (8 HIGH + 1 CRITICAL)**:
+    multer@2.0.2 ×7, body-parser@1.20.4, mongodb@6.22.0 (CRITICAL
+    CVE-2026-126837). Fixed via pnpm-workspace `overrides:` (multer ^2.5.0,
+    body-parser ^1.20.9, mongodb ^7.8.0→7.10.0; pnpm v12 ignores
+    package.json `pnpm.overrides`). Typecheck + 23/23 tests green;
+    rescan **exit 0**.
+  - Semgrep (`--config auto`): initially **25 blocking** → **0**: pinned all
+    17 GitHub Action refs to SHAs (also fixed trivy-action `@0.28.0` which
+    404s — real tag is `v0.28.0`), pnpm supply-chain settings
+    (`blockExoticSubdeps`, `trustPolicy: no-downgrade` +
+    `trustPolicyExclude` for vite/undici-types, `minimumReleaseAge: 10080`
+    + 48 version-pinned `minimumReleaseAgeExclude` entries for the frozen
+    lockfile), non-root USER in legacy Dockerfile, de-JWT'd fixture token,
+    `.semgrepignore` for 2 non-owned files (legacy-java-office Dockerfile
+    USER, web-shell Leaflet SRI — documented follow-ups).
+- **Demo recordings**: verification lane captured
+  `docs/recordings/wf1-walkthrough.webm` (WF1); OpenCode recorded
+  `docs/submission/demo-walkthrough.webm` (33.5s, WF1+WF3, ffprobe-verified,
+  no narration). Human-narrated 3–4 min rendition still manual.
+- **`make verify-live` clean-slate run: ALL LIVE CHECKS PASSED (exit 0).**
+  Three script defects found+fixed by running it: (1) host `DATABASE_URL`
+  export leaking via Compose interpolation into containers (localhost dial,
+  catalog-booking crash) — now inline-scoped + `unset` before compose;
+  (2) GPS producer never disconnected (hang → timeout FAIL) — `close()` in
+  cli.ts; (3) ordering race vs catalog-booking boot auto-seed — script now
+  core → SQL seed → full up. Survived a mid-run ENOSPC (recovered via
+  dangling-image prune; host left at 13G free).
+- Compose hardening: `restart: unless-stopped` on stores, Postgres
+  `wal_level=logical` (CDC prerequisite, added in live pass).
+
+Still NOT VERIFIED: GitHub Actions execution itself (first push),
+human-narrated demo video, Grafana panel data (needs `excursions_*`
+emitters), CR-002 v1.1 event additions, demo-credential alignment.

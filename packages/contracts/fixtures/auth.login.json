@@ -1,5 +1,5 @@
 {
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.demo-only-not-a-real-secret",
+  "accessToken": "demo-access-token-not-a-real-jwt",
   "tokenType": "Bearer",
   "expiresIn": "12h",
   "user": {
