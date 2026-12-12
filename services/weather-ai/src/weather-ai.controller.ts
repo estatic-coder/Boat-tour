@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { WeatherAiService } from './weather-ai.service.js';
 
@@ -24,14 +24,16 @@ export class WeatherAiController {
 
   @Post('weather/evaluate/:departureId')
   evaluate(@Param('departureId') departureId: string, @Body() body: unknown) {
-    const parsed = EvalBody.parse(body ?? {});
-    return this.svc.evaluateDeparture({ departureId, ...parsed });
+    const parsed = EvalBody.safeParse(body ?? {});
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.svc.evaluateDeparture({ departureId, ...parsed.data });
   }
 
   @Post('weather/decisions/:decisionId/override')
   override(@Param('decisionId') decisionId: string, @Body() body: unknown) {
-    const parsed = OverrideBody.parse(body);
-    return this.svc.overrideDecision(decisionId, parsed.action, parsed.reason, parsed.actorId);
+    const parsed = OverrideBody.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.svc.overrideDecision(decisionId, parsed.data.action, parsed.data.reason, parsed.data.actorId);
   }
 
   @Get('weather/decisions')

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Query, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, Param, Post, Query, UnauthorizedException } from '@nestjs/common';
 import { z } from 'zod';
 import { CatalogBookingService } from './catalog-booking.service.js';
 
@@ -33,8 +33,9 @@ export class CatalogBookingController {
 
   @Post('auth/verify')
   async verifyAuth(@Body() body: unknown) {
-    const parsed = LoginSchema.parse(body);
-    const user = await this.svc.authenticateUser(parsed.email, parsed.password);
+    const parsed = LoginSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    const user = await this.svc.authenticateUser(parsed.data.email, parsed.data.password);
     if (!user) throw new UnauthorizedException('Invalid credentials');
     return user;
   }
@@ -66,8 +67,9 @@ export class CatalogBookingController {
 
   @Post('bookings')
   createBooking(@Body() body: unknown, @Headers('idempotency-key') idempotencyKey: string) {
-    const parsed = BookingSchema.parse(body);
-    return this.svc.createBooking({ ...parsed, idempotencyKey });
+    const parsed = BookingSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.svc.createBooking({ ...parsed.data, idempotencyKey });
   }
 
   @Get('bookings/:bookingId/alternatives')
@@ -81,7 +83,8 @@ export class CatalogBookingController {
     @Body() body: unknown,
     @Headers('idempotency-key') idempotencyKey: string,
   ) {
-    const parsed = RebookRefundSchema.parse(body);
-    return this.svc.rebookOrRefund({ bookingId, ...parsed, idempotencyKey });
+    const parsed = RebookRefundSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.svc.rebookOrRefund({ bookingId, ...parsed.data, idempotencyKey });
   }
 }

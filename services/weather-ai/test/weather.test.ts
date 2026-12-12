@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEMO_IDS } from '@excursions/shared-types';
 import { evaluateDeterministicRisk } from '../src/risk-engine.js';
 import { WEATHER_FIXTURES } from '../src/weather-provider.js';
 import { runWeatherAgent } from '../src/ai-agent.js';
+import { WeatherAiService } from '../src/weather-ai.service.js';
 
-describe('Slice 3: Deterministic Risk Engine & Weather AI Agent (SIMULATION)', () => {
+describe('Slice 3: Deterministic Risk Engine, Weather AI Agent & Admin Override', () => {
   it('breaches BOAT hard thresholds on severe Alleppey squall and auto-cancels when policy permits', async () => {
     let cancelCalled = 0;
     const result = await runWeatherAgent({
@@ -118,5 +119,29 @@ describe('Slice 3: Deterministic Risk Engine & Weather AI Agent (SIMULATION)', (
     expect(policyBlocked.recommendedAction).toBe('CANCEL');
     expect(policyBlocked.executedAction).toBe('NONE');
     expect(cancelCalled).toBe(0);
+  });
+
+  it('supports admin override (APPROVE_CANCEL and KEEP_ACTIVE) and prevents duplicate cancellations', async () => {
+    const queries: string[] = [];
+    const svc = Object.create(WeatherAiService.prototype) as any;
+    svc.cancelDepartureIdempotent = vi.fn(async () => ({ cancelled: true, alreadyCancelled: false }));
+    svc.pool = {
+      query: vi.fn(async (sql: string) => {
+        queries.push(sql);
+        if (sql.includes('FROM ai_decisions WHERE id')) {
+          return { rows: [{ id: 'dec-1', departure_id: DEMO_IDS.departures.munnarSunrise }] };
+        }
+        return { rows: [] };
+      }),
+    };
+
+    const approve = await svc.overrideDecision('dec-1', 'APPROVE_CANCEL', 'Manual safety call', DEMO_IDS.users.adminPriya);
+    expect(approve).toMatchObject({ decisionId: 'dec-1', action: 'APPROVE_CANCEL' });
+    expect(svc.cancelDepartureIdempotent).toHaveBeenCalledTimes(1);
+
+    const keep = await svc.overrideDecision('dec-1', 'KEEP_ACTIVE', 'Mist cleared locally', DEMO_IDS.users.adminPriya);
+    expect(keep).toMatchObject({ decisionId: 'dec-1', action: 'KEEP_ACTIVE' });
+    expect(svc.cancelDepartureIdempotent).toHaveBeenCalledTimes(1);
+    expect(queries.some((q) => q.includes('INSERT INTO audit_logs'))).toBe(true);
   });
 });

@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEMO_IDS } from '@excursions/shared-types';
 import { signQrPayload, verifyQrPayload } from '@excursions/observability';
 import { compensateSeatsAtomic, decrementSeatsAtomic } from '../src/redis-seats.js';
-import { rankAlternativeDepartures } from '../src/catalog-booking.service.js';
+import { CatalogBookingService, rankAlternativeDepartures } from '../src/catalog-booking.service.js';
 
 const TEST_QR_SECRET = 'test_qr_secret_for_deterministic_unit_suite_only';
 
@@ -32,7 +32,7 @@ function createAtomicRedisMock(initialSeats: Record<string, number>) {
   };
 }
 
-describe('Slice 1: Redis Lua Final-Seat Concurrency, Compensation & QR Security', () => {
+describe('Slice 1: Redis Lua Final-Seat Concurrency, Payment Idempotency & QR Security', () => {
   it('allows exact final seats and rejects concurrent overflow without negative balance', async () => {
     const depId = DEMO_IDS.departures.alleppeyMorning;
     const redis = createAtomicRedisMock({ [`seats:dep:${depId}`]: 2 });
@@ -50,6 +50,49 @@ describe('Slice 1: Redis Lua Final-Seat Concurrency, Compensation & QR Security'
     const redis = createAtomicRedisMock({ [`seats:dep:${depId}`]: 3 });
     expect(await decrementSeatsAtomic(redis, depId, 2)).toEqual({ ok: true, remaining: 1 });
     expect(await compensateSeatsAtomic(redis, depId, 2)).toBe(3);
+  });
+
+  it('returns existing booking on replayed Idempotency-Key without decrementing seats twice', async () => {
+    const existingRow = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      departure_id: DEMO_IDS.departures.alleppeyMorning,
+      user_id: DEMO_IDS.users.touristAnanya,
+      seats: 1,
+      total_inr: 1850,
+      status: 'CONFIRMED',
+      tour_title: 'Alleppey Boat',
+      starts_at: new Date(),
+      language: 'en',
+      pickup_point_name: 'Finishing Point Jetty',
+      departure_status: 'SCHEDULED',
+      ticket_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      nonce: 'nonce-abc',
+      ticket_status: 'ACTIVE',
+      expires_at: new Date(Date.now() + 3600_000),
+    };
+
+    const evalSpy = vi.fn();
+    const svc = Object.create(CatalogBookingService.prototype) as any;
+    svc.qrSecret = TEST_QR_SECRET;
+    svc.redis = { eval: evalSpy };
+    svc.pool = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('WHERE idempotency_key')) return { rows: [{ id: existingRow.id }] };
+        return { rows: [existingRow] };
+      }),
+    };
+
+    const result = await svc.createBooking({
+      userId: DEMO_IDS.users.touristAnanya,
+      departureId: DEMO_IDS.departures.alleppeyMorning,
+      seats: 1,
+      paymentMethod: 'MOCK_UPI',
+      idempotencyKey: 'idem-key-001',
+    });
+
+    expect(result.id).toBe(existingRow.id);
+    expect(result.ticket?.qrPayload).toBeTruthy();
+    expect(evalSpy).not.toHaveBeenCalled();
   });
 
   it('verifies HMAC QR signature and rejects tampering, expiry, wrong departure, and replay', () => {

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { TrackingOpsService } from './tracking-ops.service.js';
 
@@ -39,8 +39,9 @@ export class TrackingOpsController {
 
   @Post('guide/checkin/verify')
   verifyCheckin(@Body() body: unknown) {
-    const parsed = VerifySchema.parse(body);
-    return this.svc.verifyCheckin(parsed);
+    const parsed = VerifySchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.svc.verifyCheckin(parsed.data);
   }
 
   @Post('demo/advance-clock')
