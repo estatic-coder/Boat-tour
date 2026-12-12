@@ -187,6 +187,12 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     expect(seriousGuide, JSON.stringify(seriousGuide, null, 2)).toEqual([]);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf4-guide-gate.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
+    const guideFits = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(guideFits).toBe(true);
+    const signOutBox = await page.getByRole('button', { name: 'Sign out' }).boundingBox();
+    expect(signOutBox && signOutBox.x + signOutBox.width <= 390).toBe(true);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-guide-mobile.png') });
   });
 });

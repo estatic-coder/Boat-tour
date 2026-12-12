@@ -45,9 +45,9 @@ const RoleRouteGuard: React.FC<{
 }> = ({ allowed, userRole, onRequireLogin, children }) => {
   if (!userRole) {
     return (
-      <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center space-y-4 max-w-lg mx-auto shadow-sm">
-        <h2 className="text-xl font-extrabold text-slate-900">Sign In Required</h2>
-        <p className="text-sm text-slate-600">Authenticate to access this workspace.</p>
+      <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-10 text-center space-y-4 max-w-lg mx-auto shadow-[var(--shadow-soft)]">
+        <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Sign In Required</h2>
+        <p className="text-sm text-[var(--text-muted)]">Authenticate to access this workspace.</p>
         <Button onClick={onRequireLogin}>Sign In</Button>
       </div>
     );
@@ -57,11 +57,11 @@ const RoleRouteGuard: React.FC<{
       <div
         data-testid="rbac-forbidden"
         role="alert"
-        className="rounded-3xl bg-rose-50 border-2 border-rose-300 p-8 text-center space-y-3 max-w-lg mx-auto"
+        className="rounded-3xl bg-[var(--danger-surface)] border-2 border-[var(--danger-graphic)] p-8 text-center space-y-3 max-w-lg mx-auto"
       >
         <StatusChip label="403 FORBIDDEN — ROLE GUARD" tone="rose" />
-        <h2 className="text-xl font-extrabold text-rose-950">Access Restricted</h2>
-        <p className="text-sm text-rose-900">
+        <h2 className="font-display text-xl font-bold text-[var(--danger-ink-on-surface)]">Access Restricted</h2>
+        <p className="text-sm text-[var(--danger-ink-on-surface)]">
           Your signed-in role (<strong>{userRole}</strong>) cannot open this route. Server RBAC also enforces this boundary on all API calls.
         </p>
       </div>
@@ -269,16 +269,16 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/tours')}
-            className="flex items-center gap-2.5 text-left shrink-0 min-h-[44px]"
+            className="flex items-center gap-2.5 text-left min-w-0 flex-1 md:flex-none md:shrink-0 min-h-[44px]"
           >
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-[#0B4F5C] to-[#1B8A8F] text-white flex items-center justify-center shadow-md">
+            <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-2xl bg-gradient-to-br from-[#0B4F5C] to-[#1B8A8F] text-white flex items-center justify-center shadow-md shrink-0">
               <Icon name="compass" className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="font-display text-base font-bold text-[var(--text-primary)] tracking-tight leading-none">
+            <div className="min-w-0">
+              <h1 className="font-display text-sm sm:text-base font-bold text-[var(--text-primary)] tracking-tight leading-none truncate">
                 Malabar &amp; Backwaters
               </h1>
-              <p className="text-[11px] font-medium text-[var(--text-muted)] mt-1">
+              <p className="text-[10px] sm:text-[11px] font-medium text-[var(--text-muted)] mt-1 truncate">
                 Kerala Tours · {apiMode === 'mock' ? 'MOCK MODE' : 'LIVE BFF'}
               </p>
             </div>
@@ -455,20 +455,20 @@ export const App: React.FC = () => {
             path="/account"
             element={
               <div className="space-y-6">
-                <div className="rounded-3xl bg-white border border-slate-200 p-6 shadow-sm space-y-2">
-                  <h2 className="text-xl font-extrabold text-slate-900">Account &amp; Offline PWA Settings</h2>
-                  <p className="text-xs text-slate-600">
-                    API Mode: <strong>{apiMode.toUpperCase()}</strong> · Status:{' '}
-                    <strong>{isOnline ? 'Online' : 'Offline'}</strong>
+                <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-2">
+                  <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Account &amp; Offline PWA Settings</h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    API Mode: <strong className="text-[var(--text-primary)]">{apiMode.toUpperCase()}</strong> · Status:{' '}
+                    <strong className="text-[var(--text-primary)]">{isOnline ? 'Online' : 'Offline'}</strong>
                   </p>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-[var(--text-muted)]">
                     Active Session: {user ? `${user.fullName} (${user.email}, role=${user.role})` : 'Guest (not signed in)'}
                   </p>
                 </div>
                 <div className="space-y-3">
-                  <h3 className="text-lg font-extrabold text-slate-900">Offline-Cached QR Passes</h3>
+                  <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Offline-Cached QR Passes</h3>
                   {offlineBookings.filter((b) => b.ticket && b.status === 'CONFIRMED').length === 0 ? (
-                    <p className="text-sm text-slate-600">Book a tour to cache your QR pass offline.</p>
+                    <p className="text-sm text-[var(--text-muted)]">Book a tour to cache your QR pass offline.</p>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       {offlineBookings
