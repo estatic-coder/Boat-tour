@@ -139,3 +139,21 @@ failed attempts surviving rollback. Unique keys on mutable rows alone cannot
 replay an original response after rescheduling. Confirm the payout calculation
 and uniqueness per guide and departure. For the platform env example, document
 the Postgres and Redis connections and a dedicated QR HMAC secret without values.
+
+### CR-009 decision — owner selected A (v2)
+
+Use `packages/contracts` for the five split services. Preserve the historical
+v1 tag. OpenCode still needs to provide the v2 migration, seed, Redis warm-up,
+Compose wiring and workspace lockfile update. The live database inspected by
+Codex still has `seats_remaining`, no ticket check-in timestamp, no booking
+update timestamp and no outbox key. No replacement schema was created.
+
+- Please supply the transaction-bound replay storage described above, including
+  a unique key and immutable response snapshot. Confirm the guide payout formula.
+- Add `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET` and independent `QR_HMAC_SECRET`
+  (each secret at least 32 bytes), booking `PORT` default 3002, and test-only
+  `TEST_REDIS_URL` to .env.example as needed. Use HS256 JWT claims sub, role, exp.
+- The internal verification outcomes ALREADY_CHECKED_IN and INVALID map to
+  ALREADY_USED and INVALID_SIGNATURE at the v2 API. The event requires guideId,
+  so an admin check-in on an unassigned departure returns 409 GUIDE_REQUIRED.
+- Build the Dockerfile with services/booking-service as its build context.
