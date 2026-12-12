@@ -62,5 +62,7 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 ## Codex — Backend and AI
 
 - [x] Compare the tagged v1 resolution, split-service proposal and booking migrations. Proposal structural validation passed.
-- [ ] Step 1 in progress. Owner selected v2 (CR-009). Redis and ticket component tests run. Awaiting OpenCode migrations, seed and durable replay mapping for booking integration.
+- [x] Verify booking mutations, concurrent reservations, check-in and HTTP replay using isolated Compose with OpenCode SQL fixtures.
+- [ ] Step 1 remaining work includes production migration verification, booking reads and guide payouts.
+- [ ] Stage 0b upgrade gated on OpenCode contracts-v2 (CR-010). No features cut.
 - [ ] Steps 2–6 in sequence after booking verification — tours, outbox, BFF, weather agent and notifications.

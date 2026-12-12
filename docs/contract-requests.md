@@ -157,3 +157,29 @@ update timestamp and no outbox key. No replacement schema was created.
   ALREADY_USED and INVALID_SIGNATURE at the v2 API. The event requires guideId,
   so an admin check-in on an unassigned departure returns 409 GUIDE_REQUIRED.
 - Build the Dockerfile with services/booking-service as its build context.
+
+### CR-010 — OpenCode Stage 0b, pending contracts-v2
+
+The upgrade requires a new approved tag. CR-009 selected the split baseline
+and does not approve Stage 0b. Please publish the following in the tag.
+
+- F1 score formula, levels, time buckets, TTL, health response examples and
+  departure.health.changed payload. F2 preference on booking, offer and
+  explicit confirmation fields, including retry and missing-confirm errors.
+- F3 chain scope, genesis value, canonicalization, ordering, immutable fields,
+  receipt and verification examples (including the first broken index).
+- F6 FIFO ordering, offer expiry, hold storage and recovery metric denominators.
+- F5 read-only tool and filter schemas. F7 guide availability and location
+  source, admin approval payload and guide.replacement.approved schema.
+- F8 Ed25519 signing bytes, key identifier and rotation, bundle and batch sync
+  outcomes. F9 share token lifetime, revoke route and public response allowlist.
+- Admin demo story-step request, response, ordering and reset semantics.
+  Specify how to propagate correlation IDs through event headers given the
+  closed envelope. No tourist location is needed for the pickup assistant.
+
+The baseline integration suite uses only OpenCode's supplied migrations and
+seed, with a test-only column mapping. Production still targets the split
+model. Booking replay uses audit_logs.id as the unique request UUID with
+a digest and snapshot in metadata, reconstructing the pass from tickets.
+Please confirm that mapping or specify dedicated receipt storage. Keep
+booking receipts separate from the F3 decision chain.

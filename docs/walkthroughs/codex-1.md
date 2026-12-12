@@ -8,7 +8,7 @@ transactional check-in SQL and signed passes. seats.ts, payment.ts and replay.ts
 provide reservation, compensation, payment and retry components. Tests are in
 booking.test.ts. See docs/task-list.md and docs/contract-requests.md.
 
-## Verification from services/booking-service
+## Initial verification from services/booking-service
 
 Installed dependencies locally with `npm install --no-audit --no-fund --ignore-scripts --package-lock=false`.
 Ran `npm run lint && npm run typecheck && npm run build` successfully.
@@ -39,10 +39,40 @@ rows. The live Compose database still uses v1. No Postgres transaction,
 end-to-end booking, live HTTP or container build was verified. The health
 route reports process liveness only.
 
-## Pending
+## Follow-up baseline integration
 
-OpenCode owns schema and seed. After CR-009 persistence support lands, wire
-the booking, payment, refund and reschedule transactions, durable failure
-recording, outbox writes and payout processing. Run the 50-request test
-through booking creation, compare both stores, and test concurrent check-in,
-rollback, payment replay and rescheduling against Postgres before step 2.
+Added booking transactions in src/bookings.ts, an outbox helper in src/storage.ts
+and create, refund and reschedule handlers in src/api.ts and src/main.ts.
+Updated checkin.ts and seats.ts. Added compose.test.yaml, integration.sh,
+src/integration.ts and the package test:integration script. The fixture stack
+runs OpenCode migrations 001 and 002 and its seed in disposable Postgres and
+Redis containers. Only the test maps the older seat column and omits writes
+to the missing update timestamp, check-in timestamp and outbox key columns.
+
+Ran npm run lint, npm run typecheck, npm run build and bash integration.sh.
+Final run excerpts from the two Node test processes follow.
+
+```text
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+▶ OpenCode SQL fixtures in isolated Compose
+  ✔ 50 requests for two seats leave both stores at zero (54.496457ms)
+  ✔ payment rollback and failure audit (8.805942ms)
+  ✔ concurrent payment replay and one check-in (25.798933ms)
+  ✔ reschedule conserves seats, refunds difference, and replays once (16.834887ms)
+  ✔ Nest booking API enforces roles, replays, and keeps QR out of audit (119.518813ms)
+ℹ tests 6
+ℹ pass 6
+ℹ fail 0
+```
+
+The 50 callers exercised the booking service directly. The HTTP test used
+NestJS on a loopback port. Both used real isolated Postgres and Redis.
+The audit entry stores a response snapshot without the QR. Replay rebuilds
+the pass from the ticket. See CR-010 for OpenCode confirmation.
+
+Pending work includes the production migration run, payout rule, booking
+reads, container build and full demo integration. No Stage 0b feature work
+or latency measurement was started. Only contracts-v1 was present locally.
+The origin lookup for refs/tags/contracts-v2 returned exit status 2.
