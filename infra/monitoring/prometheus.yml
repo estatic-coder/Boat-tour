@@ -21,12 +21,15 @@ scrape_configs:
     static_configs:
       - targets: ['bff:3000']
   - job_name: catalog-booking
+    metrics_path: /internal/metrics
     static_configs:
       - targets: ['catalog-booking:3001']
   - job_name: tracking-ops
+    metrics_path: /internal/metrics
     static_configs:
       - targets: ['tracking-ops:3002']
   - job_name: weather-ai
+    metrics_path: /internal/metrics
     static_configs:
       - targets: ['weather-ai:3003']
   - job_name: legacy-sync

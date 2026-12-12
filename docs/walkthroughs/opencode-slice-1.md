@@ -260,6 +260,35 @@ Repo created (public, per owner pattern) and pushed with `contracts-v1` tag:
 Still NOT VERIFIED: human-narrated video, booking-domain Grafana panels
 (pending emitters above), CR-002 approval, credential alignment.
 
+## Addendum 6 — Booking-domain emitters live + TTS narrated video (2026-12-12)
+
+Owner-directed continuation into service-owned files for metrics only
+(additive `metricsText()` + route per service, pattern from legacy-sync):
+
+- **catalog-booking** `/internal/metrics`: bookings by outcome (status map +
+  failed payments → `error`), `excursions_seats_available`,
+  `excursions_cancellations_total`. Live: confirmed=7, seats=27.
+- **tracking-ops** `/internal/metrics`: `excursions_gps_updates_total`
+  (Mongo count), `excursions_guide_checkins_total`,
+  `excursions_missing_guide_alerts_total`. Live after demo bus start: gps=4.
+- **weather-ai** `/internal/metrics`:
+  `excursions_weather_decisions_total{mode,action}` (live SIMULATION/MONITOR=1).
+- Prometheus `metrics_path` set for all three jobs; instant queries for every
+  dashboard panel expr return series (targets: catalog/legacy/tracking/
+  weather/prometheus `up`; bff `down` — no panel needs it). Redis hit/miss
+  counters + consumer-lag exporter remain pending (documented).
+- Tests: +1 metrics unit test per service (suite 30/30); typechecks green;
+  containers rebuilt via Compose deploy images and healthy.
+- **TTS narrated video**: `docs/submission/demo-narrated.mp4` (195.9s ≈ 3m16s,
+  3.9MB) — espeak-ng narration of `voice-script.md` (5 segments) over real
+  screenshots (tour-search, live-pickup, admin-weather, admin-alerts, shell;
+  admin captures via token-seeded V2 routes after frontend restructured its
+  dock). Frame-checked at 75s (correct slide). Labelled automated TTS —
+  human voice rendition still manual.
+
+Still NOT VERIFIED: CR-002 approval, credential alignment, Redis/lag panel
+data, human-narrated video. Everything else in platform scope is live-verified.
+
 ## Addendum 4 — Metrics endpoint, verify-live profiles, v1.1 proposal (2026-12-12)
 
 - **legacy-sync `/internal/metrics`** (owned service): DB-derived Prometheus

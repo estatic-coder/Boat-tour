@@ -40,6 +40,9 @@ All notable changes to this project will be documented in this file.
 - Public repo created: https://github.com/estatic-coder/excursions-platform (`master` + `contracts-v1` pushed).
 - CI run 48990358521: **verify ✅ integration ✅ security-scans ✅ trivy-image ✅ codeql ✅**. Fixes along the way: build-before-typecheck ordering, CodeQL `build-mode: none`, trivy-action v0.36.0 pin, lockfile-frozen `pnpm deploy` runtime images (image Trivy clean).
 - `infra/monitoring/README.md`: emitter spec handoff for booking-domain metrics (legacy-sync pattern live).
+### Added (metrics emitters + narrated video, 2026-12-12)
+- catalog-booking/tracking-ops/weather-ai `/internal/metrics` (DB-derived gauges per dashboard contract; +1 unit test each, suite 30/30). Prometheus panel queries verified live (bookings/seats/gps/checkins/weather series).
+- `docs/submission/demo-narrated.mp4`: 3m16s TTS (espeak-ng) narration of voice script over real screenshots incl. new admin-weather/alerts captures. Human voice rendition still manual.
 
 ## [0.3.0] - 2026-12-12
 ### Changed

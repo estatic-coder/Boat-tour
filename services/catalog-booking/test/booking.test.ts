@@ -180,3 +180,25 @@ describe('Slice 1: Redis Lua Final-Seat Concurrency, Payment Idempotency & QR Se
     expect(ranked[0].matchScore).toBeGreaterThan(ranked[1].matchScore);
   });
 });
+
+describe('Catalog metrics exposition (prometheus gauges)', () => {
+  it('maps DB status counts to dashboard outcome labels', async () => {
+    const svc = Object.create(CatalogBookingService.prototype) as any;
+    svc.pool = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FROM bookings GROUP BY')) {
+          return { rows: [{ status: 'CONFIRMED', n: '7' }, { status: 'RESCHEDULED', n: '2' }] };
+        }
+        if (sql.includes('sum(seats_remaining)')) return { rows: [{ s: '42' }] };
+        if (sql.includes("status = 'FAILED'")) return { rows: [{ n: '1' }] };
+        return { rows: [{ n: '3' }] };
+      }),
+    };
+    const text = await svc.metricsText();
+    expect(text).toContain('excursions_bookings_total{outcome="confirmed"} 7');
+    expect(text).toContain('excursions_bookings_total{outcome="rebooked"} 2');
+    expect(text).toContain('excursions_bookings_total{outcome="error"} 1');
+    expect(text).toContain('excursions_seats_available 42');
+    expect(text).toContain('excursions_cancellations_total 3');
+  });
+});

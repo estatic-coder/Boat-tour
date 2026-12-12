@@ -36,6 +36,36 @@ export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
     await this.pool.end();
   }
 
+  /**
+   * Prometheus exposition (DB-derived gauges on scrape; pattern follows
+   * legacy-sync metricsText). Dashboard contract: infra/monitoring/README.md.
+   */
+  async metricsText(): Promise<string> {
+    const rows = await this.pool.query<{ agent_mode: string; recommended_action: string; n: string }>(
+      'SELECT agent_mode, recommended_action, count(*)::text AS n FROM ai_decisions GROUP BY agent_mode, recommended_action',
+    );
+    const num = (v: string | undefined): number => {
+      const n = Number(v ?? '0');
+      return Number.isFinite(n) ? n : 0;
+    };
+    const lines: string[] = [
+      '# HELP excursions_weather_decisions_total Weather agent decisions by mode/action (DB snapshot).',
+      '# TYPE excursions_weather_decisions_total gauge',
+    ];
+    for (const r of rows.rows) {
+      lines.push(
+        `excursions_weather_decisions_total{mode="${r.agent_mode}",action="${r.recommended_action}"} ${num(r.n)}`,
+      );
+    }
+    lines.push(
+      '# HELP excursions_service_up 1 when this scrape succeeded.',
+      '# TYPE excursions_service_up gauge',
+      'excursions_service_up 1',
+      '',
+    );
+    return lines.join('\n');
+  }
+
   async health() {
     await this.pool.query('SELECT 1');
     return { status: 'ok', service: 'weather-ai' };
