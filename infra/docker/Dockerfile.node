@@ -1,0 +1,21 @@
+FROM node:22-alpine AS builder
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@12.25.1 --activate
+ARG PKG_DIR
+
+COPY package.json pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages ./packages
+COPY ${PKG_DIR} ./${PKG_DIR}
+
+RUN pnpm install --filter ./${PKG_DIR}... --offline || pnpm install --filter ./${PKG_DIR}...
+RUN pnpm --filter ./packages/shared-types build && pnpm --filter ./${PKG_DIR} build
+
+FROM node:22-alpine
+WORKDIR /app
+ARG PKG_DIR
+ENV NODE_ENV=production
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages ./packages
+COPY --from=builder /app/${PKG_DIR} ./${PKG_DIR}
+WORKDIR /app/${PKG_DIR}
+CMD ["node", "dist/main.js"]

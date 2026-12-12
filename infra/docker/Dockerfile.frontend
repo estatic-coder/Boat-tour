@@ -1,0 +1,22 @@
+FROM node:22-alpine AS builder
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@12.25.1 --activate
+ARG APP_DIR
+
+COPY package.json pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages ./packages
+COPY ${APP_DIR} ./${APP_DIR}
+
+RUN pnpm install --filter ./${APP_DIR}... --offline || pnpm install --filter ./${APP_DIR}...
+RUN pnpm --filter ./packages/shared-types build && pnpm --filter ./packages/ui-kit build && pnpm --filter ./${APP_DIR} build
+
+FROM node:22-alpine
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@12.25.1 --activate
+ARG APP_DIR
+ARG PORT=5173
+ENV PORT=${PORT}
+COPY --from=builder /app/${APP_DIR}/dist ./dist
+RUN npm install -g serve@14
+EXPOSE ${PORT}
+CMD ["sh", "-c", "serve -s dist -l ${PORT} --cors"]
