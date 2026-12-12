@@ -81,6 +81,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   const [checkoutStep, setCheckoutStep] = useState<'seats' | 'details' | 'pay'>('seats');
 
   const [detailTour, setDetailTour] = useState<TourDetailPayload | null>(null);
+  const [detailImgBroken, setDetailImgBroken] = useState(false);
   const [selectedTour, setSelectedTour] = useState<TourSummary | null>(null);
   const [selectedDep, setSelectedDep] = useState<DepartureSummary | null>(null);
   const [travellerName, setTravellerName] = useState(user?.fullName ?? 'Ananya Nair');
@@ -170,6 +171,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
 
   const openDetail = async (tourId: string) => {
     try {
+      setDetailImgBroken(false);
       const detail = await api.getTourDetail(tourId);
       setDetailTour(detail);
     } catch (err) {
@@ -491,7 +493,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             <section
               key={cancelled.id}
               data-testid="cancellation-alert-card"
-              className="rounded-3xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 via-white to-orange-50 p-6 shadow-lg space-y-5"
+              className="rounded-3xl border-2 border-[var(--danger-graphic)] bg-[var(--danger-surface)] p-6 shadow-[var(--shadow-soft)] space-y-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1.5">
@@ -499,26 +501,26 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                     <StatusChip label="WEATHER CANCELLATION" tone="rose" pulse />
                     <SimulationBadge mode="SIMULATION" label="AI SAFETY AGENT · SIMULATION" />
                   </div>
-                  <h3 className="text-xl font-extrabold text-slate-900">
-                    {cancelled.tourTitle} was cancelled due to severe weather
+                  <h3 className="font-display text-xl font-bold text-[var(--text-primary)]">
+                    Your {cancelled.tourTitle} departure is paused for safety
                   </h3>
-                  <p className="text-sm text-slate-700 max-w-2xl">
-                    Reason: Heavy squall / wind breached boat safety limits. We never move your booking automatically—pick your preferred option below:
+                  <p className="text-sm text-[var(--text-primary)] max-w-2xl">
+                    Reason: Monsoon rain &amp; winds breached verified safety thresholds for this route. We never move your booking automatically—tap to switch to a covered departure or refund in full:
                   </p>
                 </div>
               </div>
 
               {primaryAlt ? (
-                <div className="rounded-2xl bg-white border-2 border-emerald-200 p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+                <div className="rounded-2xl bg-[var(--bg-surface-card)] border-2 border-[var(--go)]/40 p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <StatusChip label={`Recommended (${primaryAlt.matchScore}% match)`} tone="emerald" />
-                      <span className="text-xs font-bold text-slate-600">
+                      <span className="text-xs font-bold text-[var(--text-muted)]">
                         {primaryAlt.language.toUpperCase()} · {primaryAlt.seatsRemaining} seats left
                       </span>
                     </div>
-                    <p className="text-base font-extrabold text-slate-900">{primaryAlt.tourTitle}</p>
-                    <p className="text-xs text-slate-600">
+                    <p className="font-display text-base font-bold text-[var(--text-primary)]">{primaryAlt.tourTitle}</p>
+                    <p className="text-xs text-[var(--text-muted)]">
                       Departs {new Date(primaryAlt.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {primaryAlt.reason}
                     </p>
                   </div>
@@ -805,12 +807,20 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       >
         {detailTour && (
           <div className="space-y-4">
-            {detailTour.coverPhotoUrl && (
+            {detailTour.coverPhotoUrl && !detailImgBroken ? (
               <img
                 src={detailTour.coverPhotoUrl}
                 alt={detailTour.title}
+                onError={() => setDetailImgBroken(true)}
                 className="w-full h-44 object-cover rounded-2xl"
               />
+            ) : (
+              <div className="w-full h-36 rounded-2xl bg-gradient-to-br from-[#0B4F5C] via-[#0F6D72] to-[#1B8A8F] flex items-center justify-center text-white/30">
+                <Icon
+                  name={detailTour.category === 'BOAT' ? 'boat' : detailTour.category === 'HIKE' ? 'mountain' : 'walk'}
+                  className="w-16 h-16"
+                />
+              </div>
             )}
             <WeatherSkyCard
               scenario={detailTour.departures.some((d) => d.status === 'CANCELLED') ? 'RAIN' : 'CLEAR'}

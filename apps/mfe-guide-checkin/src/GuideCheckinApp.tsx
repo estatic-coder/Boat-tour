@@ -215,12 +215,12 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
 
   if (!token || (userRole !== 'GUIDE' && userRole !== 'ADMIN')) {
     return (
-      <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center space-y-4 max-w-lg mx-auto shadow-sm">
-        <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-800 flex items-center justify-center mx-auto">
+      <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-10 text-center space-y-4 max-w-lg mx-auto shadow-[var(--shadow-soft)]">
+        <div className="w-12 h-12 rounded-2xl bg-[var(--go-surface)] text-[var(--primary)] flex items-center justify-center mx-auto">
           <Icon name="shield" className="w-6 h-6" />
         </div>
-        <h2 className="text-xl font-extrabold text-slate-900">Guide Boarding Gate</h2>
-        <p className="text-sm text-slate-600">
+        <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Guide Boarding Gate</h2>
+        <p className="text-sm text-[var(--text-muted)]">
           Server-side RBAC restricts QR check-in and guest manifests to authenticated Guide or Admin accounts.
         </p>
         <Button onClick={onRequireLogin}>Sign in as Guide / Admin</Button>
@@ -259,15 +259,15 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-sm space-y-5">
+      <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-center">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 text-[var(--primary)] flex items-center justify-center">
               <Icon name="qr" className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-800">Guide Boarding Gate</p>
-              <h2 className="text-xl font-extrabold text-slate-900">Camera &amp; Manual QR Check-In</h2>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--lagoon-text)]">Guide Boarding Gate</p>
+              <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Camera &amp; Manual QR Check-In</h2>
             </div>
           </div>
 
@@ -297,7 +297,7 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
             aria-label="Select assigned departure"
             value={selectedDepId}
             onChange={(e) => setSelectedDepId(e.target.value)}
-            className="md:col-span-5 rounded-2xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium bg-stone-50"
+            className="md:col-span-5 min-h-[44px] rounded-2xl border border-[var(--border-strong)] px-3.5 py-2.5 text-sm font-medium bg-[var(--bg-surface-subtle)] text-[var(--text-primary)]"
           >
             {departures.map((d) => (
               <option key={d.id} value={d.id}>
@@ -311,7 +311,7 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
             value={qrInput}
             onChange={(e) => setQrInput(e.target.value)}
             placeholder="Scan camera QR or paste token manually..."
-            className="md:col-span-7 rounded-2xl border border-slate-300 px-4 py-2.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700"
+            className="md:col-span-7 min-h-[44px] rounded-2xl border border-[var(--border-strong)] px-4 py-2.5 text-sm font-mono bg-[var(--bg-surface-card)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
           />
         </div>
 
@@ -331,7 +331,7 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
           >
             Load Invalid Sample
           </Button>
-          <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 ml-auto cursor-pointer">
+          <label className="inline-flex items-center gap-2 min-h-[44px] text-xs font-semibold text-[var(--text-muted)] ml-auto cursor-pointer">
             <input
               type="checkbox"
               checked={soundFeedback}
@@ -342,13 +342,13 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
         </div>
 
         {cameraMsg && (
-          <p className="text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2">
+          <p className="text-xs font-medium text-[var(--watch-ink-on-surface)] bg-[var(--watch-surface)] border border-[var(--watch-fill)]/40 rounded-xl px-3.5 py-2.5">
             {cameraMsg}
           </p>
         )}
 
         {cameraOpen && (
-          <div className="rounded-2xl overflow-hidden border-2 border-emerald-700 bg-black max-w-sm">
+          <div className="rounded-2xl overflow-hidden border-2 border-[var(--primary)] bg-black max-w-sm">
             <video ref={videoRef} className="w-full h-56 object-cover" muted playsInline />
           </div>
         )}
@@ -361,14 +361,27 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
             role="status"
             className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-4 ${
               outcomeMeta.tone === 'emerald'
-                ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                ? 'bg-[var(--go-surface)] border-[var(--go)] text-[var(--go-ink-on-surface)]'
                 : outcomeMeta.tone === 'amber'
-                  ? 'bg-amber-50 border-amber-400 text-amber-950'
-                  : 'bg-rose-50 border-rose-400 text-rose-950'
+                  ? 'bg-[var(--watch-surface)] border-[var(--watch-fill)] text-[var(--watch-ink-on-surface)]'
+                  : 'bg-[var(--danger-surface)] border-[var(--danger-graphic)] text-[var(--danger-ink-on-surface)]'
             }`}
           >
             <div className="flex items-center gap-3">
-              <Icon name={outcomeMeta.tone === 'emerald' ? 'check' : 'alert'} className="w-6 h-6 shrink-0" />
+              <Icon
+                name={
+                  outcomeMeta.code === 'VALID'
+                    ? 'check'
+                    : outcomeMeta.code === 'EXPIRED'
+                      ? 'clock'
+                      : outcomeMeta.code === 'WRONG_DEPARTURE'
+                        ? 'pin'
+                        : outcomeMeta.code === 'ALREADY_CHECKED_IN'
+                          ? 'refresh'
+                          : 'alert'
+                }
+                className="w-6 h-6 shrink-0"
+              />
               <div>
                 <p className="text-sm font-extrabold">{outcomeMeta.title}</p>
                 <p className="text-xs opacity-90">
@@ -386,11 +399,11 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
       ) : !selectedDep ? (
         <EmptyState title="No assigned departures" subtitle="Seed demo data or switch to Admin." />
       ) : (
-        <section className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-sm space-y-4">
+        <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="text-lg font-extrabold text-slate-900">Manifest · {selectedDep.tour_title}</h3>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Manifest · {selectedDep.tour_title}</h3>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">
                 {selectedDep.pickup_point_name} · Status: <strong>{selectedDep.status}</strong> · Guide Arrived:{' '}
                 {selectedDep.guide_arrived_at ? new Date(selectedDep.guide_arrived_at).toLocaleTimeString() : 'Pending'}
               </p>
@@ -410,10 +423,10 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
                 return (
                   <div
                     key={m.booking_id}
-                    className="rounded-2xl border border-slate-200 bg-stone-50/80 p-4 flex items-center justify-between gap-3"
+                    className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-surface-subtle)] p-4 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-emerald-800 text-white text-xs font-extrabold flex items-center justify-center">
+                      <div className="w-9 h-9 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] text-xs font-extrabold flex items-center justify-center">
                         {m.guest_name
                           .split(' ')
                           .map((p) => p[0])
@@ -421,8 +434,8 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
                           .slice(0, 2)}
                       </div>
                       <div>
-                        <p className="text-sm font-bold text-slate-900">{m.guest_name}</p>
-                        <p className="text-xs text-slate-600">{m.seats} seat(s)</p>
+                        <p className="text-sm font-bold text-[var(--text-primary)]">{m.guest_name}</p>
+                        <p className="text-xs text-[var(--text-muted)]">{m.seats} seat(s)</p>
                       </div>
                     </div>
                     <StatusChip

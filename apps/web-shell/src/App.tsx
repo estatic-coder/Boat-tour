@@ -284,35 +284,37 @@ export const App: React.FC = () => {
             </div>
           </button>
 
-          {/* Desktop Navigation */}
-          <nav aria-label="Primary navigation" className="max-md:hidden flex items-center gap-0.5 bg-[var(--bg-surface-warm)] p-1 rounded-2xl border border-[var(--border-soft)]">
-            <button type="button" onClick={() => navigate('/tours')} className={navBtn(isRoute('/tours') || location.pathname === '/')}>
-              Tours
-            </button>
-            <button type="button" onClick={() => navigate('/pickup')} className={navBtn(isRoute('/pickup'))}>
-              Live Pickup
-            </button>
-            <button type="button" onClick={() => navigate('/guide')} className={navBtn(isRoute('/guide'))}>
-              Guide
-            </button>
-            <button type="button" onClick={() => navigate('/account')} className={navBtn(isRoute('/account'))}>
-              Passes
-            </button>
-            {user?.role === 'ADMIN' && (
-              <>
-                <span className="w-px h-4 bg-[var(--border-strong)] mx-0.5" />
-                <button type="button" onClick={() => navigate('/admin/weather')} className={navBtn(isRoute('/admin/weather'), true)}>
-                  Weather AI
-                </button>
-                <button type="button" onClick={() => navigate('/admin/alerts')} className={navBtn(isRoute('/admin/alerts'), true)}>
-                  Alerts
-                </button>
-                <button type="button" onClick={() => navigate('/admin/legacy')} className={navBtn(isRoute('/admin/legacy'), true)}>
-                  Legacy CSV
-                </button>
-              </>
-            )}
-          </nav>
+          {/* Desktop Navigation — wrapper isolates max-md:hidden from MFE CSS .flex cascades */}
+          <div className="max-md:hidden">
+            <nav aria-label="Primary navigation" className="flex items-center gap-0.5 bg-[var(--bg-surface-warm)] p-1 rounded-2xl border border-[var(--border-soft)]">
+              <button type="button" onClick={() => navigate('/tours')} className={navBtn(isRoute('/tours') || location.pathname === '/')}>
+                Tours
+              </button>
+              <button type="button" onClick={() => navigate('/pickup')} className={navBtn(isRoute('/pickup'))}>
+                Live Pickup
+              </button>
+              <button type="button" onClick={() => navigate('/guide')} className={navBtn(isRoute('/guide'))}>
+                Guide
+              </button>
+              <button type="button" onClick={() => navigate('/account')} className={navBtn(isRoute('/account'))}>
+                Passes
+              </button>
+              {user?.role === 'ADMIN' && (
+                <>
+                  <span className="w-px h-4 bg-[var(--border-strong)] mx-0.5" />
+                  <button type="button" onClick={() => navigate('/admin/weather')} className={navBtn(isRoute('/admin/weather'), true)}>
+                    Weather AI
+                  </button>
+                  <button type="button" onClick={() => navigate('/admin/alerts')} className={navBtn(isRoute('/admin/alerts'), true)}>
+                    Alerts
+                  </button>
+                  <button type="button" onClick={() => navigate('/admin/legacy')} className={navBtn(isRoute('/admin/legacy'), true)}>
+                    Legacy CSV
+                  </button>
+                </>
+              )}
+            </nav>
+          </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
@@ -324,9 +326,9 @@ export const App: React.FC = () => {
               <Icon name={theme === 'dark' ? 'sun' : 'moon'} className="w-4 h-4" />
             </button>
             {apiMode === 'mock' && (
-              <span className="max-lg:hidden inline-flex">
+              <div className="max-lg:hidden">
                 <SimulationBadge mode="SIMULATION" label="SIMULATION API" />
-              </span>
+              </div>
             )}
             <div className="relative">
               <button
@@ -369,9 +371,9 @@ export const App: React.FC = () => {
 
             {user ? (
               <div className="flex items-center gap-2 shrink-0">
-                <span className="max-sm:hidden inline-flex">
+                <div className="max-sm:hidden">
                   <StatusChip label={`${user.fullName} · ${user.role}`} tone="emerald" />
-                </span>
+                </div>
                 <Button variant="outline" size="sm" onClick={logout}>
                   Sign out
                 </Button>
