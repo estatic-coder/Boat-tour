@@ -19,7 +19,7 @@ services:
   mongodb:
     image: mongo:7
     ports:
-      - "27017:27017"
+      - "27018:27017"
     volumes:
       - mongodata:/data/db
       - ./infra/mongo/init.js:/docker-entrypoint-initdb.d/01-init.js:ro
