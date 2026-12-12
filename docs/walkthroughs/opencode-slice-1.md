@@ -235,6 +235,31 @@ Still NOT VERIFIED: GitHub Actions execution itself (first push),
 human-narrated demo video, Grafana panel data (needs `excursions_*`
 emitters), CR-002 v1.1 event additions, demo-credential alignment.
 
+## Addendum 5 — GitHub CI green + monitoring handoff (2026-12-12)
+
+Repo created (public, per owner pattern) and pushed with `contracts-v1` tag:
+`estatic-coder/excursions-platform`.
+
+- **Run 1 (48989140213)**: 5/5 jobs failed — diagnosed: fresh-checkout dist
+  types missing (build-before-typecheck), CodeQL manual-mode unsupported for
+  JS/TS, trivy-action v0.28.0 pin referencing unresolvable setup-trivy.
+- **Run 2 (48989314923)**: verify/integration/security-scans ✅; codeql ❌
+  (post-run pnpm-cache path failure — analyze itself passed), trivy-image ❌
+  (68 CVE lines: lockfile-less image build + devDeps + bundled npm shipped).
+- **Run 3 (48990358521)**: **ALL 5 JOBS SUCCESS** ✅✅✅✅✅
+  Fixes: `Dockerfile.node` now copies `pnpm-lock.yaml` + `--frozen-lockfile`,
+  runtime via `pnpm deploy --prod` closure tree (image Trivy
+  HIGH/CRITICAL exit 0 locally; down to filler-free), CodeQL
+  `build-mode: none` without cache. Local compose smoke on deploy images:
+  BFF aggregate health ok.
+- **Monitoring handoff**: targets show bff/catalog/tracking/weather `down`
+  (no `/metrics` yet); legacy-sync `up` with live query values. Emitter spec
+  for service owners written to `infra/monitoring/README.md` (exact metric
+  names, instrumentation points, acceptance queries). No service code changed.
+
+Still NOT VERIFIED: human-narrated video, booking-domain Grafana panels
+(pending emitters above), CR-002 approval, credential alignment.
+
 ## Addendum 4 — Metrics endpoint, verify-live profiles, v1.1 proposal (2026-12-12)
 
 - **legacy-sync `/internal/metrics`** (owned service): DB-derived Prometheus

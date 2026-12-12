@@ -36,6 +36,10 @@ All notable changes to this project will be documented in this file.
 - legacy-sync `GET /internal/metrics`: DB-derived Prometheus gauges (import files/rows/dead-letters); Prometheus scrape verified live; Grafana legacy panel added. Tests 24/24.
 - `verify-live.sh` steps 7–8: monitoring health+scrape assert, Debezium register+real-event consume (`VERIFY_PROFILES=0` skips). Clean-slate rerun ALL PASSED (8/8).
 - `docs/contracts-v1-1-proposal.md`: CR-002 v1.1 draft (4 additive event types on v1 envelope; approval pending, no contract files changed).
+### Verified (GitHub Actions, 2026-12-12)
+- Public repo created: https://github.com/estatic-coder/excursions-platform (`master` + `contracts-v1` pushed).
+- CI run 48990358521: **verify ✅ integration ✅ security-scans ✅ trivy-image ✅ codeql ✅**. Fixes along the way: build-before-typecheck ordering, CodeQL `build-mode: none`, trivy-action v0.36.0 pin, lockfile-frozen `pnpm deploy` runtime images (image Trivy clean).
+- `infra/monitoring/README.md`: emitter spec handoff for booking-domain metrics (legacy-sync pattern live).
 
 ## [0.3.0] - 2026-12-12
 ### Changed

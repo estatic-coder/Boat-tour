@@ -43,7 +43,9 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] `make verify-live` clean-slate: **ALL LIVE CHECKS PASSED** (after fixing env-leak / producer-disconnect / auto-seed ordering defects found by running it)
 - [x] legacy-sync `/internal/metrics` (DB gauges) + Prometheus scrape verified live + Grafana legacy panel; `verify-live` steps 7–8 (monitoring + CDC) — clean-slate **ALL PASSED**
 - [x] CR-002 v1.1 proposal drafted (`docs/contracts-v1-1-proposal.md`, additive 4 event types; awaiting owner approval)
-- [!] GitHub Actions execution (first push) + human-narrated demo video + booking-domain metrics emitters (service owners)
+- [x] **GitHub Actions green**: repo created/pushed (master + `contracts-v1`); run 48990358521 5/5 jobs success after fixing build-ordering, CodeQL mode, trivy pin, deploy-based images
+- [x] Monitoring emitter spec for service owners (`infra/monitoring/README.md`)
+- [!] Human-narrated demo video + booking-domain metrics emitters (service owners)
 
 ## Slice 6–7: Verification & Submission Pack
 - [x] `pnpm typecheck`, `pnpm lint`, `pnpm build` (12/12 packages), `javac` compilation
