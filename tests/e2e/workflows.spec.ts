@@ -31,14 +31,27 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     const seriousTours = axeTours.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(seriousTours, JSON.stringify(seriousTours, null, 2)).toEqual([]);
 
+    // Key Screen 2: Tour Detail Modal (with WeatherSkyCard) + Axe check 2
+    await card.getByRole('button', { name: /Details & 48h Weather/i }).click();
+    await expect(page.getByText(/Monsoon & Backwater Outlook/i)).toBeVisible();
+    const axeDetail = await new AxeBuilder({ page }).analyze();
+    expect(axeDetail.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-detail-desktop.png') });
+    await page.getByRole('button', { name: 'Close modal' }).click();
+
+    // Key Screen 3: Checkout Modal Stepper + Axe check 3
     await card.getByRole('button', { name: 'Book' }).first().click();
+    await expect(page.getByRole('button', { name: /Pay ₹/i })).toBeVisible();
+    const axeCheckout = await new AxeBuilder({ page }).analyze();
+    expect(axeCheckout.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-checkout-desktop.png') });
     await page.getByRole('button', { name: /Pay ₹/i }).click();
     await expect(page.getByTestId('qr-ticket-card')).toBeVisible();
     await page.getByRole('button', { name: /Screen Boosted for Scanner|Brighten Pass for Scanner/i }).click();
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf1-qr-ticket.png'), fullPage: true });
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-boarding-pass.png'), fullPage: true });
 
-    // Axe check 2: QR Ticket
+    // Key Screen 4: Axe check 4: QR Ticket
     const axeQr = await new AxeBuilder({ page }).analyze();
     const seriousQr = axeQr.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(seriousQr, JSON.stringify(seriousQr, null, 2)).toEqual([]);
@@ -100,6 +113,13 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await page.getByRole('button', { name: 'Simulate Tile Failure' }).click();
     await expect(page.getByTestId('pickup-fallback-card')).toBeVisible();
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf2-map-fallback.png'), fullPage: true });
+
+    // Mobile 390px Live Pickup sheet check
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Pickup Sheet' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-live-pickup-mobile.png') });
+    await page.getByRole('button', { name: 'Close sheet' }).click();
   });
 
   test('Workflow 3: Inject Rain -> Notification -> One-Tap Reschedule -> Booking Updated + Axe Audit', async ({ page }) => {
@@ -134,6 +154,8 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
 
     const cancelCard = page.getByTestId('cancellation-alert-card').first();
     await expect(cancelCard).toBeVisible();
+    const axeCancel = await new AxeBuilder({ page }).analyze();
+    expect(axeCancel.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf3-cancellation-notice.png'), fullPage: true });
 
     await cancelCard.getByRole('button', { name: /Reschedule to/i }).click();
@@ -151,15 +173,20 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await page.goto('/admin/weather');
     await expect(page.getByTestId('rbac-forbidden')).toBeVisible();
 
-    // Guide signs in -> Guide Gate screen + Axe check 5
+    // Guide signs in -> Guide Gate screen + Invalid sample check + Axe check 8 + mobile 390px
     await page.getByRole('button', { name: 'Sign out' }).click();
     await page.getByRole('button', { name: 'Demo Sign In' }).click();
     await page.getByRole('button', { name: /Guide · Arjun Menon/i }).click();
     await expect(page.getByRole('heading', { name: /Camera & Manual QR Check-In/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Load Invalid Sample' }).click();
+    await page.getByRole('button', { name: 'Verify & Check In' }).click();
+    await expect(page.getByTestId('checkin-verify-result')).toContainText(/INVALID/i);
 
     const axeGuide = await new AxeBuilder({ page }).analyze();
     const seriousGuide = axeGuide.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(seriousGuide, JSON.stringify(seriousGuide, null, 2)).toEqual([]);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf4-guide-gate.png'), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-guide-mobile.png') });
   });
 });
