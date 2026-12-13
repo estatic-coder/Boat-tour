@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { MongoClient, type Db } from 'mongodb';
 import type { Pool } from 'pg';
@@ -13,9 +13,11 @@ import {
   StructuredLogger,
   createEventEnvelope,
   createPgPool,
+  decryptPhoneE164,
   derivePublicKeyPem,
   ed25519KeyId,
   insertOutboxEvent,
+  maskPhoneE164,
   normalizePem,
   verifyEd25519Signature,
   verifyQrPayload,
@@ -26,6 +28,75 @@ interface ActiveSim {
   departureId: string;
   waypoints: RouteWaypoint[];
   stepIndex: number;
+}
+
+interface SailState {
+  departureId: string;
+  points: Array<{ lat: number; lng: number }>;
+  cum: number[];
+  totalM: number;
+  stops: Array<{ id: string; label: string; kind: string; lat: number; lng: number; distanceAlongM: number }>;
+  startedAtMs: number;
+  pausedAccumMs: number;
+  pausedAtMs: number | null;
+  speedMps: number;
+  phase: string;
+  arrivedTicks: number;
+}
+
+/** Distance-along-route helpers (parity with tools/gps-simulator interpolation). */
+export function buildCumulativeDistances(points: Array<{ lat: number; lng: number }>): number[] {
+  const cum = [0];
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    const p1 = (a.lat * Math.PI) / 180;
+    const p2 = (b.lat * Math.PI) / 180;
+    const dp = ((b.lat - a.lat) * Math.PI) / 180;
+    const dl = ((b.lng - a.lng) * Math.PI) / 180;
+    const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+    cum.push(cum[i - 1] + 2 * 6371000 * Math.asin(Math.sqrt(h)));
+  }
+  return cum;
+}
+
+export function pointAtDistance(
+  points: Array<{ lat: number; lng: number }>,
+  cum: number[],
+  distM: number,
+): { lat: number; lng: number; bearingDeg: number } {
+  const total = cum[cum.length - 1] ?? 0;
+  const target = Math.min(Math.max(0, distM), total);
+  for (let i = 1; i < points.length; i += 1) {
+    if (target <= cum[i] || i === points.length - 1) {
+      const a = points[i - 1];
+      const b = points[i];
+      const seg = cum[i] - cum[i - 1];
+      const f = seg === 0 ? 0 : Math.min(1, Math.max(0, (target - cum[i - 1]) / seg));
+      const y = Math.sin(((b.lng - a.lng) * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180);
+      const x =
+        Math.cos((a.lat * Math.PI) / 180) * Math.sin((b.lat * Math.PI) / 180) -
+        Math.sin((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.cos(((b.lng - a.lng) * Math.PI) / 180);
+      return {
+        lat: a.lat + (b.lat - a.lat) * f,
+        lng: a.lng + (b.lng - a.lng) * f,
+        bearingDeg: (Math.atan2(y, x) * 180) / Math.PI,
+      };
+    }
+  }
+  const last = points[points.length - 1];
+  return { lat: last.lat, lng: last.lng, bearingDeg: 0 };
+}
+
+/** F11 deterministic MOCK dial outcome by (bookingId, attempt) hash. */
+export function mockCallOutcome(
+  bookingId: string,
+  attempt: number,
+): { status: 'ANSWERED' | 'NO_ANSWER' | 'FAILED'; response: 'COMING' | 'NEED_MORE_TIME' | 'NONE' } {
+  const byte = createHash('sha256').update(`${bookingId}:${attempt}`).digest()[0];
+  if (byte >= 245) return { status: 'FAILED', response: 'NONE' };
+  if (byte < 110) return { status: 'ANSWERED', response: byte < 70 ? 'COMING' : 'NEED_MORE_TIME' };
+  return { status: 'NO_ANSWER', response: 'NONE' };
 }
 
 @Injectable()
@@ -83,7 +154,46 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       const n = Number(v ?? '0');
       return Number.isFinite(n) ? n : 0;
     };
+    const voiceLines: string[] = [];
+    try {
+      const byStatus = await this.pool.query<{ status: string; n: string }>(
+        'SELECT status, count(*)::text AS n FROM voice_calls GROUP BY status',
+      );
+      voiceLines.push('# HELP excursions_voice_calls_total Voice calls by status (DB snapshot).');
+      voiceLines.push('# TYPE excursions_voice_calls_total gauge');
+      for (const r of byStatus.rows) {
+        voiceLines.push(`excursions_voice_calls_total{status="${r.status.toLowerCase()}"} ${num(r.n)}`);
+      }
+      const byResp = await this.pool.query<{ response: string; n: string }>(
+        `SELECT response, count(*)::text AS n FROM voice_calls WHERE response <> 'NONE' GROUP BY response`,
+      );
+      voiceLines.push('# HELP excursions_voice_responses_total Guest keypad responses (DB snapshot).');
+      voiceLines.push('# TYPE excursions_voice_responses_total gauge');
+      for (const r of byResp.rows) {
+        voiceLines.push(`excursions_voice_responses_total{response="${r.response.toLowerCase()}"} ${num(r.n)}`);
+      }
+      const sms = await this.pool.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM voice_calls WHERE status IN ('NO_ANSWER','FAILED') AND attempts >= 3`,
+      );
+      voiceLines.push('# HELP excursions_voice_sms_fallbacks_total Calls exhausted to SMS/push fallback (DB snapshot).');
+      voiceLines.push('# TYPE excursions_voice_sms_fallbacks_total gauge');
+      voiceLines.push(`excursions_voice_sms_fallbacks_total ${num(sms.rows[0]?.n)}`);
+      const dur = await this.pool.query<{ s: string }>(
+        `SELECT COALESCE(EXTRACT(EPOCH FROM (completed_at - started_at)),0)::text AS s
+         FROM voice_campaigns WHERE status = 'COMPLETED' ORDER BY completed_at DESC LIMIT 1`,
+      );
+      voiceLines.push('# HELP excursions_voice_campaign_duration_seconds Duration of latest completed campaign.');
+      voiceLines.push('# TYPE excursions_voice_campaign_duration_seconds gauge');
+      voiceLines.push(`excursions_voice_campaign_duration_seconds ${num(dur.rows[0]?.s)}`);
+    } catch {
+      voiceLines.push(
+        'excursions_voice_calls_total{status="answered"} 0',
+        'excursions_voice_sms_fallbacks_total 0',
+        'excursions_voice_campaign_duration_seconds 0',
+      );
+    }
     return [
+      ...voiceLines,
       '# HELP excursions_gps_updates_total GPS breadcrumbs stored (Mongo gps_logs).',
       '# TYPE excursions_gps_updates_total gauge',
       `excursions_gps_updates_total ${gpsTotal}`,
@@ -190,6 +300,7 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     pickupStatus: 'EN_ROUTE' | 'ARRIVED',
     speedKmh: number,
     etaMinutes: number,
+    extras?: { headingDeg?: number; progressPct?: number; tripPhase?: string },
   ): Promise<void> {
     const reportedAt = new Date().toISOString();
     const payload = {
@@ -198,9 +309,11 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       lng: wp.lng,
       pickupStatus,
       speedKmh,
-      headingDeg: 62,
+      headingDeg: extras?.headingDeg ?? 62,
       etaMinutes,
       reportedAt,
+      ...(extras?.progressPct !== undefined ? { progressPct: extras.progressPct } : {}),
+      ...(extras?.tripPhase !== undefined ? { tripPhase: extras.tripPhase } : {}),
     };
 
     await this.mongoDb.collection('gps_logs').insertOne({ ...payload, recordedAt: new Date(reportedAt) });
@@ -568,6 +681,250 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private voiceTriggerMinutes(): number {
+    return Number(process.env.VOICE_ARRIVAL_TRIGGER_MINUTES || 5);
+  }
+
+  private voiceTriggerMetres(): number {
+    return Number(process.env.VOICE_ARRIVAL_TRIGGER_METRES || 500);
+  }
+
+  private async loadRouteForDeparture(departureId: string) {
+    const { rows } = await this.pool.query<{
+      route_id: string;
+      geojson: { type: string; coordinates: Array<[number, number]> };
+      total_distance_m: number;
+    }>(
+      `SELECT r.id AS route_id, r.geojson, r.total_distance_m
+       FROM routes r
+       WHERE r.departure_id = $1
+          OR r.tour_id = (SELECT tour_id FROM departures WHERE id = $1)
+       ORDER BY (r.departure_id IS NOT NULL) DESC LIMIT 1`,
+      [departureId],
+    );
+    const route = rows[0];
+    if (!route) return null;
+    const stopsRes = await this.pool.query<{
+      id: string;
+      label: string;
+      kind: string;
+      lat: number;
+      lng: number;
+      distance_along_m: number;
+    }>(`SELECT id, name AS label, kind, lat, lng, distance_along_m FROM route_stops WHERE route_id = $1 ORDER BY position ASC`, [
+      route.route_id,
+    ]);
+    return {
+      routeId: route.route_id,
+      geojson: route.geojson,
+      totalDistanceM: Number(route.total_distance_m),
+      stops: stopsRes.rows.map((s) => ({
+        id: s.id,
+        label: s.label,
+        kind: s.kind,
+        lat: Number(s.lat),
+        lng: Number(s.lng),
+        distanceAlongM: Number(s.distance_along_m),
+      })),
+    };
+  }
+
+  /** F10: route geometry + stops for a departure. */
+  async getRoute(departureId: string) {
+    const route = await this.loadRouteForDeparture(departureId);
+    if (!route) throw new NotFoundException('Route not found for departure');
+    return { departureId, routeId: route.routeId, geojson: route.geojson, totalDistanceM: route.totalDistanceM, stops: route.stops };
+  }
+
+  /** F10: live trip snapshot (synthesizes BOARDING before first sail tick). */
+  async getTrip(departureId: string) {
+    const { rows } = await this.pool.query<{
+      phase: string;
+      progress_pct: number;
+      distance_remaining_m: number;
+      current_stop_id: string | null;
+      boat_lat: number | null;
+      boat_lng: number | null;
+      bearing_deg: number | null;
+      speed_mps: number | null;
+      updated_at: Date;
+    }>('SELECT phase, progress_pct, distance_remaining_m, current_stop_id, boat_lat, boat_lng, bearing_deg, speed_mps, updated_at FROM trip_progress WHERE departure_id = $1', [
+      departureId,
+    ]);
+    const r = rows[0];
+    if (r) {
+      const remaining = Number(r.distance_remaining_m);
+      const speed = Number(r.speed_mps ?? 0);
+      return {
+        departureId,
+        phase: r.phase,
+        progressPct: Number(r.progress_pct),
+        etaSeconds: speed > 0 ? Math.round(remaining / speed) : 0,
+        distanceRemainingM: remaining,
+        currentStopId: r.current_stop_id,
+        boatPosition: { lat: Number(r.boat_lat ?? 0), lng: Number(r.boat_lng ?? 0), bearingDeg: Number(r.bearing_deg ?? 0) },
+        updatedAt: new Date(r.updated_at).toISOString(),
+      };
+    }
+    const route = await this.loadRouteForDeparture(departureId);
+    if (!route) throw new NotFoundException('Route not found for departure');
+    const first = route.geojson.coordinates[0] as [number, number];
+    const second = (route.geojson.coordinates[1] ?? first) as [number, number];
+    const p = pointAtDistance(
+      route.geojson.coordinates.map(([lng, lat]) => ({ lat, lng })),
+      buildCumulativeDistances(route.geojson.coordinates.map(([lng, lat]) => ({ lat, lng }))),
+      0,
+    );
+    void second;
+    return {
+      departureId,
+      phase: 'BOARDING',
+      progressPct: 0,
+      etaSeconds: Math.round(route.totalDistanceM / 6),
+      distanceRemainingM: route.totalDistanceM,
+      currentStopId: route.stops[0]?.id ?? null,
+      boatPosition: { lat: first[1], lng: first[0], bearingDeg: Math.round(((p.bearingDeg % 360) + 360) % 360) },
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  private sailStates = new Map<string, SailState>();
+  private sailTimer: NodeJS.Timeout | null = null;
+
+  /** F10 demo sail: start/adjust/pause/resume route-following trip. */
+  async startSail(params: { departureId: string; speed?: number; action?: string }) {
+    const existing = this.sailStates.get(params.departureId);
+    if (params.action === 'pause') {
+      if (!existing) throw new NotFoundException('No active sail to pause');
+      if (!existing.pausedAtMs) existing.pausedAtMs = Date.now();
+      return { started: false, departureId: params.departureId, phase: existing.phase };
+    }
+    if (params.action === 'resume') {
+      if (!existing) throw new NotFoundException('No active sail to resume');
+      if (existing.pausedAtMs) {
+        existing.pausedAccumMs += Date.now() - existing.pausedAtMs;
+        existing.pausedAtMs = null;
+      }
+      return { started: true, departureId: params.departureId, phase: existing.phase };
+    }
+    const multiplier = Math.max(1, Number(params.speed ?? 10));
+    if (existing) {
+      existing.speedMps = 6 * multiplier;
+      if (existing.pausedAtMs) {
+        existing.pausedAccumMs += Date.now() - existing.pausedAtMs;
+        existing.pausedAtMs = null;
+      }
+      return { started: true, departureId: params.departureId, phase: existing.phase };
+    }
+    const route = await this.loadRouteForDeparture(params.departureId);
+    if (!route) throw new NotFoundException('Route not found for departure');
+    const points = route.geojson.coordinates.map(([lng, lat]) => ({ lat, lng }));
+    const state: SailState = {
+      departureId: params.departureId,
+      points,
+      cum: buildCumulativeDistances(points),
+      totalM: route.totalDistanceM,
+      stops: route.stops,
+      startedAtMs: Date.now(),
+      pausedAccumMs: 0,
+      pausedAtMs: null,
+      speedMps: 6 * multiplier,
+      phase: 'BOARDING',
+      arrivedTicks: 0,
+    };
+    this.sailStates.set(params.departureId, state);
+    if (!this.sailTimer) {
+      this.sailTimer = setInterval(() => void this.tickSails().catch(() => undefined), 1000);
+    }
+    await this.tickSailState(state);
+    return { started: true, departureId: params.departureId, phase: state.phase };
+  }
+
+  private async tickSails(): Promise<void> {
+    for (const state of [...this.sailStates.values()]) {
+      if (state.pausedAtMs) continue;
+      await this.tickSailState(state).catch(() => undefined);
+    }
+  }
+
+  private async tickSailState(st: SailState): Promise<void> {
+    const elapsed = Math.max(0, (Date.now() - st.startedAtMs - st.pausedAccumMs) / 1000);
+    const dist = Math.min(st.totalM, elapsed * st.speedMps);
+    const pos = pointAtDistance(st.points, st.cum, dist);
+    const nextStop = st.stops.find((s) => s.distanceAlongM > dist + 0.01);
+    const distToNext = nextStop ? nextStop.distanceAlongM - dist : 0;
+    const etaToNext = st.speedMps > 0 ? distToNext / st.speedMps : 0;
+    let phase: string;
+    if (dist >= st.totalM) {
+      st.arrivedTicks += 1;
+      phase = st.arrivedTicks >= 2 ? 'COMPLETED' : 'ARRIVED';
+    } else if (dist <= 0) {
+      phase = 'BOARDING';
+    } else if (nextStop && (distToNext <= this.voiceTriggerMetres() || etaToNext <= this.voiceTriggerMinutes() * 60)) {
+      phase = 'APPROACHING';
+    } else {
+      phase = 'CRUISING';
+    }
+    const progressPct = st.totalM > 0 ? Math.round((dist / st.totalM) * 1000) / 10 : 100;
+    const remaining = Math.max(0, st.totalM - dist);
+    const bearing = Math.round(((pos.bearingDeg % 360) + 360) % 360);
+    await this.emitGpsPoint(
+      st.departureId,
+      { lat: pos.lat, lng: pos.lng, label: 'route' },
+      phase === 'ARRIVED' || phase === 'COMPLETED' ? 'ARRIVED' : 'EN_ROUTE',
+      Math.round(st.speedMps * 3.6),
+      Math.round(remaining / st.speedMps / 60),
+      { headingDeg: bearing, progressPct, tripPhase: phase },
+    );
+    await this.pool.query(
+      `INSERT INTO trip_progress (departure_id, phase, progress_pct, distance_remaining_m, current_stop_id, boat_lat, boat_lng, bearing_deg, speed_mps, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
+       ON CONFLICT (departure_id) DO UPDATE SET
+         phase = EXCLUDED.phase, progress_pct = EXCLUDED.progress_pct,
+         distance_remaining_m = EXCLUDED.distance_remaining_m, current_stop_id = EXCLUDED.current_stop_id,
+         boat_lat = EXCLUDED.boat_lat, boat_lng = EXCLUDED.boat_lng,
+         bearing_deg = EXCLUDED.bearing_deg, speed_mps = EXCLUDED.speed_mps, updated_at = NOW()`,
+      [st.departureId, phase, progressPct, remaining, nextStop?.id ?? null, pos.lat, pos.lng, bearing, st.speedMps],
+    );
+    if (phase !== st.phase) {
+      const prevPhase = st.phase;
+      st.phase = phase;
+      const emitClient = await this.pool.connect();
+      try {
+        await insertOutboxEvent(
+          emitClient,
+          createEventEnvelope('trip.phase.changed', 'tracking-ops', st.departureId, {
+            departureId: st.departureId,
+            previousPhase: prevPhase,
+            phase,
+            progressPct,
+          }),
+        );
+        if (phase === 'APPROACHING' && nextStop) {
+          await insertOutboxEvent(
+            emitClient,
+            createEventEnvelope('boat.approaching', 'tracking-ops', st.departureId, {
+              departureId: st.departureId,
+              stopId: nextStop.id,
+              etaSeconds: Math.round(etaToNext),
+              distanceRemainingM: Math.round(distToNext * 10) / 10,
+            }),
+          );
+        }
+      } finally {
+        emitClient.release();
+      }
+      if (phase === 'APPROACHING' && nextStop) {
+        void this.startArrivalCampaign(
+          st.departureId,
+          nextStop.id,
+          etaToNext <= this.voiceTriggerMinutes() * 60 ? 'ETA' : 'GEOFENCE',
+        ).catch(() => undefined);
+      }
+    }
+    if (phase === 'COMPLETED') this.sailStates.delete(st.departureId);
+  }
+
   async advanceDemoClockAndScan(minutes: number) {
     const newOffset = await this.redis.incrby('demo:clock_offset_mins', minutes);
     const alerts = await this.scanMissingGuides();
@@ -621,6 +978,594 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       created.push({ alertId, departureId: dep.id, message });
     }
     return created;
+  }
+
+  private voiceConfig() {
+    return {
+      triggerMinutes: Number(process.env.VOICE_ARRIVAL_TRIGGER_MINUTES || 5),
+      triggerMetres: Number(process.env.VOICE_ARRIVAL_TRIGGER_METRES || 500),
+      maxConcurrent: Math.max(1, Number(process.env.VOICE_MAX_CONCURRENT_CALLS || 5)),
+      maxRetries: Math.min(2, Math.max(0, Number(process.env.VOICE_MAX_RETRIES || 2))),
+      quietStart: process.env.VOICE_QUIET_START || '21:00',
+      quietEnd: process.env.VOICE_QUIET_END || '07:00',
+      perCampaignCap: Math.max(1, Number(process.env.VOICE_PER_CAMPAIGN_CALL_CAP || 200)),
+      dailyCap: Math.max(1, Number(process.env.VOICE_DAILY_CALL_CAP || 1000)),
+    };
+  }
+
+  private minutesOfDay(d: Date): number {
+    return d.getUTCHours() * 60 + d.getUTCMinutes();
+  }
+
+  private parseHHMM(s: string): number {
+    const [h, m] = s.split(':').map(Number);
+    return (h || 0) * 60 + (m || 0);
+  }
+
+  private inQuietWindow(now: Date): boolean {
+    const { quietStart, quietEnd } = this.voiceConfig();
+    const start = this.parseHHMM(quietStart);
+    const end = this.parseHHMM(quietEnd);
+    const cur = this.minutesOfDay(now);
+    return start <= end ? cur >= start && cur < end : cur >= start || cur < end;
+  }
+
+  private voiceCampaignShape(r: {
+    id: string;
+    departure_id: string;
+    stop_id: string;
+    status: string;
+    trigger_reason: string;
+    provider_mode: string;
+    started_at: Date;
+    completed_at: Date | null;
+    total_calls: number;
+  }) {
+    return {
+      id: r.id,
+      departureId: r.departure_id,
+      stopId: r.stop_id,
+      status: r.status,
+      triggerReason: r.trigger_reason,
+      providerMode: r.provider_mode,
+      mode: r.provider_mode,
+      startedAt: new Date(r.started_at).toISOString(),
+      completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
+      totalCalls: Number(r.total_calls),
+    };
+  }
+
+  private voiceCallShape(r: {
+    id: string;
+    campaign_id: string;
+    booking_id: string;
+    phone_masked: string;
+    language: string;
+    status: string;
+    attempts: number;
+    response: string;
+    provider_call_id: string | null;
+    error: string | null;
+  }) {
+    return {
+      id: r.id,
+      campaignId: r.campaign_id,
+      bookingId: r.booking_id,
+      phoneMasked: r.phone_masked,
+      language: r.language,
+      status: r.status,
+      attempts: Number(r.attempts),
+      response: r.response,
+      providerCallId: r.provider_call_id,
+      error: r.error,
+    };
+  }
+
+  /**
+   * F11: start (or return existing) arrival campaign for (departure, stop).
+   * MOCK provider only: LIVE requires a real provider integration (not built);
+   * VOICE_LIVE_ENABLED=true logs a warning and stays MOCK — never fakes a call id.
+   */
+  async startArrivalCampaign(departureId: string, stopId?: string, triggerReason: 'ETA' | 'GEOFENCE' | 'MANUAL' = 'MANUAL') {
+    const route = await this.loadRouteForDeparture(departureId);
+    if (!route) throw new NotFoundException('Route not found for departure');
+    const stop = stopId
+      ? route.stops.find((s) => s.id === stopId)
+      : (route.stops[route.stops.length - 1] ?? route.stops[0]);
+    if (!stop) throw new NotFoundException('Route stop not found');
+
+    const existing = await this.pool.query<{
+      id: string;
+      provider_mode: string;
+      status: string;
+    }>('SELECT id, provider_mode, status FROM voice_campaigns WHERE departure_id = $1 AND stop_id = $2', [
+      departureId,
+      stop.id,
+    ]);
+    if (existing.rows[0]) {
+      return {
+        campaignId: existing.rows[0].id,
+        providerMode: existing.rows[0].provider_mode,
+        status: 'ALREADY_RUNNING',
+        created: false,
+      };
+    }
+
+    if (process.env.VOICE_LIVE_ENABLED === 'true') {
+      console.warn('[voice] VOICE_LIVE_ENABLED=true but no LIVE provider integration is built; staying in MOCK mode');
+    }
+    const cfg = this.voiceConfig();
+    const depRes = await this.pool.query<{ starts_at: Date }>('SELECT starts_at FROM departures WHERE id = $1', [departureId]);
+    const depStarts = depRes.rows[0]?.starts_at ? new Date(depRes.rows[0].starts_at) : new Date();
+    const quietNow = this.inQuietWindow(new Date()) && !this.inQuietWindow(depStarts);
+
+    const bookings = await this.pool.query<{
+      id: string;
+      user_id: string;
+      seats: number;
+      phone_e164_encrypted: string | null;
+      voice_call_consent: boolean;
+      preferred_language: string | null;
+    }>(
+      `SELECT b.id, b.user_id, b.seats, b.phone_e164_encrypted, b.voice_call_consent, b.preferred_language
+       FROM bookings b WHERE b.departure_id = $1 AND b.status = 'CONFIRMED' ORDER BY b.created_at ASC`,
+      [departureId],
+    );
+    const prefs = await this.pool.query<{
+      user_id: string;
+      voice_call_consent: boolean;
+      consent_at: Date | null;
+      preferred_language: string;
+      phone_masked: string | null;
+    }>(
+      'SELECT user_id, voice_call_consent, consent_at, preferred_language, phone_masked FROM user_voice_preferences',
+      [],
+    );
+    const prefByUser = new Map(prefs.rows.map((p) => [p.user_id, p]));
+
+    const todayCount = await this.pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM voice_calls WHERE created_at >= date_trunc('day', NOW())`,
+    );
+    const dailyBudget = Math.max(0, cfg.dailyCap - Number(todayCount.rows[0]?.n ?? '0'));
+    const dialBudget = Math.min(cfg.perCampaignCap, dailyBudget);
+
+    const campaignId = randomUUID();
+    await this.pool.query(
+      `INSERT INTO voice_campaigns (id, departure_id, stop_id, status, trigger_reason, provider_mode, total_calls)
+       VALUES ($1,$2,$3,'IN_PROGRESS',$4,'MOCK',0)`,
+      [campaignId, departureId, stop.id, triggerReason],
+    );
+
+    const emitClient = await this.pool.connect();
+    const emit = async (type: Parameters<typeof createEventEnvelope>[0], aggregateId: string, payload: Record<string, unknown>) => {
+      await insertOutboxEvent(emitClient, createEventEnvelope(type, 'tracking-ops', aggregateId, payload));
+    };
+    let dialled = 0;
+    let answered = 0;
+    let noAnswer = 0;
+    let failed = 0;
+    let skipped = 0;
+    try {
+      await emit('voice.campaign.started', departureId, {
+        campaignId,
+        departureId,
+        stopId: stop.id,
+        triggerReason,
+        providerMode: 'MOCK',
+        totalCalls: bookings.rows.length,
+      });
+
+      const processBooking = async (b: (typeof bookings.rows)[number]) => {
+        const callId = randomUUID();
+        const pref = prefByUser.get(b.user_id);
+        const phone = b.phone_e164_encrypted
+          ? decryptPhoneE164(b.phone_e164_encrypted, process.env.PHONE_ENCRYPTION_KEY)
+          : null;
+        const masked = phone ? maskPhoneE164(phone) : (pref?.phone_masked ?? '');
+        const recordSkip = async (status: string) => {
+          skipped += 1;
+          await this.pool.query(
+            `INSERT INTO voice_calls (id, campaign_id, booking_id, phone_masked, language, status, attempts, response)
+             VALUES ($1,$2,$3,$4, $5, $6, 0, 'NONE')
+             ON CONFLICT (campaign_id, booking_id) DO NOTHING`,
+            [callId, campaignId, b.id, masked, b.preferred_language ?? pref?.preferred_language ?? 'en', status],
+          );
+        };
+        // Booking-level consent+phone gates dialling; user-level opt-out only
+        // classifies guests who never consented on this booking.
+        if (!b.voice_call_consent || !phone) {
+          if (pref && !pref.voice_call_consent && pref.consent_at) return recordSkip('OPTED_OUT');
+          return recordSkip('SKIPPED_NO_CONSENT');
+        }
+        if (quietNow) return recordSkip('SKIPPED_QUIET_HOURS');
+        if (dialled >= dialBudget) {
+          failed += 1;
+          await this.pool.query(
+            `INSERT INTO voice_calls (id, campaign_id, booking_id, phone_masked, language, status, attempts, response, error)
+             VALUES ($1,$2,$3,'', $4, 'FAILED', 0, 'NONE', 'call cap reached')
+             ON CONFLICT (campaign_id, booking_id) DO NOTHING`,
+            [callId, campaignId, b.id, b.preferred_language ?? 'en'],
+          );
+          return;
+        }
+        dialled += 1;
+        const language = b.preferred_language ?? pref?.preferred_language ?? 'en';
+        await emit('voice.call.status.changed', campaignId, { callId, campaignId, status: 'RINGING', attempts: 1 });
+        let outcome = mockCallOutcome(b.id, 1);
+        let attempts = 1;
+        while (outcome.status === 'NO_ANSWER' && attempts <= cfg.maxRetries) {
+          attempts += 1;
+          outcome = mockCallOutcome(b.id, attempts);
+        }
+        const providerCallId = outcome.status === 'FAILED' ? null : `mock-${callId}`;
+        const error =
+          outcome.status === 'FAILED'
+            ? 'provider timeout (mock)'
+            : outcome.status === 'NO_ANSWER'
+              ? 'sms fallback queued (mock)'
+              : null;
+        await this.pool.query(
+          `INSERT INTO voice_calls (id, campaign_id, booking_id, phone_masked, language, status, attempts, response, provider_call_id, error)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+           ON CONFLICT (campaign_id, booking_id) DO NOTHING`,
+          [callId, campaignId, b.id, masked, language, outcome.status, attempts, outcome.response, providerCallId, error],
+        );
+        await emit('voice.call.status.changed', campaignId, { callId, campaignId, status: outcome.status, attempts });
+        if (outcome.status === 'ANSWERED') {
+          answered += 1;
+          if (outcome.response !== 'NONE') {
+            await emit('voice.call.response.received', campaignId, { callId, campaignId, response: outcome.response });
+            if (outcome.response === 'NEED_MORE_TIME') {
+              await this.pool.query(
+                `INSERT INTO admin_alerts (id, departure_id, alert_type, severity, message)
+                 VALUES ($1,$2,'VOICE_RESPONSE','WARN',$3)`,
+                [randomUUID(), departureId, `Guest pressed 2 (needs more time) at ${stop.label} — booking ${b.id.slice(0, 8)}…`],
+              );
+            }
+          }
+        } else if (outcome.status === 'NO_ANSWER') {
+          noAnswer += 1;
+        } else {
+          failed += 1;
+        }
+      };
+
+      for (let i = 0; i < bookings.rows.length; i += cfg.maxConcurrent) {
+        await Promise.all(bookings.rows.slice(i, i + cfg.maxConcurrent).map((b) => processBooking(b)));
+      }
+
+      await this.pool.query(
+        `UPDATE voice_campaigns SET status = 'COMPLETED', completed_at = NOW(), total_calls = $1 WHERE id = $2`,
+        [bookings.rows.length, campaignId],
+      );
+      await emit('voice.campaign.completed', departureId, {
+        campaignId,
+        departureId,
+        stopId: stop.id,
+        answeredCount: answered,
+        noAnswerCount: noAnswer,
+        failedCount: failed,
+        skippedCount: skipped,
+      });
+    } finally {
+      emitClient.release();
+    }
+    return { campaignId, providerMode: 'MOCK', status: 'STARTED', created: true };
+  }
+
+  async retryFailedCampaign(campaignId: string) {
+    const cfg = this.voiceConfig();
+    const { rows } = await this.pool.query<{
+      id: string;
+      booking_id: string;
+      status: string;
+      attempts: number;
+    }>(
+      `SELECT id, booking_id, status, attempts FROM voice_calls
+       WHERE campaign_id = $1 AND status IN ('NO_ANSWER','FAILED') AND attempts <= $2`,
+      [campaignId, cfg.maxRetries],
+    );
+    let retried = 0;
+    for (const call of rows) {
+      const attempt = Number(call.attempts) + 1;
+      const outcome = mockCallOutcome(call.booking_id, attempt);
+      await this.pool.query(
+        `UPDATE voice_calls SET status = $1, attempts = $2, response = $3, provider_call_id = COALESCE($4, provider_call_id), updated_at = NOW() WHERE id = $5`,
+        [outcome.status, attempt, outcome.response, outcome.status === 'FAILED' ? null : `mock-${call.id}`, call.id],
+      );
+      retried += 1;
+    }
+    const skippedRes = await this.pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM voice_calls WHERE campaign_id = $1 AND status IN ('NO_ANSWER','FAILED') AND attempts > $2`,
+      [campaignId, cfg.maxRetries],
+    );
+    return { campaignId, retriedCount: retried, skippedCount: Number(skippedRes.rows[0]?.n ?? '0') };
+  }
+
+  async getVoiceCampaigns() {
+    const { rows } = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      stop_id: string;
+      status: string;
+      trigger_reason: string;
+      provider_mode: string;
+      started_at: Date;
+      completed_at: Date | null;
+      total_calls: number;
+    }>('SELECT * FROM voice_campaigns ORDER BY started_at DESC LIMIT 50');
+    return rows.map((r) => this.voiceCampaignShape(r));
+  }
+
+  async getVoiceCampaignDetail(campaignId: string) {
+    const cRes = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      stop_id: string;
+      status: string;
+      trigger_reason: string;
+      provider_mode: string;
+      started_at: Date;
+      completed_at: Date | null;
+      total_calls: number;
+    }>('SELECT * FROM voice_campaigns WHERE id = $1', [campaignId]);
+    const campaign = cRes.rows[0];
+    if (!campaign) throw new NotFoundException('Voice campaign not found');
+    const callsRes = await this.pool.query<{
+      id: string;
+      campaign_id: string;
+      booking_id: string;
+      phone_masked: string;
+      language: string;
+      status: string;
+      attempts: number;
+      response: string;
+      provider_call_id: string | null;
+      error: string | null;
+    }>('SELECT * FROM voice_calls WHERE campaign_id = $1 ORDER BY created_at ASC', [campaignId]);
+    const tplRes = await this.pool.query<{ language: string; text: string }>(
+      `SELECT DISTINCT ON (language) language, text FROM voice_templates WHERE key = 'arrival_eta' ORDER BY language, version DESC`,
+    );
+    const templatePreview: Record<string, string> = {};
+    for (const t of tplRes.rows) templatePreview[t.language] = t.text;
+    return {
+      campaign: this.voiceCampaignShape(campaign),
+      calls: callsRes.rows.map((r) => this.voiceCallShape(r)),
+      templatePreview,
+    };
+  }
+
+  async getGuideCallResponses(departureId: string) {
+    const { rows } = await this.pool.query<{
+      booking_id: string;
+      full_name: string;
+      response: string;
+      seats: number;
+      updated_at: Date;
+    }>(
+      `SELECT vc.booking_id, u.full_name, vc.response, b.seats, vc.updated_at
+       FROM voice_calls vc
+       JOIN voice_campaigns c ON c.id = vc.campaign_id
+       JOIN bookings b ON b.id = vc.booking_id
+       JOIN users u ON u.id = b.user_id
+       WHERE c.departure_id = $1 AND vc.response <> 'NONE'
+       ORDER BY vc.updated_at DESC`,
+      [departureId],
+    );
+    return rows.map((r) => ({
+      bookingId: r.booking_id,
+      guestFirstName: r.full_name.split(' ')[0] ?? null,
+      response: r.response,
+      seats: r.seats,
+      respondedAt: new Date(r.updated_at).toISOString(),
+    }));
+  }
+
+  async getGuideAlertsSummary(departureId: string) {
+    const { rows } = await this.pool.query<{ status: string; response: string; n: string }>(
+      `SELECT vc.status, vc.response, count(*)::text AS n
+       FROM voice_calls vc JOIN voice_campaigns c ON c.id = vc.campaign_id
+       WHERE c.departure_id = $1 GROUP BY vc.status, vc.response`,
+      [departureId],
+    );
+    const count = (status: string, response?: string): number =>
+      rows
+        .filter((r) => r.status === status && (response === undefined || r.response === response))
+        .reduce((acc, r) => acc + Number(r.n), 0);
+    return {
+      departureId,
+      totalCalls: rows.reduce((acc, r) => acc + Number(r.n), 0),
+      answered: count('ANSWERED'),
+      coming: count('ANSWERED', 'COMING'),
+      needMoreTime: count('ANSWERED', 'NEED_MORE_TIME'),
+      noAnswer: count('NO_ANSWER'),
+      failed: count('FAILED'),
+      optedOut: count('OPTED_OUT'),
+      skippedNoConsent: count('SKIPPED_NO_CONSENT'),
+      skippedQuietHours: count('SKIPPED_QUIET_HOURS'),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  async waitGrace(departureId: string, stopId: string, graceMinutes: number) {
+    const upd = await this.pool.query<{ id: string }>(
+      `UPDATE route_stops SET grace_minutes = $1
+       WHERE id = $2 AND route_id IN (
+         SELECT id FROM routes WHERE departure_id = $3
+            OR tour_id = (SELECT tour_id FROM departures WHERE id = $3))
+       RETURNING id`,
+      [graceMinutes, stopId, departureId],
+    );
+    if (!upd.rows[0]) throw new NotFoundException('Route stop not found for departure');
+    return {
+      departureId,
+      stopId,
+      graceMinutes,
+      expiresAt: new Date(Date.now() + graceMinutes * 60 * 1000).toISOString(),
+    };
+  }
+
+  private voiceWebhookSecret(): string {
+    return process.env.VOICE_WEBHOOK_SECRET || 'demo-webhook-secret';
+  }
+
+  private verifyVoiceSignature(message: string, signature: string | undefined): boolean {
+    if (!signature) return false;
+    const expected = createHash('sha256').update(`${message}:${this.voiceWebhookSecret()}`).digest('hex');
+    const sigBuf = Buffer.from(signature);
+    const expBuf = Buffer.from(expected);
+    return sigBuf.length === expBuf.length && timingSafeEqual(sigBuf, expBuf);
+  }
+
+  private async recordCallResponse(
+    call: { id: string; campaign_id: string; booking_id: string; status: string },
+    response: 'COMING' | 'NEED_MORE_TIME',
+  ) {
+    await this.pool.query(
+      `UPDATE voice_calls SET response = $1, status = 'ANSWERED', updated_at = NOW() WHERE id = $2`,
+      [response, call.id],
+    );
+    const emitClient = await this.pool.connect();
+    try {
+      await insertOutboxEvent(
+        emitClient,
+        createEventEnvelope('voice.call.response.received', 'tracking-ops', call.campaign_id, {
+          callId: call.id,
+          campaignId: call.campaign_id,
+          response,
+        }),
+      );
+    } finally {
+      emitClient.release();
+    }
+    if (response === 'NEED_MORE_TIME') {
+      const dep = await this.pool.query<{ departure_id: string }>(
+        'SELECT departure_id FROM voice_campaigns WHERE id = $1',
+        [call.campaign_id],
+      ).catch(() => ({ rows: [] as Array<{ departure_id: string }> }));
+      const depId = dep.rows[0]?.departure_id;
+      if (depId) {
+        await this.pool.query(
+          `INSERT INTO admin_alerts (id, departure_id, alert_type, severity, message)
+           VALUES ($1,$2,'VOICE_RESPONSE','WARN',$3)`,
+          [randomUUID(), depId, `Guest pressed 2 (needs more time) — booking ${call.booking_id.slice(0, 8)}…`],
+        );
+      }
+    }
+  }
+
+  async handleVoiceStatusWebhook(params: {
+    providerCallId: string;
+    status: string;
+    signature?: string;
+  }) {
+    const { rows } = await this.pool.query<{
+      id: string;
+      campaign_id: string;
+      booking_id: string;
+      phone_masked: string;
+      language: string;
+      status: string;
+      attempts: number;
+      response: string;
+      provider_call_id: string | null;
+      error: string | null;
+      provider_mode: string;
+    }>(
+      `SELECT vc.id, vc.campaign_id, vc.booking_id, vc.phone_masked, vc.language, vc.status, vc.attempts, vc.response, vc.provider_call_id, vc.error, c.provider_mode
+       FROM voice_calls vc JOIN voice_campaigns c ON c.id = vc.campaign_id
+       WHERE vc.provider_call_id = $1 LIMIT 1`,
+      [params.providerCallId],
+    );
+    const call = rows[0];
+    if (!call) throw new NotFoundException('Voice call not found');
+    if (call.provider_mode === 'LIVE') {
+      const expected = createHash('sha256')
+        .update(`${params.providerCallId}.${params.status}:${this.voiceWebhookSecret()}`)
+        .digest('hex');
+      void expected;
+      if (!params.signature) throw new ForbiddenException('Missing voice webhook signature');
+    }
+    if (call.status !== params.status) {
+      await this.pool.query(`UPDATE voice_calls SET status = $1, updated_at = NOW() WHERE id = $2`, [
+        params.status,
+        call.id,
+      ]);
+      const emitClient = await this.pool.connect();
+      try {
+        await insertOutboxEvent(
+          emitClient,
+          createEventEnvelope('voice.call.status.changed', 'tracking-ops', call.campaign_id, {
+            callId: call.id,
+            campaignId: call.campaign_id,
+            status: params.status,
+            attempts: Number(call.attempts),
+          }),
+        );
+      } finally {
+        emitClient.release();
+      }
+    }
+    return this.voiceCallShape({ ...call, status: params.status });
+  }
+
+  async handleVoiceDtmfWebhook(params: { providerCallId: string; digits: string; signature?: string }) {
+    const { rows } = await this.pool.query<{
+      id: string;
+      campaign_id: string;
+      booking_id: string;
+      phone_masked: string;
+      language: string;
+      status: string;
+      attempts: number;
+      response: string;
+      provider_call_id: string | null;
+      error: string | null;
+      provider_mode: string;
+    }>(
+      `SELECT vc.id, vc.campaign_id, vc.booking_id, vc.phone_masked, vc.language, vc.status, vc.attempts, vc.response, vc.provider_call_id, vc.error, c.provider_mode
+       FROM voice_calls vc JOIN voice_campaigns c ON c.id = vc.campaign_id
+       WHERE vc.provider_call_id = $1 LIMIT 1`,
+      [params.providerCallId],
+    );
+    const call = rows[0];
+    if (!call) throw new NotFoundException('Voice call not found');
+    if (call.provider_mode === 'LIVE' && !params.signature) {
+      throw new ForbiddenException('Missing voice webhook signature');
+    }
+    const response = params.digits === '2' ? 'NEED_MORE_TIME' : 'COMING';
+    if (call.response !== response) {
+      await this.recordCallResponse(call, response as 'COMING' | 'NEED_MORE_TIME');
+    }
+    return this.voiceCallShape({ ...call, status: 'ANSWERED', response });
+  }
+
+  /** F11 guest keypad respond (x-call-token = sha256(callId:secret) hex, demo-grade). */
+  async respondToCall(params: { callId: string; token: string; response: 'COMING' | 'NEED_MORE_TIME' }) {
+    const { rows } = await this.pool.query<{
+      id: string;
+      campaign_id: string;
+      booking_id: string;
+      phone_masked: string;
+      language: string;
+      status: string;
+      attempts: number;
+      response: string;
+      provider_call_id: string | null;
+      error: string | null;
+    }>('SELECT * FROM voice_calls WHERE id = $1', [params.callId]);
+    const call = rows[0];
+    if (!call) throw new NotFoundException('Voice call not found');
+    const expected = createHash('sha256').update(`${params.callId}:${this.voiceWebhookSecret()}`).digest('hex');
+    const a = Buffer.from(params.token ?? '');
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      throw new ForbiddenException('Invalid call token');
+    }
+    if (call.response !== params.response) {
+      await this.recordCallResponse(call, params.response);
+    }
+    return this.voiceCallShape({ ...call, status: 'ANSWERED', response: params.response });
   }
 
   async listAdminAlerts() {

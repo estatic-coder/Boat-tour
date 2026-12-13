@@ -29,6 +29,8 @@ import {
   ed25519KeyId,
   insertOutboxEvent,
   normalizePem,
+  encryptPhoneE164,
+  maskPhoneE164,
   signQrPayload,
   signQrPayloadV2,
 } from '@excursions/observability';
@@ -523,6 +525,65 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       statusLabel,
       expiresAt: new Date(r.expires_at).toISOString(),
     };
+  }
+
+  /** F11: read user voice preferences (masked phone only). */
+  async getUserVoicePreferences(userId: string) {
+    const { rows } = await this.pool.query<{
+      voice_call_consent: boolean;
+      phone_masked: string | null;
+      preferred_language: string;
+      consent_at: Date | null;
+      updated_at: Date;
+    }>('SELECT voice_call_consent, phone_masked, preferred_language, consent_at, updated_at FROM user_voice_preferences WHERE user_id = $1', [
+      userId,
+    ]);
+    const r = rows[0];
+    return {
+      userId,
+      voiceCallConsent: r?.voice_call_consent ?? false,
+      phoneE164Masked: r?.phone_masked ?? null,
+      preferredLanguage: r?.preferred_language ?? 'en',
+      consentAt: r?.consent_at ? new Date(r.consent_at).toISOString() : null,
+      updatedAt: r ? new Date(r.updated_at).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  /** F11: upsert voice consent + phone (encrypted) + language for a user. */
+  async upsertUserVoicePreference(params: {
+    userId: string;
+    voiceCallConsent: boolean;
+    phoneE164?: string | null;
+    preferredLanguage?: string;
+  }) {
+    const existing = await this.pool.query<{
+      phone_e164_encrypted: string | null;
+      phone_masked: string | null;
+      preferred_language: string;
+      consent_at: Date | null;
+    }>('SELECT phone_e164_encrypted, phone_masked, preferred_language, consent_at FROM user_voice_preferences WHERE user_id = $1', [
+      params.userId,
+    ]);
+    const prev = existing.rows[0];
+    const encrypted = params.phoneE164
+      ? encryptPhoneE164(params.phoneE164, process.env.PHONE_ENCRYPTION_KEY)
+      : (prev?.phone_e164_encrypted ?? null);
+    const masked = params.phoneE164 ? maskPhoneE164(params.phoneE164) : (prev?.phone_masked ?? null);
+    const language = params.preferredLanguage ?? prev?.preferred_language ?? 'en';
+    const consentAt = params.voiceCallConsent ? new Date() : (prev?.consent_at ?? null);
+    await this.pool.query(
+      `INSERT INTO user_voice_preferences (user_id, phone_e164_encrypted, phone_masked, voice_call_consent, consent_at, preferred_language, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         phone_e164_encrypted = EXCLUDED.phone_e164_encrypted,
+         phone_masked = EXCLUDED.phone_masked,
+         voice_call_consent = EXCLUDED.voice_call_consent,
+         consent_at = EXCLUDED.consent_at,
+         preferred_language = EXCLUDED.preferred_language,
+         updated_at = NOW()`,
+      [params.userId, encrypted, masked, params.voiceCallConsent, consentAt ? new Date(consentAt).toISOString() : null, language],
+    );
+    return this.getUserVoicePreferences(params.userId);
   }
 
   private waitlistEntryShape(r: {
@@ -1195,6 +1256,9 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
     paymentMethod: 'MOCK_UPI' | 'MOCK_CARD';
     idempotencyKey: string;
     simulatePaymentFailure?: boolean;
+    phoneE164?: string;
+    preferredLanguage?: string;
+    voiceCallConsent?: boolean;
   }): Promise<BookingResponse> {
     if (!params.idempotencyKey) throw new BadRequestException('Idempotency-Key header is required');
 
@@ -1252,9 +1316,21 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       }
 
       await client.query(
-        `INSERT INTO bookings (id, departure_id, user_id, seats, total_inr, status, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, 'CONFIRMED', $6)`,
-        [bookingId, params.departureId, params.userId, params.seats, totalInr, params.idempotencyKey],
+        `INSERT INTO bookings (id, departure_id, user_id, seats, total_inr, status, idempotency_key,
+           phone_e164_encrypted, voice_call_consent, consent_at, preferred_language)
+         VALUES ($1, $2, $3, $4, $5, 'CONFIRMED', $6, $7, $8, $9, $10)`,
+        [
+          bookingId,
+          params.departureId,
+          params.userId,
+          params.seats,
+          totalInr,
+          params.idempotencyKey,
+          params.phoneE164 ? encryptPhoneE164(params.phoneE164, process.env.PHONE_ENCRYPTION_KEY) : null,
+          params.voiceCallConsent ?? false,
+          params.voiceCallConsent ? new Date().toISOString() : null,
+          params.preferredLanguage ?? null,
+        ],
       );
 
       const paymentRef = `pay_${randomUUID().slice(0, 8)}`;

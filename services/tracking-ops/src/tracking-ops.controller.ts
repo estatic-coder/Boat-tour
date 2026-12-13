@@ -67,6 +67,78 @@ export class TrackingOpsController {
     });
   }
 
+  @Get('departures/:departureId/route')
+  getRoute(@Param('departureId') departureId: string) {
+    return this.svc.getRoute(departureId);
+  }
+
+  @Get('departures/:departureId/trip')
+  getTrip(@Param('departureId') departureId: string) {
+    return this.svc.getTrip(departureId);
+  }
+
+  @Post('demo/sail')
+  demoSail(@Body() body: { departureId: string; speed?: number; action?: string }) {
+    return this.svc.startSail({ departureId: body.departureId, speed: body.speed, action: body.action });
+  }
+
+  @Post('demo/trigger-arrival-calls')
+  async demoTriggerArrivalCalls(@Body() body: { departureId: string; stopId?: string }) {
+    const r = await this.svc.startArrivalCampaign(body.departureId, body.stopId, 'MANUAL');
+    return { campaignId: r.campaignId, providerMode: r.providerMode, status: r.status };
+  }
+
+  @Get('admin/voice-campaigns')
+  voiceCampaigns() {
+    return this.svc.getVoiceCampaigns();
+  }
+
+  @Get('admin/voice-campaigns/:campaignId')
+  voiceCampaignDetail(@Param('campaignId') campaignId: string) {
+    return this.svc.getVoiceCampaignDetail(campaignId);
+  }
+
+  @Post('admin/voice-campaigns/:campaignId/retry-failed')
+  retryFailedCampaign(@Param('campaignId') campaignId: string) {
+    return this.svc.retryFailedCampaign(campaignId);
+  }
+
+  @Get('guide/departures/:departureId/call-responses')
+  guideCallResponses(@Param('departureId') departureId: string) {
+    return this.svc.getGuideCallResponses(departureId);
+  }
+
+  @Get('guide/departures/:departureId/alerts-summary')
+  guideAlertsSummary(@Param('departureId') departureId: string) {
+    return this.svc.getGuideAlertsSummary(departureId);
+  }
+
+  @Post('guide/departures/:departureId/wait-grace')
+  waitGrace(
+    @Param('departureId') departureId: string,
+    @Body() body: { stopId: string; graceMinutes: number },
+  ) {
+    return this.svc.waitGrace(departureId, body.stopId, body.graceMinutes);
+  }
+
+  @Post('voice/calls/:callId/respond')
+  respondToCall(
+    @Param('callId') callId: string,
+    @Body() body: { token?: string; response: 'COMING' | 'NEED_MORE_TIME' },
+  ) {
+    return this.svc.respondToCall({ callId, token: body.token ?? '', response: body.response });
+  }
+
+  @Post('webhooks/voice/status')
+  voiceStatusWebhook(@Body() body: { providerCallId: string; status: string; signature?: string }) {
+    return this.svc.handleVoiceStatusWebhook(body);
+  }
+
+  @Post('webhooks/voice/dtmf')
+  voiceDtmfWebhook(@Body() body: { providerCallId: string; digits: string; signature?: string }) {
+    return this.svc.handleVoiceDtmfWebhook(body);
+  }
+
   @Post('demo/advance-clock')
   advanceClock(@Body() body: { minutes?: number }) {
     return this.svc.advanceDemoClockAndScan(Number(body?.minutes ?? 25));

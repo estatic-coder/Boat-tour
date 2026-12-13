@@ -9,6 +9,9 @@ const BookingSchema = z.object({
   seats: z.number().int().min(1).max(8),
   paymentMethod: z.enum(['MOCK_UPI', 'MOCK_CARD']),
   simulatePaymentFailure: z.boolean().optional(),
+  phoneE164: z.string().regex(/^\+[1-9]\d{7,14}$/).optional(),
+  preferredLanguage: z.enum(['en', 'ml', 'hi', 'fr']).optional(),
+  voiceCallConsent: z.boolean().optional(),
 });
 const RebookRefundSchema = z.object({
   userId: z.string().uuid(),
@@ -153,6 +156,19 @@ export class CatalogBookingController {
     @Query('departureId') departureId?: string,
   ) {
     return this.svc.getOfflineBundle({ userId: userId ?? '', role: role ?? '', guideId, departureId });
+  }
+
+  @Get('users/:userId/voice-preferences')
+  getVoicePreferences(@Param('userId') userId: string) {
+    return this.svc.getUserVoicePreferences(userId);
+  }
+
+  @Put('users/:userId/voice-consent')
+  putVoiceConsent(
+    @Param('userId') userId: string,
+    @Body() body: { voiceCallConsent: boolean; phoneE164?: string | null; preferredLanguage?: string },
+  ) {
+    return this.svc.upsertUserVoicePreference({ userId, ...body });
   }
 
   @Post('waitlist')

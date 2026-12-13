@@ -518,6 +518,45 @@ are now built in real mode.
 Remaining manual-only item: human-voiced narration (TTS MP4 shipped).
 All platform-lane engineering is complete and verified.
 
+## Addendum 16 — V2.1 Stage 1: F10 sail + F11 campaigns built (2026-12-13)
+
+Owner-directed continuation (“continue with everything”) after
+`contracts-v2.1` tagging. Additive backend + BFF (frontend Track A/B UI by
+frontend lane in mock mode; real-mode now backed):
+
+- **Migration 004 + seed**: routes (Alleppey 49-pt GeoJSON 12.1km departure-scope,
+  Munnar/Trivandrum tour-scope), 8 stops, templates ×4 languages, consent mix
+  (DEMO: fake phones; opted-out/no-consent/ml/fr guests), trip_progress BOARDING.
+  Applied live ×2 idempotent.
+- **F10 sail** (tracking): distance-along-route interpolation (parity with
+  tools simulator), phases BOARDING→CRUISING→APPROACHING→ARRIVED→COMPLETED,
+  `trip.phase.changed` + `boat.approaching` events, trip_progress upserts,
+  pause/resume via demo action. Tools simulator upgraded in parity
+  (progressPct/tripPhase in GPS payloads, phase events, SIGUSR2/SIGCONT
+  pause/resume; on-route + monotonic + phase-sequence tests).
+- **F11 campaigns** (tracking): dual ETA/geofence trigger (auto on
+  APPROACHING + manual demo endpoint), unique(departure,stop) idempotency,
+  consent/quiet-hours/cap gating, MOCK dialler (deterministic hash outcomes,
+  retries ≤2 → SMS fallback rows), signed-webhook handlers, guide
+  responses/summary/wait-grace. Live: sail 100× → COMPLETED in ~24s,
+  auto-campaign (ETA) COMPLETED with ml ANSWERED COMING on retry,
+  fr NO_ANSWER×3 attempts, opted-out/no-consent skips masked correctly;
+  manual trigger STARTED → re-trigger ALREADY_RUNNING; DTMF “2” →
+  NEED_MORE_TIME + guide-visible response + VOICE_RESPONSE alert.
+  (Two live bugs caught+fixed: stop column `name` vs `label` query;
+  consent precedence — booking-level consent wins over stale user opt-out.)
+- **Grafana**: +4 voice panels (calls placed, answered rate, press-1 rate,
+  SMS fallbacks + last campaign duration); metrics from tracking DB gauges.
+- **CI**: integration applies 004 before seed (seed now needs v2.1 tables);
+  validator drift/secret scans already cover v2.1 fixtures.
+- **Submission**: arrival-call sequence diagram, F10/F11 slide (15),
+  Q&A entries (real calls? consent/DND? 200 guests?).
+
+Still NOT VERIFIED: human-narrated video (TTS shipped), LIVE voice provider
+integration (MOCK only by design until a provider is configured),
+consumer-lag exporter is shipped (done), credential alignment done.
+All F1–F11 features are now built in real mode (F8 in Addendum 13).
+
 ## Addendum 14 — Credential alignment + E2E suite (2026-12-13)
 
 Owner-directed continuation (“continue with everything”):

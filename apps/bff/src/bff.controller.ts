@@ -8,6 +8,7 @@ import {
   HttpException,
   OnModuleDestroy,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -345,6 +346,136 @@ export class BffController implements OnModuleDestroy {
   @Post('concierge/query')
   conciergeQuery(@Body() body: Record<string, unknown>) {
     return this.proxy(`${this.waiUrl}/internal/concierge/query`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  @Get('departures/:departureId/route')
+  departureRoute(@Param('departureId') departureId: string) {
+    return this.proxy(`${this.toUrl}/internal/departures/${departureId}/route`);
+  }
+
+  @Get('departures/:departureId/trip')
+  departureTrip(@Param('departureId') departureId: string) {
+    return this.proxy(`${this.toUrl}/internal/departures/${departureId}/trip`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'GUIDE', 'ADMIN')
+  @Put('me/voice-consent')
+  putVoiceConsent(@Req() req: Request & { user: AuthUser }, @Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.cbUrl}/internal/users/${req.user.sub}/voice-consent`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'GUIDE', 'ADMIN')
+  @Get('users/me/voice-preferences')
+  getVoicePreferences(@Req() req: Request & { user: AuthUser }) {
+    return this.proxy(`${this.cbUrl}/internal/users/${req.user.sub}/voice-preferences`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'GUIDE', 'ADMIN')
+  @Patch('users/me/voice-preferences')
+  patchVoicePreferences(@Req() req: Request & { user: AuthUser }, @Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.cbUrl}/internal/users/${req.user.sub}/voice-consent`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
+  }
+
+  @Post('voice/calls/:callId/respond')
+  respondToVoiceCall(
+    @Param('callId') callId: string,
+    @Body() body: Record<string, unknown>,
+    @Headers('x-call-token') callToken: string,
+  ) {
+    return this.proxy(`${this.toUrl}/internal/voice/calls/${callId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, token: callToken ?? '' }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/voice-campaigns')
+  voiceCampaigns() {
+    return this.proxy(`${this.toUrl}/internal/admin/voice-campaigns`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/voice-campaigns/:campaignId')
+  voiceCampaignDetail(@Param('campaignId') campaignId: string) {
+    return this.proxy(`${this.toUrl}/internal/admin/voice-campaigns/${campaignId}`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('admin/voice-campaigns/:campaignId/retry-failed')
+  retryFailedCampaign(@Param('campaignId') campaignId: string) {
+    return this.proxy(`${this.toUrl}/internal/admin/voice-campaigns/${campaignId}/retry-failed`, { method: 'POST' });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GUIDE', 'ADMIN')
+  @Get('guide/departures/:departureId/call-responses')
+  guideCallResponses(@Param('departureId') departureId: string) {
+    return this.proxy(`${this.toUrl}/internal/guide/departures/${departureId}/call-responses`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GUIDE', 'ADMIN')
+  @Get('guide/departures/:departureId/alerts-summary')
+  guideAlertsSummary(@Param('departureId') departureId: string) {
+    return this.proxy(`${this.toUrl}/internal/guide/departures/${departureId}/alerts-summary`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GUIDE', 'ADMIN')
+  @Post('guide/departures/:departureId/wait-grace')
+  waitGrace(@Param('departureId') departureId: string, @Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.toUrl}/internal/guide/departures/${departureId}/wait-grace`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  @Post('webhooks/voice/status')
+  voiceStatusWebhook(@Body() body: Record<string, unknown>, @Headers('x-voice-signature') signature: string) {
+    return this.proxy(`${this.toUrl}/internal/webhooks/voice/status`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, signature: signature ?? '' }),
+    });
+  }
+
+  @Post('webhooks/voice/dtmf')
+  voiceDtmfWebhook(@Body() body: Record<string, unknown>, @Headers('x-voice-signature') signature: string) {
+    return this.proxy(`${this.toUrl}/internal/webhooks/voice/dtmf`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, signature: signature ?? '' }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('demo/sail')
+  demoSail(@Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.toUrl}/internal/demo/sail`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('demo/trigger-arrival-calls')
+  demoTriggerArrivalCalls(@Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.toUrl}/internal/demo/trigger-arrival-calls`, {
       method: 'POST',
       body: JSON.stringify(body),
     });

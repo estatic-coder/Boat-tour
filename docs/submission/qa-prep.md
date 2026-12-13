@@ -40,3 +40,26 @@ private key stays server-side. Rotation via `kid` in the payload.
 **“What would you cut with half a day left?”**
 Cut order is pre-agreed: F9 → F5 → F7 → F8 → F6, then P1 polish. P0 flows
 (book, pickup, weather swap/refund, legacy import) are never faked or cut.
+
+## V2.1 additions
+
+**“Are the arrival calls real?”**
+No — and the product says so. `providerMode` is `MOCK` by default: calls are
+simulated in-process, labelled `SIMULATION` in UI/logs/API, and never return
+a real provider call id. `LIVE` requires the provider integration plus
+`VOICE_LIVE_ENABLED=true` and an allowlist; until a provider is configured
+the system stays MOCK even if the flag is set (with a warning log).
+
+**“What about consent and DND (quiet hours)?”**
+Only booking holders with `voiceCallConsent=true` and a phone on file are
+dialled. Opt-outs and no-consent guests are recorded as
+`OPTED_OUT`/`SKIPPED_NO_CONSENT` and never called; quiet hours (default
+21:00–07:00, configurable) skip unless the departure itself is in the window.
+Phones are encrypted at rest, shown only masked (`+91*****1234`), and deleted
+30 days after the trip.
+
+**“What happens at 200 guests?”**
+Campaigns are capped per campaign and per day, dialled in bounded-concurrency
+batches, and idempotent per (departure, stop) — re-triggers never double-call.
+No-answers retry at most twice, then fall back to SMS/push. The mock dialler
+is deterministic, so load behaviour is testable without telephony spend.

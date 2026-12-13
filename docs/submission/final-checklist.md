@@ -41,6 +41,8 @@ Every item is marked strictly based on observed execution in this session:
 | F7 Guide replacements | **VERIFIED (live)** | Ranked candidates (ml/en 92, fr/en 84 seeded); admin approve reassigns + emits approved event |
 | F5 AI Concierge (read-only) | **VERIFIED (live, SIMULATION)** | Filter parsing + search_tours/get_health_score tools grounded; GEMINI path via OpenRouter when keyed, fallback labelled |
 | F8 Ed25519 offline check-in + sync | **VERIFIED (live)** | v2 tickets issued (QR_V2_ENABLED), bundle kid matches, sync ACCEPTED→DUPLICATE, tampered INVALID_SIGNATURE, online v2 VALID; checkin.synced outbox rows |
+| F10 Boat journey (route/trip/sail) | **VERIFIED (live)** | GeoJSON route endpoint (49pts/12.1km), trip phases BOARDING→COMPLETED via 100× sail, phase+approaching events in outbox |
+| F11 Arrival call blast (MOCK) | **VERIFIED (live, MOCK)** | Auto-campaign on APPROACHING + manual trigger idempotent; ANSWERED/COMING, NO_ANSWER retries→SMS fallback, OPTED_OUT/SKIPPED masked; DTMF NEED_MORE_TIME → guide response + alert |
 | Consumer-lag exporter | **VERIFIED (live)** | Sidecar (node+rpk) serves kafka_consumergroup_lag; Prometheus query returns excursions-connect=0 |
 | V2.1 F10 Boat Journey Animation & F11 Arrival Call Blast (UI) | **VERIFIED (mock mode under CR-011)** | **5 passed (14.7s)** Playwright + Axe (`0` serious/critical); 10/10 V2.1 frontend Vitest tests; `f10-*` & `f11-*` screenshots + `docs/recordings/v2-1-sail-and-calls.webm` (`1.9 MB`); OpenAPI type sync & live backend awaiting Stage 0c (`contracts-v2.1`) |
 | Consolidated completed-work checklist | **VERIFIED (authored)** | `docs/submission/completed-work-checklist.md` (phases 1–9 evidenced; open items unchecked) |

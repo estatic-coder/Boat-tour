@@ -109,7 +109,9 @@
         "speedKmh": { "type": "number", "minimum": 0 },
         "headingDeg": { "type": "number", "minimum": 0, "maximum": 360 },
         "etaMinutes": { "type": "integer", "minimum": 0 },
-        "reportedAt": { "type": "string", "format": "date-time" }
+        "reportedAt": { "type": "string", "format": "date-time" },
+        "progressPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "tripPhase": { "type": "string", "enum": ["BOARDING", "CRUISING", "APPROACHING", "ARRIVED", "COMPLETED"] }
       }
     },
     "BookingCancelledPayload": {

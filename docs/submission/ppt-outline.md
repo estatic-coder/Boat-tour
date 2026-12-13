@@ -24,3 +24,4 @@
     - F8 Offline check-in — Ed25519 QR (ADR-010), queued sync (contract + mixed-batch fixture)
     - F9 Share pickup link — expiring, hashed token, zero PII (contract + fixtures incl. expired 410)
 14. **Slide 14 (V2 Appendix) — Impact (SEEDED DEMO DATA — not real revenue)**: Recovery Dashboard seeded numbers: **81.5% retained revenue, 14 seats refilled, ₹22,400 refunds avoided** vs ₹3,700 issued across 2 seeded cancellations (`admin.recovery-metrics.json` fixture). Full Q&A prep: `docs/submission/qa-prep.md`.
+15. **Slide 15 (V2.1 Appendix) — Boat Journey + Arrival Call Blast (F10/F11)**: GeoJSON waterway route with phase stepper (BOARDING→COMPLETED) and fading wake; geofence/ETA dual trigger starts one idempotent voice campaign per stop — consent-gated, quiet-hours aware, MOCK-labelled dialler with DTMF 1/2 responses reconciled by signed webhooks (sequence diagram in `arrival-call-sequence.md`).

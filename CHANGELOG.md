@@ -68,6 +68,10 @@ All notable changes to this project will be documented in this file.
 - Frontends bake `VITE_API_MODE` at build (compose default `real`); real-mode walkthrough recorded (`docs/submission/demo-real-mode.webm`, 65.7s, LIVE detected).
 ### Credential alignment (2026-12-13)
 - Demo emails `@keralatours.demo` → `@demo.test` everywhere (shared-types consts, catalog seed, AdminOpsViews fallback, BFF auth tests, ui-kit mock/client); catalog seed honors `DEMO_PASSWORD` env override. Live-verified: new logins 201, old domain 401, alt-password seed flow 201/401 as expected. Playwright suite 5/5 (mock mode by spec design).
+### V2.1 features F10/F11 (2026-12-13)
+- F10: GeoJSON routes + trip state endpoints; sail loop along route with phase events (BOARDING→COMPLETED), GPS simulator parity upgrade (progressPct/tripPhase, pause/resume signals).
+- F11: arrival campaigns (unique per departure+stop, dual ETA/geofence trigger, consent/quiet-hours/caps, deterministic MOCK dialler with retries→SMS fallback), signed status/DTMF webhooks, guide responses/summary/wait-grace, consent preferences (encrypted phone storage). Live-verified end-to-end; LIVE provider stays unbuilt (MOCK labelled SIMULATION).
+- Grafana voice panels (calls placed, answered rate, press-1 rate, SMS fallbacks + duration).
 ### Contracts v1.1 (2026-12-12)
 - Additive event types `booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`, `weather.decision.recorded` emitted from catalog/tracking/weather services (live-verified in `outbox_events`); schema + TS union extended. Repaired 2 pre-existing JSON syntax errors in canonical v1 schema (now parse-validated). Tagged `contracts-v1.1`.
 

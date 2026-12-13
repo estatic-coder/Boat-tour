@@ -87,6 +87,7 @@ services:
       QR_V2_ENABLED: ${QR_V2_ENABLED:-0}
       QR_ED25519_PRIVATE_KEY_PEM: ${QR_ED25519_PRIVATE_KEY_PEM:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      PHONE_ENCRYPTION_KEY: ${PHONE_ENCRYPTION_KEY:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://excursions:change_me_postgres_dev@postgres:5432/excursions_db}
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017/excursions_nosql}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
@@ -109,6 +110,9 @@ services:
     environment:
       PORT: 3002
       QR_ED25519_PUBLIC_KEY_PEM: ${QR_ED25519_PUBLIC_KEY_PEM:-}
+      PHONE_ENCRYPTION_KEY: ${PHONE_ENCRYPTION_KEY:-}
+      VOICE_WEBHOOK_SECRET: ${VOICE_WEBHOOK_SECRET:-demo-webhook-secret}
+      VOICE_LIVE_ENABLED: ${VOICE_LIVE_ENABLED:-false}
       DATABASE_URL: ${DATABASE_URL:-postgresql://excursions:change_me_postgres_dev@postgres:5432/excursions_db}
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017/excursions_nosql}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
