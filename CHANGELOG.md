@@ -68,6 +68,9 @@ All notable changes to this project will be documented in this file.
 - Frontends bake `VITE_API_MODE` at build (compose default `real`); real-mode walkthrough recorded (`docs/submission/demo-real-mode.webm`, 65.7s, LIVE detected).
 ### Credential alignment (2026-12-13)
 - Demo emails `@keralatours.demo` → `@demo.test` everywhere (shared-types consts, catalog seed, AdminOpsViews fallback, BFF auth tests, ui-kit mock/client); catalog seed honors `DEMO_PASSWORD` env override. Live-verified: new logins 201, old domain 401, alt-password seed flow 201/401 as expected. Playwright suite 5/5 (mock mode by spec design).
+### Merge: codex/backend-ai integrated (2026-12-13)
+- Merged Codex lane's split-services branch (23 commits) into `master`; only 3 conflicts (docs ×2 unions, ui-kit client union). Post-merge: install/typecheck (52/52 tests) green, root stack rebuilt healthy, demo seeds + serves.
+- `.env.example`: split-stack section (CR-CODEX-013 vars). Split Compose coexists with root stack pending owner cutover; remaining CR-013 endpoint requests tracked open.
 ### V2.1 LIVE voice path + avg-TTA (2026-12-13)
 - LIVE provider dialling behind `VOICE_LIVE_ENABLED` + `VOICE_PROVIDER_URL` (HTTP contract `{to,from,language,bookingId,stopLabel} -> {callId,status,response}`), non-prod allowlist gate, HMAC-verified webhooks for LIVE campaigns; MOCK remains default and labelled SIMULATION. Verified end-to-end against a local stub provider (real call ids recorded; bad-signature DTMF → 403).
 - `duration_seconds` (migration 005) + avg-time-to-answer gauge/panel; verify-live applies migrations 002–005 on clean volumes; demo-story gained sail + auto-campaign beats.

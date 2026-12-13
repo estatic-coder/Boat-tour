@@ -77,7 +77,8 @@ evidence refs in brackets. Unchecked = remaining.
 - [x] Public repo + pushed: github.com/estatic-coder/excursions-platform
 - [x] Tags remote: `contracts-v1`, `contracts-v1.1`, `contracts-v2`
 - [x] GitHub CI green ×4 consecutive runs (latest `49074631885`, 5/5 jobs on F6/F7/F5 commit)
-- [x] Suites: unit 47/47 (at last full local run), typecheck clean, validator green
+- [x] Suites: unit 52/52 (post-merge full run), typecheck clean, validator green
+- [x] `codex/backend-ai` merged into master (3 conflicts resolved as unions; split stack coexists pending cutover decision)
 
 ## Remaining (unchecked — by design, needs owners/you)
 - [x] F8 Ed25519 offline check-in (v2 issuance behind QR_V2_ENABLED, bundle/public-key, batch sync with re-verification; live ACCEPTED/DUPLICATE/TAMPER + online VALID)
