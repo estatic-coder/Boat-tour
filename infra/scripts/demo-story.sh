@@ -58,6 +58,21 @@ echo "$EV" | python3 -c "import sys,json; d=json.load(sys.stdin); assert d.get('
   && pass "weather evaluation decision recorded" || fail "weather evaluation"
 skip "Weather Guard pre-filled swap (F2 endpoint not built yet; preference schema in contracts-v2, seeded prefs in DB)"
 
+echo "== Story 3b: sail Alleppey route (F10) + arrival campaign (F11) =="
+# Demo reset truncates routes (FK cascade) — reapply seed idempotently.
+docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < infra/db/seed.sql >/dev/null 2>&1 || true
+SAIL=$(curl -s -X POST http://localhost:3000/api/v1/demo/sail -H "Authorization: Bearer $AT" -H 'Content-Type: application/json' -d '{"departureId":"44444444-4444-4444-8444-444444444401","speed":100}')
+echo "$SAIL" | grep -q '"started":true' && pass "sail started (100x)" || fail "sail start"
+TRIP=""
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  sleep 3
+  TRIP=$(curl -s http://localhost:3000/api/v1/departures/44444444-4444-4444-8444-444444444401/trip)
+  echo "$TRIP" | grep -q 'COMPLETED' && break
+done
+echo "$TRIP" | grep -q 'COMPLETED' && pass "trip COMPLETED along GeoJSON route" || fail "trip completion"
+CAMP=$(curl -s http://localhost:3000/api/v1/admin/voice-campaigns -H "Authorization: Bearer $AT")
+echo "$CAMP" | grep -q '"providerMode"' && pass "arrival campaign exists (providerMode labelled)" || fail "arrival campaign"
+
 echo "== Story 4: missing-guide alert via clock advance =="
 AL=$(curl -s -X POST http://localhost:3000/api/v1/admin/demo/trigger -H "Authorization: Bearer $AT" \
   -H 'Content-Type: application/json' -d '{"scenario":"ADVANCE_CLOCK_MISSING_GUIDE"}')

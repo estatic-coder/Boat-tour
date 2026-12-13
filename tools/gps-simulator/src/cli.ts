@@ -94,11 +94,25 @@ async function main(): Promise<void> {
   console.error(
     `[gps-simulator] route=${route.id} departure=${departureId} intervalMs=${intervalMs} accelerated=${accelerated} sink=${brokersArg ? 'redpanda' : 'stdout'}`,
   );
+  // Pause/resume: SIGUSR2 pauses virtual progression, SIGCONT resumes.
+  process.on('SIGUSR2', () => {
+    sim.pause();
+    console.error('[gps-simulator] paused (SIGUSR2); send SIGCONT to resume');
+  });
+  process.on('SIGCONT', () => {
+    sim.resume();
+    console.error('[gps-simulator] resumed (SIGCONT)');
+  });
+
   const startedAt = Date.now();
   const elapsed = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
   const result = await sim.run(
     async (event) => {
-      if (brokersArg) console.error(`[gps-simulator] t=${elapsed()} published ${event.type} guideStatus=${event.payload.guideStatus} eta=${event.payload.etaMinutes}min`);
+      if (brokersArg) {
+        const gs = 'guideStatus' in event.payload ? event.payload.guideStatus : '-';
+        const eta = 'etaMinutes' in event.payload ? `${event.payload.etaMinutes}min` : '-';
+        console.error(`[gps-simulator] t=${elapsed()} published ${event.type} guideStatus=${gs} eta=${eta}`);
+      }
       await sink(event);
     },
     { tickMs: intervalMs, maxTicks: ticksArg ? Number(ticksArg) : undefined },

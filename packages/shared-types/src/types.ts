@@ -41,7 +41,13 @@ export type DomainEventType =
   | 'waitlist.offer.accepted'
   | 'guide.replacement.recommended'
   | 'guide.replacement.approved'
-  | 'checkin.synced';
+  | 'checkin.synced'
+  | 'boat.approaching'
+  | 'voice.campaign.started'
+  | 'voice.call.status.changed'
+  | 'voice.call.response.received'
+  | 'voice.campaign.completed'
+  | 'trip.phase.changed';
 
 export interface EventEnvelope<T = Record<string, unknown>> {
   eventId: string;

@@ -223,3 +223,23 @@ New events: `departure.health.changed`, `waitlist.offer.created`,
 `guide.replacement.approved`, `checkin.synced` — all additive on the
 existing envelope (proposal) / v1-style payloads (canonical, at tag time).
 Cut order if time runs short: **F9 → F5 → F7 → F8 → F6** (then P1), never P0.
+
+## 8. V2.1 Boat Journey + Arrival Calls (Stage 0c contracts — pending `contracts-v2.1` tag)
+
+- **F10**: boat follows a GeoJSON `LineString` route (`routes`/`route_stops`),
+  progress = distance-along-route %; phases BOARDING→CRUISING→APPROACHING→
+  ARRIVED→COMPLETED (`trip_progress` + `trip.phase.changed` events); marker
+  bearing + wake trail with interpolation between 3s GPS points;
+  `prefers-reduced-motion` switches to progress bar + jumps. Trip snapshot
+  also rides the existing pickup SSE (`trip.phase.changed`,
+  `boat.approaching`).
+- **F11**: dual trigger (ETA ≤5m OR distance ≤500m, config schema) starts
+  **one** campaign per (departure, stop) — DB unique constraint; calls only
+  `voice_call_consent=true` holders in their preferred language via
+  pre-approved templates; DTMF 1/2 responses reconciled by signed webhooks;
+  retries ≤2 then SMS/push fallback; concurrency + per-campaign/daily caps;
+  provider interface defaults **MOCK** (labelled SIMULATION); LIVE gated by
+  `VOICE_LIVE_ENABLED` + allowlist. Phones encrypted at rest, masked
+  (`+91*****1234`) in every read path, deleted trip+30d.
+- Cut order if short: F11 LIVE provider (keep MOCK) → retries → DTMF →
+  wake effects. Never cut route-following or the mock campaign.

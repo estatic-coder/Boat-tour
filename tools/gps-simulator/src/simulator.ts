@@ -2,6 +2,21 @@ import { randomUUID } from 'node:crypto';
 import { etaMinutes, interpolateRoute, routeLengthM, type RouteWaypoint } from './interpolate.js';
 
 export type GuideStatus = 'NOT_STARTED' | 'EN_ROUTE' | 'ARRIVED';
+export type TripPhase = 'BOARDING' | 'CRUISING' | 'APPROACHING' | 'ARRIVED' | 'COMPLETED';
+
+export interface TripPhaseEvent {
+  id: string;
+  type: 'trip.phase.changed';
+  version: 1;
+  key: string;
+  occurredAt: string;
+  payload: {
+    departureId: string;
+    previousPhase: TripPhase | null;
+    phase: TripPhase;
+    progressPct: number;
+  };
+}
 
 /** Proposal envelope (packages/contracts/events.schema.json). Existing
  *  tracking-ops uses eventId/eventType names - see CR-002. */
@@ -20,6 +35,8 @@ export interface PickupLocationEvent {
     headingDeg: number;
     etaMinutes: number;
     reportedAt: string;
+    progressPct: number;
+    tripPhase: TripPhase;
   };
 }
 
@@ -35,7 +52,8 @@ export interface SimulatorOptions {
   speedMultiplier?: number;
 }
 
-export type EventSink = (event: PickupLocationEvent) => void | Promise<void>;
+export type SimulatorEvent = PickupLocationEvent | TripPhaseEvent;
+export type EventSink = (event: SimulatorEvent) => void | Promise<void>;
 
 /**
  * Stateful route runner. Progress is a pure function of elapsed (virtual)
@@ -46,6 +64,20 @@ export class GpsSimulator {
   private readonly totalLengthM: number;
   private readonly speedKmh: number;
   private readonly ticks: PickupLocationEvent[] = [];
+  private arrivedTicks = 0;
+  private pausedFlag = false;
+
+  pause(): void {
+    this.pausedFlag = true;
+  }
+
+  resume(): void {
+    this.pausedFlag = false;
+  }
+
+  get isPaused(): boolean {
+    return this.pausedFlag;
+  }
 
   constructor(private readonly opts: SimulatorOptions) {
     if (opts.waypoints.length < 2) throw new Error('route needs at least 2 waypoints');
@@ -67,6 +99,17 @@ export class GpsSimulator {
     const point = interpolateRoute(this.opts.waypoints, fraction);
     const guideStatus: GuideStatus =
       elapsedMs < startDelay ? 'NOT_STARTED' : fraction >= 1 ? 'ARRIVED' : 'EN_ROUTE';
+    if (fraction >= 1) this.arrivedTicks += 1;
+    const tripPhase: TripPhase =
+      guideStatus === 'NOT_STARTED'
+        ? 'BOARDING'
+        : fraction >= 1
+          ? this.arrivedTicks >= 2
+            ? 'COMPLETED'
+            : 'ARRIVED'
+          : fraction >= 0.85
+            ? 'APPROACHING'
+            : 'CRUISING';
     const event: PickupLocationEvent = {
       id: randomUUID(),
       type: 'pickup.location.updated',
@@ -83,6 +126,8 @@ export class GpsSimulator {
         etaMinutes:
           guideStatus === 'ARRIVED' ? 0 : etaMinutes(this.totalLengthM - point.distanceM, this.speedKmh),
         reportedAt: now.toISOString(),
+        progressPct: Math.round(fraction * 1000) / 10,
+        tripPhase,
       },
     };
     this.ticks.push(event);
@@ -101,17 +146,40 @@ export class GpsSimulator {
     sink: EventSink,
     opts: { tickMs?: number; maxTicks?: number; startedAt?: number } = {},
   ): Promise<{ ticks: number; finalStatus: GuideStatus }> {
+    void opts.startedAt;
     const tickMs = opts.tickMs ?? 3000;
     const multiplier = this.opts.speedMultiplier ?? 1;
-    const t0 = opts.startedAt ?? Date.now();
     let count = 0;
+    let virtualMs = 0;
+    let lastPhase: TripPhase | null = null;
     for (;;) {
-      const elapsedVirtual = (Date.now() - t0) * multiplier;
-      const event = this.tickAt(elapsedVirtual);
+      if (this.pausedFlag) {
+        await new Promise((r) => setTimeout(r, 200));
+        continue;
+      }
+      const event = this.tickAt(virtualMs);
       await sink(event);
       count += 1;
+      const phase = event.payload.tripPhase;
+      if (phase !== lastPhase) {
+        await sink({
+          id: randomUUID(),
+          type: 'trip.phase.changed',
+          version: 1,
+          key: this.opts.departureId,
+          occurredAt: new Date().toISOString(),
+          payload: {
+            departureId: this.opts.departureId,
+            previousPhase: lastPhase,
+            phase,
+            progressPct: event.payload.progressPct,
+          },
+        });
+        lastPhase = phase;
+      }
       if (opts.maxTicks !== undefined && count >= opts.maxTicks) break;
-      if (event.payload.guideStatus === 'ARRIVED') break;
+      if (phase === 'COMPLETED') break;
+      virtualMs += tickMs * multiplier;
       await new Promise((r) => setTimeout(r, tickMs));
     }
     return { ticks: count, finalStatus: this.ticks[this.ticks.length - 1].payload.guideStatus };

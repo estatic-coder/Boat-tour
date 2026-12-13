@@ -1,0 +1,13 @@
+{
+  "departureId": "99999999-9999-4999-8999-999999999901",
+  "totalCalls": 6,
+  "answered": 2,
+  "coming": 1,
+  "needMoreTime": 1,
+  "noAnswer": 1,
+  "failed": 1,
+  "optedOut": 1,
+  "skippedNoConsent": 1,
+  "skippedQuietHours": 0,
+  "updatedAt": "2026-12-13T10:00:00+05:30"
+}

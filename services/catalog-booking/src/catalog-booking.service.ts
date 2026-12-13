@@ -25,8 +25,14 @@ import {
   StructuredLogger,
   createEventEnvelope,
   createPgPool,
+  derivePublicKeyPem,
+  ed25519KeyId,
   insertOutboxEvent,
+  normalizePem,
+  encryptPhoneE164,
+  maskPhoneE164,
   signQrPayload,
+  signQrPayloadV2,
 } from '@excursions/observability';
 import { compensateSeatsAtomic, decrementSeatsAtomic, seatKey } from './redis-seats.js';
 import { resetAndSeedDemoData } from './seed.js';
@@ -118,6 +124,11 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
   private mongoDb!: Db;
   private readonly outboxRelay = new OutboxRelay(this.pool, this.logger, 'catalog-booking-outbox');
   private readonly qrSecret = process.env.QR_HMAC_SECRET ?? 'change_me_qr_hmac_secret_at_least_32_chars';
+  private readonly ed25519PrivateKey = normalizePem(process.env.QR_ED25519_PRIVATE_KEY_PEM);
+  private readonly ed25519PublicKeyPem: string | undefined = this.ed25519PrivateKey
+    ? derivePublicKeyPem(this.ed25519PrivateKey)
+    : normalizePem(process.env.QR_ED25519_PUBLIC_KEY_PEM);
+  private readonly qrKeyId = this.ed25519PublicKeyPem ? ed25519KeyId(this.ed25519PublicKeyPem) : '';
   private redisCacheHits = 0;
   private redisCacheMisses = 0;
 
@@ -514,6 +525,65 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       statusLabel,
       expiresAt: new Date(r.expires_at).toISOString(),
     };
+  }
+
+  /** F11: read user voice preferences (masked phone only). */
+  async getUserVoicePreferences(userId: string) {
+    const { rows } = await this.pool.query<{
+      voice_call_consent: boolean;
+      phone_masked: string | null;
+      preferred_language: string;
+      consent_at: Date | null;
+      updated_at: Date;
+    }>('SELECT voice_call_consent, phone_masked, preferred_language, consent_at, updated_at FROM user_voice_preferences WHERE user_id = $1', [
+      userId,
+    ]);
+    const r = rows[0];
+    return {
+      userId,
+      voiceCallConsent: r?.voice_call_consent ?? false,
+      phoneE164Masked: r?.phone_masked ?? null,
+      preferredLanguage: r?.preferred_language ?? 'en',
+      consentAt: r?.consent_at ? new Date(r.consent_at).toISOString() : null,
+      updatedAt: r ? new Date(r.updated_at).toISOString() : new Date().toISOString(),
+    };
+  }
+
+  /** F11: upsert voice consent + phone (encrypted) + language for a user. */
+  async upsertUserVoicePreference(params: {
+    userId: string;
+    voiceCallConsent: boolean;
+    phoneE164?: string | null;
+    preferredLanguage?: string;
+  }) {
+    const existing = await this.pool.query<{
+      phone_e164_encrypted: string | null;
+      phone_masked: string | null;
+      preferred_language: string;
+      consent_at: Date | null;
+    }>('SELECT phone_e164_encrypted, phone_masked, preferred_language, consent_at FROM user_voice_preferences WHERE user_id = $1', [
+      params.userId,
+    ]);
+    const prev = existing.rows[0];
+    const encrypted = params.phoneE164
+      ? encryptPhoneE164(params.phoneE164, process.env.PHONE_ENCRYPTION_KEY)
+      : (prev?.phone_e164_encrypted ?? null);
+    const masked = params.phoneE164 ? maskPhoneE164(params.phoneE164) : (prev?.phone_masked ?? null);
+    const language = params.preferredLanguage ?? prev?.preferred_language ?? 'en';
+    const consentAt = params.voiceCallConsent ? new Date() : (prev?.consent_at ?? null);
+    await this.pool.query(
+      `INSERT INTO user_voice_preferences (user_id, phone_e164_encrypted, phone_masked, voice_call_consent, consent_at, preferred_language, updated_at)
+       VALUES ($1,$2,$3,$4,$5,$6,NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         phone_e164_encrypted = EXCLUDED.phone_e164_encrypted,
+         phone_masked = EXCLUDED.phone_masked,
+         voice_call_consent = EXCLUDED.voice_call_consent,
+         consent_at = EXCLUDED.consent_at,
+         preferred_language = EXCLUDED.preferred_language,
+         updated_at = NOW()`,
+      [params.userId, encrypted, masked, params.voiceCallConsent, consentAt ? new Date(consentAt).toISOString() : null, language],
+    );
+    return this.getUserVoicePreferences(params.userId);
   }
 
   private waitlistEntryShape(r: {
@@ -1031,6 +1101,84 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
     return this.guideReplacementShape({ ...rec, status: 'APPROVED' });
   }
 
+  /** F8: sign with Ed25519 when QR_V2_ENABLED=1 and a key is configured; else HMAC v1. */
+  private signTicketQr(params: { ticketId: string; departureId: string; expiresAt: Date; nonce: string }): {
+    qrPayload: string;
+    sig: string;
+  } {
+    if (process.env.QR_V2_ENABLED === '1' && this.ed25519PrivateKey && this.ed25519PublicKeyPem) {
+      const r = signQrPayloadV2(params, this.ed25519PrivateKey, this.qrKeyId);
+      return { qrPayload: r.qrPayload, sig: r.signature };
+    }
+    const r = signQrPayload(params, this.qrSecret);
+    return { qrPayload: r.qrPayload, sig: r.hmacSig };
+  }
+
+  /** F8: current Ed25519 public key (offline verification material). */
+  getPublicKey() {
+    if (!this.ed25519PublicKeyPem) {
+      throw new HttpException('Ed25519 public key not configured', 503);
+    }
+    return { publicKeyPem: this.ed25519PublicKeyPem, keyId: this.qrKeyId, algorithm: 'Ed25519' };
+  }
+
+  /** F8: offline bundle — assigned-departure manifest + public key + expiry. */
+  async getOfflineBundle(params: { userId: string; role: string; guideId?: string; departureId?: string }) {
+    if (!this.ed25519PublicKeyPem) {
+      throw new HttpException('Ed25519 public key not configured', 503);
+    }
+    let guideId = params.guideId;
+    if (!guideId) {
+      const g = await this.pool.query<{ id: string }>('SELECT id FROM guides WHERE user_id = $1', [params.userId]);
+      guideId = g.rows[0]?.id;
+    }
+    if (!guideId) throw new NotFoundException('Guide profile not found for user');
+    const deps = await this.pool.query<{
+      id: string;
+      title: string;
+      starts_at: Date;
+      tour_id: string;
+      pickup_point_name: string;
+      pickup_lat: number;
+      pickup_lng: number;
+    }>(
+      `SELECT d.id, t.title, d.starts_at, t.id AS tour_id, t.pickup_point_name, t.pickup_lat, t.pickup_lng
+       FROM departures d JOIN tours t ON t.id = d.tour_id
+       WHERE d.guide_id = $1 AND d.status = 'SCHEDULED' ${params.departureId ? 'AND d.id = $2' : ''}
+       ORDER BY d.starts_at ASC`,
+      params.departureId ? [guideId, params.departureId] : [guideId],
+    );
+    const manifest = [];
+    for (const d of deps.rows) {
+      const tickets = await this.pool.query<{ ticket_id: string; booking_id: string; seats: number; guest_name: string }>(
+        `SELECT tk.id AS ticket_id, b.id AS booking_id, b.seats, u.full_name AS guest_name
+         FROM tickets tk JOIN bookings b ON b.id = tk.booking_id JOIN users u ON u.id = b.user_id
+         WHERE tk.departure_id = $1 AND tk.status = 'ACTIVE' ORDER BY b.created_at ASC`,
+        [d.id],
+      );
+      manifest.push({
+        departureId: d.id,
+        tourTitle: d.title,
+        startsAt: new Date(d.starts_at).toISOString(),
+        pickupPoint: { id: d.tour_id, name: d.pickup_point_name, lat: d.pickup_lat, lng: d.pickup_lng },
+        tickets: tickets.rows.map((t) => ({
+          ticketId: t.ticket_id,
+          bookingId: t.booking_id,
+          seats: t.seats,
+          guestName: t.guest_name,
+        })),
+      });
+    }
+    return {
+      guideId,
+      expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      publicKeyPem: this.ed25519PublicKeyPem,
+      keyId: this.qrKeyId,
+      algorithm: 'Ed25519',
+      manifest,
+    };
+  }
+
   private async mapBookingRow(client: PoolClient | Pool, bookingId: string): Promise<BookingResponse> {
     const { rows } = await client.query<{
       id: string;
@@ -1065,10 +1213,12 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
         ? {
             ticketId: r.ticket_id,
             departureId: r.departure_id,
-            qrPayload: signQrPayload(
-              { ticketId: r.ticket_id, departureId: r.departure_id, expiresAt: r.expires_at, nonce: r.nonce },
-              this.qrSecret,
-            ).qrPayload,
+            qrPayload: this.signTicketQr({
+              ticketId: r.ticket_id,
+              departureId: r.departure_id,
+              expiresAt: r.expires_at,
+              nonce: r.nonce,
+            }).qrPayload,
             expiresAt: r.expires_at.toISOString(),
             status: r.ticket_status,
           }
@@ -1106,6 +1256,9 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
     paymentMethod: 'MOCK_UPI' | 'MOCK_CARD';
     idempotencyKey: string;
     simulatePaymentFailure?: boolean;
+    phoneE164?: string;
+    preferredLanguage?: string;
+    voiceCallConsent?: boolean;
   }): Promise<BookingResponse> {
     if (!params.idempotencyKey) throw new BadRequestException('Idempotency-Key header is required');
 
@@ -1163,9 +1316,21 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       }
 
       await client.query(
-        `INSERT INTO bookings (id, departure_id, user_id, seats, total_inr, status, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, 'CONFIRMED', $6)`,
-        [bookingId, params.departureId, params.userId, params.seats, totalInr, params.idempotencyKey],
+        `INSERT INTO bookings (id, departure_id, user_id, seats, total_inr, status, idempotency_key,
+           phone_e164_encrypted, voice_call_consent, consent_at, preferred_language)
+         VALUES ($1, $2, $3, $4, $5, 'CONFIRMED', $6, $7, $8, $9, $10)`,
+        [
+          bookingId,
+          params.departureId,
+          params.userId,
+          params.seats,
+          totalInr,
+          params.idempotencyKey,
+          params.phoneE164 ? encryptPhoneE164(params.phoneE164, process.env.PHONE_ENCRYPTION_KEY) : null,
+          params.voiceCallConsent ?? false,
+          params.voiceCallConsent ? new Date().toISOString() : null,
+          params.preferredLanguage ?? null,
+        ],
       );
 
       const paymentRef = `pay_${randomUUID().slice(0, 8)}`;
@@ -1178,10 +1343,7 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       const ticketId = randomUUID();
       const nonce = randomUUID();
       const expiresAt = new Date(dep.ends_at.getTime() + 2 * 3600 * 1000);
-      const { hmacSig } = signQrPayload(
-        { ticketId, departureId: params.departureId, expiresAt, nonce },
-        this.qrSecret,
-      );
+      const { sig: hmacSig } = this.signTicketQr({ ticketId, departureId: params.departureId, expiresAt, nonce });
 
       await client.query(
         `INSERT INTO tickets (id, booking_id, departure_id, nonce, hmac_sig, status, expires_at)
@@ -1382,10 +1544,12 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       const newTicketId = randomUUID();
       const nonce = randomUUID();
       const expiresAt = new Date(depUpd.rows[0].ends_at.getTime() + 2 * 3600 * 1000);
-      const { hmacSig } = signQrPayload(
-        { ticketId: newTicketId, departureId: params.targetDepartureId, expiresAt, nonce },
-        this.qrSecret,
-      );
+      const { sig: hmacSig } = this.signTicketQr({
+        ticketId: newTicketId,
+        departureId: params.targetDepartureId,
+        expiresAt,
+        nonce,
+      });
 
       await client.query(
         `INSERT INTO bookings (id, departure_id, user_id, seats, total_inr, status, idempotency_key, rescheduled_from_booking_id)

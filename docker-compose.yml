@@ -84,6 +84,10 @@ services:
       PORT: 3001
       TRACKING_OPS_URL: http://tracking-ops:3002
       SHARE_BASE_URL: ${SHARE_BASE_URL:-http://localhost:5173}
+      QR_V2_ENABLED: ${QR_V2_ENABLED:-0}
+      QR_ED25519_PRIVATE_KEY_PEM: ${QR_ED25519_PRIVATE_KEY_PEM:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+      PHONE_ENCRYPTION_KEY: ${PHONE_ENCRYPTION_KEY:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://excursions:change_me_postgres_dev@postgres:5432/excursions_db}
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017/excursions_nosql}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
@@ -105,6 +109,12 @@ services:
         PKG_DIR: services/tracking-ops
     environment:
       PORT: 3002
+      QR_ED25519_PUBLIC_KEY_PEM: ${QR_ED25519_PUBLIC_KEY_PEM:-}
+      PHONE_ENCRYPTION_KEY: ${PHONE_ENCRYPTION_KEY:-}
+      VOICE_WEBHOOK_SECRET: ${VOICE_WEBHOOK_SECRET:-demo-webhook-secret}
+      VOICE_LIVE_ENABLED: ${VOICE_LIVE_ENABLED:-false}
+      VOICE_PROVIDER_URL: ${VOICE_PROVIDER_URL:-}
+      VOICE_TEST_ALLOWLIST: ${VOICE_TEST_ALLOWLIST:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://excursions:change_me_postgres_dev@postgres:5432/excursions_db}
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017/excursions_nosql}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
@@ -214,6 +224,8 @@ services:
       args:
         APP_DIR: apps/mfe-tour-search
         PORT: 5174
+        VITE_API_MODE: ${VITE_API_MODE:-mock}
+        VITE_BFF_URL: ${VITE_BFF_URL:-http://localhost:3000/api/v1}
     ports:
       - "5174:5174"
 
@@ -224,6 +236,8 @@ services:
       args:
         APP_DIR: apps/mfe-live-pickup
         PORT: 5175
+        VITE_API_MODE: ${VITE_API_MODE:-mock}
+        VITE_BFF_URL: ${VITE_BFF_URL:-http://localhost:3000/api/v1}
     ports:
       - "5175:5175"
 
@@ -234,6 +248,8 @@ services:
       args:
         APP_DIR: apps/mfe-guide-checkin
         PORT: 5176
+        VITE_API_MODE: ${VITE_API_MODE:-mock}
+        VITE_BFF_URL: ${VITE_BFF_URL:-http://localhost:3000/api/v1}
     ports:
       - "5176:5176"
 
@@ -244,6 +260,11 @@ services:
       args:
         APP_DIR: apps/web-shell
         PORT: 5173
+        VITE_API_MODE: ${VITE_API_MODE:-mock}
+        VITE_BFF_URL: ${VITE_BFF_URL:-http://localhost:3000/api/v1}
+        VITE_MFE_TOUR_SEARCH_URL: ${VITE_MFE_TOUR_SEARCH_URL:-http://localhost:5174/assets/remoteEntry.js}
+        VITE_MFE_LIVE_PICKUP_URL: ${VITE_MFE_LIVE_PICKUP_URL:-http://localhost:5175/assets/remoteEntry.js}
+        VITE_MFE_GUIDE_CHECKIN_URL: ${VITE_MFE_GUIDE_CHECKIN_URL:-http://localhost:5176/assets/remoteEntry.js}
     ports:
       - "5173:5173"
     depends_on:
@@ -274,6 +295,18 @@ services:
       - "8083:8083"
     depends_on:
       postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  lag-exporter:
+    build:
+      context: ./infra/monitoring/lag-exporter
+    profiles: ["monitoring"]
+    environment:
+      RPK_KAFKA_BROKERS: redpanda:9092
+      LAG_EXPORTER_PORT: 9101
+    ports:
+      - "9101:9101"
+    depends_on:
       redpanda: { condition: service_healthy }
 
   prometheus:

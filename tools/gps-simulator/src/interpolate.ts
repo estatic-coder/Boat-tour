@@ -90,6 +90,31 @@ export function interpolateRoute(waypoints: RouteWaypoint[], fraction: number): 
   };
 }
 
+/** Minimum distance (m) from a point to the route polyline (segments). */
+export function distanceToRouteM(point: LatLng, waypoints: RouteWaypoint[]): number {
+  if (waypoints.length === 0) return Number.POSITIVE_INFINITY;
+  if (waypoints.length === 1) return haversineM(point, waypoints[0]);
+  const kx = Math.cos(((point.lat * Math.PI) / 180)) * 111320;
+  const ky = 110540;
+  const px = point.lng * kx;
+  const py = point.lat * ky;
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 1; i < waypoints.length; i += 1) {
+    const ax = waypoints[i - 1].lng * kx;
+    const ay = waypoints[i - 1].lat * ky;
+    const bx = waypoints[i].lng * kx;
+    const by = waypoints[i].lat * ky;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / len2));
+    const cx = ax + dx * t;
+    const cy = ay + dy * t;
+    best = Math.min(best, Math.hypot(px - cx, py - cy));
+  }
+  return best;
+}
+
 /** ETA in whole minutes from remaining distance at a constant speed. */
 export function etaMinutes(remainingM: number, speedKmh: number): number {
   if (remainingM <= 0) return 0;

@@ -33,7 +33,8 @@ evidence refs in brackets. Unchecked = remaining.
 - [x] GPS publish→Redpanda→`rpk` consume (offsets 0/1, ~3.006s apart) [live]
 - [x] Monitoring live (Prometheus/Grafana healthy); Debezium CDC real `cdc.public.tours` event consumed [live]
 - [x] Playwright E2E 2/2 (WF1 book+QR, WF3 rain) after selector alignment; 3 real screenshots [live]
-- [x] `make verify-live` clean-slate **ALL 8 STEPS PASS** (found+fixed env-leak, producer hang, seed ordering) [exit 0]
+- [x] `make verify-live` clean-slate **ALL 8 STEPS PASS** (found+fixed env-leak, producer hang, seed ordering, migration sequencing, credential order) [exit 0, re-verified after alignment]
+- [x] Real-mode UI recording (`docs/submission/demo-real-mode.webm`, 65.7s, LIVE BFF detected; frontend builds bake VITE_API_MODE=real by default)
 - [x] Automated demo videos: silent WF1+WF3 WebM (33.5s) + TTS-narrated MP4 (3m16s, ffprobe-checked)
 
 ## 4. Security hardening (scans executed locally + in CI)
@@ -76,11 +77,13 @@ evidence refs in brackets. Unchecked = remaining.
 - [x] Public repo + pushed: github.com/estatic-coder/excursions-platform
 - [x] Tags remote: `contracts-v1`, `contracts-v1.1`, `contracts-v2`
 - [x] GitHub CI green ×4 consecutive runs (latest `49074631885`, 5/5 jobs on F6/F7/F5 commit)
-- [x] Suites: unit 47/47 (at last full local run), typecheck clean, validator green
+- [x] Suites: unit 52/52 (post-merge full run), typecheck clean, validator green
+- [x] `codex/backend-ai` merged into master (3 conflicts resolved as unions; split stack coexists pending cutover decision)
 
 ## Remaining (unchecked — by design, needs owners/you)
-- [ ] F8 Ed25519 offline check-in build (bundle/sync endpoints, ticket issuance switch, device verify)
+- [x] F8 Ed25519 offline check-in (v2 issuance behind QR_V2_ENABLED, bundle/public-key, batch sync with re-verification; live ACCEPTED/DUPLICATE/TAMPER + online VALID)
+- [x] F11 LIVE provider path (gated HTTP dialler + allowlist + HMAC webhooks; stub-provider verified end-to-end, MOCK remains default)
 - [ ] Human-narrated 3–4 min demo video (TTS + silent recordings exist)
-- [ ] Consumer-lag exporter deployment (panel documented no-data)
-- [ ] Credential alignment `@demo.test`/`DEMO_PASSWORD` (multi-lane hardcoded emails — coordinated change)
+- [x] Consumer-lag exporter (sidecar node+rpk serving kafka_consumergroup_lag; Prometheus query verified live)
+- [x] Credential alignment `@demo.test` + `DEMO_PASSWORD` seed env (all 15 hardcoded sites updated; live-verified new/old/alt-password logins)
 - [ ] CR-009 follow-ups beyond v2 tag (feature builds F1–F9 UI completion by frontend lane)

@@ -28,7 +28,13 @@
             "waitlist.offer.accepted",
             "guide.replacement.recommended",
             "guide.replacement.approved",
-            "checkin.synced"
+            "checkin.synced",
+            "boat.approaching",
+            "voice.campaign.started",
+            "voice.call.status.changed",
+            "voice.call.response.received",
+            "voice.campaign.completed",
+            "trip.phase.changed"
           ]
         },
         "version": { "type": "integer", "minimum": 1, "default": 1 },
@@ -121,7 +127,9 @@
         "speedKmh": { "type": "number", "minimum": 0 },
         "headingDeg": { "type": "number", "minimum": 0, "maximum": 360 },
         "etaMinutes": { "type": "integer", "minimum": 0 },
-        "reportedAt": { "type": "string", "format": "date-time" }
+        "reportedAt": { "type": "string", "format": "date-time" },
+        "progressPct": { "type": "number", "minimum": 0, "maximum": 100 },
+        "tripPhase": { "type": "string", "enum": ["BOARDING", "CRUISING", "APPROACHING", "ARRIVED", "COMPLETED"] }
       },
       "additionalProperties": false
     },
@@ -230,6 +238,76 @@
         "syncedAt": { "type": "string", "format": "date-time" }
       },
       "additionalProperties": false
+    },
+    "BoatApproachingPayload": {
+      "type": "object",
+      "required": ["departureId", "stopId", "etaSeconds", "distanceRemainingM"],
+      "properties": {
+        "departureId": { "type": "string", "format": "uuid" },
+        "stopId": { "type": "string", "format": "uuid" },
+        "etaSeconds": { "type": "integer", "minimum": 0 },
+        "distanceRemainingM": { "type": "number", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "VoiceCampaignStartedPayload": {
+      "type": "object",
+      "required": ["campaignId", "departureId", "stopId", "triggerReason", "providerMode", "totalCalls"],
+      "properties": {
+        "campaignId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "stopId": { "type": "string", "format": "uuid" },
+        "triggerReason": { "type": "string", "enum": ["ETA", "GEOFENCE", "MANUAL"] },
+        "providerMode": { "type": "string", "enum": ["MOCK", "LIVE"] },
+        "totalCalls": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "VoiceCallStatusChangedPayload": {
+      "type": "object",
+      "required": ["callId", "campaignId", "status", "attempts"],
+      "properties": {
+        "callId": { "type": "string", "format": "uuid" },
+        "campaignId": { "type": "string", "format": "uuid" },
+        "status": { "type": "string", "enum": ["QUEUED", "RINGING", "ANSWERED", "NO_ANSWER", "BUSY", "FAILED", "OPTED_OUT", "SKIPPED_NO_CONSENT", "SKIPPED_QUIET_HOURS"] },
+        "attempts": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "VoiceCallResponseReceivedPayload": {
+      "type": "object",
+      "required": ["callId", "campaignId", "response"],
+      "properties": {
+        "callId": { "type": "string", "format": "uuid" },
+        "campaignId": { "type": "string", "format": "uuid" },
+        "response": { "type": "string", "enum": ["COMING", "NEED_MORE_TIME"] }
+      },
+      "additionalProperties": false
+    },
+    "VoiceCampaignCompletedPayload": {
+      "type": "object",
+      "required": ["campaignId", "departureId", "stopId", "answeredCount", "noAnswerCount", "failedCount", "skippedCount"],
+      "properties": {
+        "campaignId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "stopId": { "type": "string", "format": "uuid" },
+        "answeredCount": { "type": "integer", "minimum": 0 },
+        "noAnswerCount": { "type": "integer", "minimum": 0 },
+        "failedCount": { "type": "integer", "minimum": 0 },
+        "skippedCount": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "TripPhaseChangedPayload": {
+      "type": "object",
+      "required": ["departureId", "phase", "progressPct"],
+      "properties": {
+        "departureId": { "type": "string", "format": "uuid" },
+        "previousPhase": { "type": ["string", "null"], "enum": ["BOARDING", "CRUISING", "APPROACHING", "ARRIVED", "COMPLETED", null] },
+        "phase": { "type": "string", "enum": ["BOARDING", "CRUISING", "APPROACHING", "ARRIVED", "COMPLETED"] },
+        "progressPct": { "type": "number", "minimum": 0, "maximum": 100 }
+      },
+      "additionalProperties": false
     }
   },
   "oneOf": [
@@ -248,6 +326,12 @@
     { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "waitlist.offer.accepted" }, "payload": { "$ref": "#/$defs/WaitlistOfferAcceptedPayload" } } }] },
     { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "guide.replacement.recommended" }, "payload": { "$ref": "#/$defs/GuideReplacementRecommendedPayload" } } }] },
     { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "guide.replacement.approved" }, "payload": { "$ref": "#/$defs/GuideReplacementApprovedPayload" } } }] },
-    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "checkin.synced" }, "payload": { "$ref": "#/$defs/CheckinSyncedPayload" } } }] }
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "checkin.synced" }, "payload": { "$ref": "#/$defs/CheckinSyncedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "boat.approaching" }, "payload": { "$ref": "#/$defs/BoatApproachingPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "voice.campaign.started" }, "payload": { "$ref": "#/$defs/VoiceCampaignStartedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "voice.call.status.changed" }, "payload": { "$ref": "#/$defs/VoiceCallStatusChangedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "voice.call.response.received" }, "payload": { "$ref": "#/$defs/VoiceCallResponseReceivedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "voice.campaign.completed" }, "payload": { "$ref": "#/$defs/VoiceCampaignCompletedPayload" } } }] },
+    { "allOf": [{ "$ref": "#/$defs/EventEnvelope" }, { "properties": { "type": { "const": "trip.phase.changed" }, "payload": { "$ref": "#/$defs/TripPhaseChangedPayload" } } }] }
   ]
 }

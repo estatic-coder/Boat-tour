@@ -1,0 +1,14 @@
+{
+  "departureId": "99999999-9999-4999-8999-999999999901",
+  "phase": "CRUISING",
+  "progressPct": 45.0,
+  "etaSeconds": 1113,
+  "distanceRemainingM": 6675.6,
+  "currentStopId": "13131313-1313-4131-8131-131313131302",
+  "boatPosition": {
+    "lat": 9.515986,
+    "lng": 76.376055,
+    "bearingDeg": 45.3
+  },
+  "updatedAt": "2026-12-13T10:00:00+05:30"
+}

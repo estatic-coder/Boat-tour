@@ -85,6 +85,8 @@ jobs:
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/001_init.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/002_prompt_tables.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/003_v2_tables.sql
+          PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/004_v21_tables.sql
+          PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/005_voice_duration.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/seed.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/seed.sql
       - name: Verify seeded decision hash chain (DB)

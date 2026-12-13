@@ -1,6 +1,14 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { DEMO_IDS } from '@excursions/shared-types';
-import { signQrPayload, verifyQrPayload } from '@excursions/observability';
+import {
+  derivePublicKeyPem,
+  ed25519KeyId,
+  signQrPayload,
+  signQrPayloadV2,
+  verifyQrPayload,
+  verifyQrPayloadV2,
+} from '@excursions/observability';
 import { compensateSeatsAtomic, decrementSeatsAtomic } from '../src/redis-seats.js';
 import { CatalogBookingService, hashShareToken, rankAlternativeDepartures } from '../src/catalog-booking.service.js';
 
@@ -318,5 +326,37 @@ describe('V2 F6/F7: waitlist + guide replacement scoring/approval', () => {
     const out = await svc.approveGuideReplacement({ departureId: 'd1', recommendationId: 'r1', actorId: 'a1', role: 'ADMIN' });
     expect(out.status).toBe('APPROVED');
     expect(sqls.some((s) => s.includes('UPDATE departures SET guide_id'))).toBe(true);
+  });
+});
+
+describe('V2 F8: Ed25519 QR v2 sign/verify', () => {
+  it('roundtrips v2 payloads and rejects tampering/wrong departure', () => {
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
+    const pubPem = publicKey.export({ type: 'spki', format: 'pem' }) as string;
+    expect(derivePublicKeyPem(privPem)).toContain('BEGIN PUBLIC KEY');
+    const kid = ed25519KeyId(pubPem);
+    expect(kid).toMatch(/^[0-9a-f]{16}$/);
+    const expiresAt = new Date(Date.now() + 3600_000);
+    const { qrPayload } = signQrPayloadV2(
+      { ticketId: 't1', departureId: 'd1', expiresAt, nonce: 'n1' },
+      privPem,
+      kid,
+    );
+    const decoded = JSON.parse(Buffer.from(qrPayload, 'base64url').toString('utf8')) as { v: number; kid: string };
+    expect(decoded.v).toBe(2);
+    expect(decoded.kid).toBe(kid);
+    expect(verifyQrPayloadV2(qrPayload, 'd1', pubPem).valid).toBe(true);
+    expect(verifyQrPayloadV2(qrPayload, 'other-dep', pubPem)).toMatchObject({ valid: false, reason: 'WRONG_DEPARTURE' });
+    const tampered = Buffer.from(
+      JSON.stringify({ ...decoded, s: `${decoded.kid}tampered` }),
+      'utf8',
+    ).toString('base64url');
+    // tamper the signature field itself, not kid
+    const obj = JSON.parse(Buffer.from(qrPayload, 'base64url').toString('utf8')) as Record<string, unknown>;
+    obj.s = `${String(obj.s).slice(0, -2)}AA`;
+    const tampered2 = Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+    expect(verifyQrPayloadV2(tampered, 'd1', pubPem).valid).toBe(false);
+    expect(verifyQrPayloadV2(tampered2, 'd1', pubPem).valid).toBe(false);
   });
 });

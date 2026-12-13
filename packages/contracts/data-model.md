@@ -277,7 +277,7 @@ recomputation; receipts expose `chainValid` computed at read time.
   the issuing service (catalog-booking). Never in fixtures/logs/repos.
 - **Public key**: distributed via `GET /guide/offline-bundle` and
   `GET /tickets/public-key` (SPKI PEM). `kid` = first 16 hex chars of
-  `SHA-256(publicKeyPem)`. Guide devices verify offline; server re-verifies
+  `SHA-256(trimmed publicKeyPem)` (trimming makes env/derived/file PEMs agree). Guide devices verify offline; server re-verifies
   signature + single-use transactionally on POST `/guide/checkins/sync`.
 - **Rotation**: publish new pubkey+kid (both endpoints), issue new tickets
   with new kid, accept old kid during overlap window, then retire.
@@ -293,3 +293,57 @@ recomputation; receipts expose `chainValid` computed at read time.
 - Concierge tools are read-only (`search_tours`, `get_health_score`); no
   booking/cancellation mutations reachable from `/concierge/query`.
 - Offline queue log stores outcomes + device timestamps only, no GPS.
+
+## 6. V2.1 additions (Stage 0c proposal — pending `contracts-v2.1` approval)
+
+### 6.1 Route + trip tables (F10)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `routes` | `id` PK, `tour_id` FK nullable, `departure_id` FK nullable, `geojson` jsonb (LineString), `total_distance_m` numeric, `created_at` | Exactly one of tour/departure scope (CHECK). GeoJSON demo geometry labelled as such in UI when seeded. |
+| `route_stops` | `id` PK, `route_id` FK, `position` int, `name`, `lat`, `lng`, `distance_along_m`, `kind` (`PICKUP`\|`WAYPOINT`\|`DOCK`), `grace_minutes` int default 0 | Ordered by `distance_along_m`; unique(route_id, position). |
+| `trip_progress` | `departure_id` PK/FK, `phase` (`BOARDING`\|`CRUISING`\|`APPROACHING`\|`ARRIVED`\|`COMPLETED`), `progress_pct`, `distance_remaining_m`, `current_stop_id` FK nullable, `boat_lat`, `boat_lng`, `bearing_deg`, `updated_at` | Latest snapshot per departure; history via `trip.phase.changed` events + outbox. |
+
+```mermaid
+erDiagram
+    TOURS ||--o{ ROUTES : "has (tour scope)"
+    DEPARTURES ||--o{ ROUTES : "has (departure scope)"
+    ROUTES ||--o{ ROUTE_STOPS : "ordered stops"
+    DEPARTURES ||--o| TRIP_PROGRESS : "live state"
+    DEPARTURES ||--o{ VOICE_CAMPAIGNS : "triggers"
+    ROUTE_STOPS ||--o{ VOICE_CAMPAIGNS : "per stop"
+    VOICE_CAMPAIGNS ||--o{ VOICE_CALLS : "dials"
+    BOOKINGS ||--o{ VOICE_CALLS : "called for"
+    BOOKINGS ||--o| WEATHER_GUARD_PREFERENCES : "guard pref (v2)"
+    DEPARTURES ||--o{ GUIDE_REPLACEMENT_RECOMMENDATIONS : "candidates (v2)"
+```
+
+### 6.2 Voice campaign tables (F11)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `voice_campaigns` | `id` PK, `departure_id` FK, `stop_id` FK, `status` (`IN_PROGRESS`\|`COMPLETED`\|`FAILED`), `trigger_reason` (`ETA`\|`GEOFENCE`\|`MANUAL`), `provider_mode` (`MOCK`\|`LIVE`), `started_at`, `completed_at`, `total_calls` | **UNIQUE (departure_id, stop_id)** — one campaign per stop; re-triggers return the existing row (idempotency). |
+| `voice_calls` | `id` PK, `campaign_id` FK, `booking_id` FK, `phone_e164_encrypted` (ciphertext; never plaintext at rest), `phone_masked` (`+91*****1234` display form), `language`, `status` (CallStatus enum), `attempts`, `response` (CallResponse), `provider_call_id` nullable, `error` nullable, `created_at`, `updated_at` | Unique (campaign_id, booking_id). Masked form is the only phone representation in API/logs/events. |
+| `voice_templates` | `id` PK, `language`, `key` (e.g. `arrival_eta`), `text` (with `{{firstName}} {{tour}} {{stop}} {{etaMinutes}}` vars), `version`, `approved_at` | Pre-approved texts only; LLM may draft translations offline, never sends free-form text to phones. Unique (language, key, version). |
+
+### 6.3 Bookings additions (F11 consent)
+
+`phone_e164_encrypted` (AES-GCM ciphertext; key from env `PHONE_ENCRYPTION_KEY`, server-side only),
+`voice_call_consent` boolean default false, `consent_at` timestamptz nullable,
+`preferred_language` (`en`\|`ml`\|`hi`\|`fr`) nullable.
+Consent changes (`PUT /me/voice-consent`) update all future bookings for the user + set `consent_at`.
+
+### 6.4 Retention + privacy (F11)
+
+- **Phone deletion**: `phone_e164_encrypted` nulled by retention job at
+  `trip_completed_at + 30 days` (audit-safe: masked form retained in call log).
+- Quiet hours (default 21:00–07:00 local) skip unless the departure itself is
+  inside the window; opt-outs (`OPTED_OUT`) never dialled; no-consent →
+  `SKIPPED_NO_CONSENT` (SMS/push fallback instead).
+- LIVE cost safety: requires `VOICE_LIVE_ENABLED=true`, non-prod allowlist
+  `VOICE_TEST_ALLOWLIST` (E.164 comma list), `perCampaignCallCap` +
+  `dailyCallCap` from `voice-arrival-config.schema.json`; anything else is
+  `MOCK` and labelled `SIMULATION`.
+- Webhook signatures: HMAC-SHA256 over raw body with `VOICE_WEBHOOK_SECRET`
+  (header `x-voice-signature`); badge `provider_mode` flows into every
+  campaign/call row so mock vs real is always auditable.

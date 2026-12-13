@@ -41,6 +41,11 @@ else
 fi
 
 echo "== 3. SQL seed x2 idempotency + warm-up =="
+# Entrypoint init.sql is migration 001 only; apply 002/003 explicitly so the
+# v2 seed section (waitlist/hash-chain/share tables) exists on clean volumes.
+for f in infra/db/migrations/002_prompt_tables.sql infra/db/migrations/003_v2_tables.sql infra/db/migrations/004_v21_tables.sql infra/db/migrations/005_voice_duration.sql; do
+  docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$f" >/dev/null 2>&1 || true
+done
 seed_once() {
   docker compose exec -T postgres sh -c "psql -v ON_ERROR_STOP=1 -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\"" < infra/db/seed.sql
 }
@@ -76,7 +81,7 @@ if curl -sf http://localhost:3000/api/v1/health >/dev/null; then pass "BFF healt
 
 echo "== 5. Legacy flow (valid import, malformed dead-letter, resent ignored) =="
 TOKEN=""
-for CREDS in "admin@keralatours.demo:DemoAdmin!2026" "admin@demo.test:DemoAdmin!2026"; do
+for CREDS in "admin@demo.test:${DEMO_PASSWORD:-DemoAdmin!2026}" "admin@keralatours.demo:DemoAdmin!2026"; do
   E="${CREDS%%:*}"; P="${CREDS#*:}"
   TOKEN=$(printf '{"email":"%s","password":"%s"}' "$E" "$P" | curl -s -X POST http://localhost:3000/api/v1/auth/login -H 'Content-Type: application/json' -d @- | python3 -c "import sys,json;print(json.load(sys.stdin).get('accessToken',''))" 2>/dev/null || true)
   [ -n "$TOKEN" ] && break

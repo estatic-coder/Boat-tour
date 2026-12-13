@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kerala Excursions Platform - BFF API (Stage 0 + Stage 0b v2 proposal)
-  version: 2.0.0-proposal.0
+  version: 2.1.0-proposal.0
   description: >
     PROPOSAL pending owner approval (docs/contract-requests.md). Canonical contract
     per prompt shared block: REST under /api/v1 on the BFF, SSE at
@@ -171,6 +171,15 @@ components:
         departureId: { type: string, format: uuid }
         seats: { type: integer, minimum: 1, maximum: 8 }
         paymentMethod: { type: string, enum: [MOCK_UPI, MOCK_CARD] }
+        phoneE164:
+          type: string
+          pattern: ^\+[1-9]\d{7,14}$
+          description: Stored encrypted at rest; never returned unmasked except to the booking owner. Optional — booking succeeds without it.
+        preferredLanguage: { $ref: '#/components/schemas/LanguageCode' }
+        voiceCallConsent:
+          type: boolean
+          default: false
+          description: Only calls with true are dialled (F11); absence/false = SKIPPED_NO_CONSENT.
     RescheduleBookingRequest:
       type: object
       required: [targetDepartureId]
@@ -313,6 +322,24 @@ components:
         confirmedArrivalAt: { type: string, format: date-time, nullable: true }
         etaMinutes: { type: integer, nullable: true }
         updatedAt: { type: string, format: date-time }
+        routeGeometry:
+          type: object
+          nullable: true
+          description: CR-011 F10 extension — GeoJSON LineString waterway route.
+          properties:
+            type: { type: string, enum: [LineString] }
+            coordinates:
+              type: array
+              items: { type: array, items: { type: number }, minItems: 2, maxItems: 2 }
+        stops:
+          type: array
+          nullable: true
+          items: { $ref: '#/components/schemas/RouteStop' }
+        tripPhase: { $ref: '#/components/schemas/TripPhase', nullable: true }
+        progressPct: { type: number, minimum: 0, maximum: 100, nullable: true }
+        distanceRemainingMeters: { type: number, minimum: 0, nullable: true }
+        totalDistanceMeters: { type: number, minimum: 0, nullable: true }
+        durationSeconds: { type: integer, minimum: 0, nullable: true }
     DemoResetResponse:
       type: object
       required: [reset, seededCounts]
@@ -582,6 +609,220 @@ components:
         statusLabel: { type: string, example: Guide en route — pickup in about 12 minutes }
         expiresAt: { type: string, format: date-time }
         description: Read-only, zero PII: no names, emails, phones, booking refs beyond departure.
+    TripPhase:
+      type: string
+      enum: [BOARDING, CRUISING, APPROACHING, ARRIVED, COMPLETED]
+    CallStatus:
+      type: string
+      enum: [QUEUED, RINGING, ANSWERED, NO_ANSWER, BUSY, FAILED, OPTED_OUT, SKIPPED_NO_CONSENT, SKIPPED_QUIET_HOURS]
+    CallResponse:
+      type: string
+      enum: [COMING, NEED_MORE_TIME, NONE]
+    VoiceProviderMode:
+      type: string
+      enum: [MOCK, LIVE]
+      description: MOCK = no real calls (labelled SIMULATION in UI/logs/responses). LIVE only when VOICE_LIVE_ENABLED=true and provider returns a call id.
+    RouteStop:
+      type: object
+      required: [id, label, kind, lat, lng, distanceAlongM]
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string }
+        kind: { type: string, enum: [PICKUP, WAYPOINT, DOCK] }
+        lat: { type: number }
+        lng: { type: number }
+        distanceAlongM: { type: number, minimum: 0 }
+    DepartureRoute:
+      type: object
+      required: [departureId, geojson, totalDistanceM, stops]
+      properties:
+        departureId: { type: string, format: uuid }
+        routeId: { type: string, format: uuid }
+        geojson:
+          type: object
+          required: [type, coordinates]
+          properties:
+            type: { type: string, enum: [LineString] }
+            coordinates:
+              type: array
+              minItems: 2
+              items: { type: array, items: { type: number }, minItems: 2, maxItems: 2 }
+        totalDistanceM: { type: number, minimum: 0 }
+        stops:
+          type: array
+          items: { $ref: '#/components/schemas/RouteStop' }
+    BoatPosition:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: { type: number }
+        lng: { type: number }
+        bearingDeg: { type: number, minimum: 0, maximum: 360 }
+    DepartureTrip:
+      type: object
+      required: [departureId, phase, progressPct, etaSeconds, distanceRemainingM, boatPosition]
+      properties:
+        departureId: { type: string, format: uuid }
+        phase: { $ref: '#/components/schemas/TripPhase' }
+        progressPct: { type: number, minimum: 0, maximum: 100 }
+        etaSeconds: { type: integer, minimum: 0 }
+        distanceRemainingM: { type: number, minimum: 0 }
+        currentStopId: { type: string, nullable: true }
+        boatPosition: { $ref: '#/components/schemas/BoatPosition' }
+        updatedAt: { type: string, format: date-time }
+    PutVoiceConsentRequest:
+      type: object
+      required: [voiceCallConsent]
+      properties:
+        voiceCallConsent: { type: boolean }
+        phoneE164:
+          type: string
+          pattern: ^\+[1-9]\d{7,14}$
+          nullable: true
+        preferredLanguage: { $ref: '#/components/schemas/LanguageCode' }
+    VoicePreferences:
+      type: object
+      required: [userId, voiceCallConsent, preferredLanguage]
+      properties:
+        userId: { type: string, format: uuid }
+        voiceCallConsent: { type: boolean }
+        phoneE164Masked: { type: string, nullable: true, example: +91*****1007 }
+        preferredLanguage: { $ref: '#/components/schemas/LanguageCode' }
+        consentAt: { type: string, format: date-time, nullable: true }
+        updatedAt: { type: string, format: date-time }
+    VoiceCampaign:
+      type: object
+      required: [id, departureId, stopId, status, providerMode, startedAt]
+      properties:
+        id: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        stopId: { type: string, format: uuid }
+        status: { type: string, enum: [IN_PROGRESS, COMPLETED, FAILED] }
+        triggerReason: { type: string, enum: [ETA, GEOFENCE, MANUAL] }
+        providerMode: { $ref: '#/components/schemas/VoiceProviderMode' }
+        mode: { $ref: '#/components/schemas/VoiceProviderMode', description: CR-011 alias of providerMode. }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time, nullable: true }
+        totalCalls: { type: integer, minimum: 0 }
+    VoiceCall:
+      type: object
+      required: [id, campaignId, bookingId, phoneMasked, language, status, attempts, response]
+      properties:
+        id: { type: string, format: uuid }
+        campaignId: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        phoneMasked: { type: string, example: +91*****1001 }
+        language: { $ref: '#/components/schemas/LanguageCode' }
+        status: { $ref: '#/components/schemas/CallStatus' }
+        attempts: { type: integer, minimum: 0, maximum: 3 }
+        response: { $ref: '#/components/schemas/CallResponse' }
+        providerCallId: { type: string, nullable: true, description: Present only in LIVE mode with a real provider id. }
+        error: { type: string, nullable: true }
+    VoiceCampaignDetail:
+      type: object
+      required: [campaign, calls]
+      properties:
+        campaign: { $ref: '#/components/schemas/VoiceCampaign' }
+        calls:
+          type: array
+          items: { $ref: '#/components/schemas/VoiceCall' }
+        templatePreview:
+          type: object
+          additionalProperties: { type: string }
+          description: Localized pre-approved template texts (variables substituted) per language. LLM never sends free-form text.
+    RetryFailedResponse:
+      type: object
+      required: [campaignId, retriedCount]
+      properties:
+        campaignId: { type: string, format: uuid }
+        retriedCount: { type: integer, minimum: 0 }
+        skippedCount: { type: integer, minimum: 0 }
+    GuideCallResponse:
+      type: object
+      required: [bookingId, response, respondedAt]
+      properties:
+        bookingId: { type: string, format: uuid }
+        guestFirstName: { type: string, nullable: true }
+        response: { $ref: '#/components/schemas/CallResponse' }
+        seats: { type: integer }
+        respondedAt: { type: string, format: date-time }
+    GuideAlertsSummary:
+      type: object
+      required: [departureId, totalCalls, answered, coming, needMoreTime]
+      properties:
+        departureId: { type: string, format: uuid }
+        totalCalls: { type: integer, minimum: 0 }
+        answered: { type: integer, minimum: 0 }
+        coming: { type: integer, minimum: 0 }
+        needMoreTime: { type: integer, minimum: 0 }
+        noAnswer: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+        optedOut: { type: integer, minimum: 0 }
+        skippedNoConsent: { type: integer, minimum: 0 }
+        skippedQuietHours: { type: integer, minimum: 0 }
+        updatedAt: { type: string, format: date-time }
+    WaitGraceRequest:
+      type: object
+      required: [stopId, graceMinutes]
+      properties:
+        stopId: { type: string, format: uuid }
+        graceMinutes: { type: integer, minimum: 1, maximum: 120 }
+    WaitGraceResponse:
+      type: object
+      required: [departureId, stopId, graceMinutes]
+      properties:
+        departureId: { type: string, format: uuid }
+        stopId: { type: string, format: uuid }
+        graceMinutes: { type: integer, minimum: 0 }
+        expiresAt: { type: string, format: date-time }
+    VoiceStatusWebhook:
+      type: object
+      required: [providerCallId, status]
+      properties:
+        providerCallId: { type: string }
+        status: { $ref: '#/components/schemas/CallStatus' }
+        answeredAt: { type: string, format: date-time }
+        durationSeconds: { type: integer, minimum: 0 }
+        signature: { type: string, description: Provider HMAC signature over raw body; verified server-side (401 on mismatch). }
+    VoiceDtmfWebhook:
+      type: object
+      required: [providerCallId, digits]
+      properties:
+        providerCallId: { type: string }
+        digits: { type: string, enum: ['1', '2'], description: 1 = COMING, 2 = NEED_MORE_TIME. }
+        receivedAt: { type: string, format: date-time }
+        signature: { type: string }
+    RespondCallRequest:
+      type: object
+      required: [response]
+      properties:
+        response: { type: string, enum: [COMING, NEED_MORE_TIME] }
+    DemoSailRequest:
+      type: object
+      required: [departureId]
+      properties:
+        departureId: { type: string, format: uuid }
+        speed: { type: integer, enum: [1, 5, 10], default: 10, description: Speed multiplier (CR-011 demo enum). }
+    DemoSailResponse:
+      type: object
+      required: [started, departureId, phase]
+      properties:
+        started: { type: boolean }
+        departureId: { type: string, format: uuid }
+        phase: { $ref: '#/components/schemas/TripPhase' }
+    TriggerArrivalCallsRequest:
+      type: object
+      required: [departureId]
+      properties:
+        departureId: { type: string, format: uuid }
+        stopId: { type: string, format: uuid }
+    TriggerArrivalCallsResponse:
+      type: object
+      required: [campaignId, providerMode]
+      properties:
+        campaignId: { type: string, format: uuid }
+        providerMode: { $ref: '#/components/schemas/VoiceProviderMode' }
+        status: { type: string, enum: [STARTED, ALREADY_RUNNING] }
   responses:
     BadRequest:
       description: Validation failed
@@ -1537,10 +1778,256 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  /departures/{departureId}/route:
+    get:
+      tags: [departures]
+      summary: F10 — Waterway route GeoJSON LineString with stops and total distance (demo geometry labelled as such in UI when seeded)
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Route geometry + stops + total distance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepartureRoute' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /departures/{departureId}/trip:
+    get:
+      tags: [departures]
+      summary: F10 — Live trip state (phase, progress along route %, ETA seconds, boat position with bearing)
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Trip progress snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepartureTrip' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /me/voice-consent:
+    put:
+      tags: [notifications]
+      summary: F11 — Opt in/out of arrival voice calls (phone stored encrypted; responses always masked)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PutVoiceConsentRequest' }
+      responses:
+        '200':
+          description: Stored preferences (masked phone)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoicePreferences' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /users/me/voice-preferences:
+    get:
+      tags: [notifications]
+      summary: F11 (CR-011 alias) — Read my voice preferences
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: My preferences
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoicePreferences' }
+    patch:
+      tags: [notifications]
+      summary: F11 (CR-011 alias) — Update my voice preferences (same store as PUT /me/voice-consent)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PutVoiceConsentRequest' }
+      responses:
+        '200':
+          description: Updated preferences
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoicePreferences' }
+  /voice/calls/{callId}/respond:
+    post:
+      tags: [concierge]
+      summary: F11 (CR-011) — Guest keypad response without app (1 = COMING, 2 = NEED_MORE_TIME); x-call-token header carries the per-call token
+      parameters:
+        - { name: callId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: x-call-token, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RespondCallRequest' }
+      responses:
+        '200':
+          description: Response recorded (emits voice.call.response.received)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoiceCall' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/voice-campaigns:
+    get:
+      tags: [admin]
+      summary: F11 — List arrival call campaigns (admin only; masked numbers only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Campaigns
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/VoiceCampaign' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/voice-campaigns/{campaignId}:
+    get:
+      tags: [admin]
+      summary: F11 — Campaign detail with per-call status/response and template previews (admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: campaignId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Campaign + calls (masked)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VoiceCampaignDetail' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/voice-campaigns/{campaignId}/retry-failed:
+    post:
+      tags: [admin]
+      summary: F11 — Retry NO_ANSWER/FAILED calls only (attempts capped by config; idempotent per campaign)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: campaignId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Retry summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RetryFailedResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /guide/departures/{departureId}/call-responses:
+    get:
+      tags: [guide]
+      summary: F11 — Who pressed 1 (coming) or 2 (needs more time) for this departure (guide/admin; first names only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Guest keypad responses
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/GuideCallResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /guide/departures/{departureId}/alerts-summary:
+    get:
+      tags: [guide]
+      summary: F11 (CR-011) — Call outcome counts for the guide console
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Aggregate counts (no phone numbers)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuideAlertsSummary' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /guide/departures/{departureId}/wait-grace:
+    post:
+      tags: [guide]
+      summary: F11 (CR-011) — Grant grace minutes at a stop after NEED_MORE_TIME responses (guide/admin)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WaitGraceRequest' }
+      responses:
+        '200':
+          description: Grace applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WaitGraceResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /webhooks/voice/status:
+    post:
+      tags: [concierge]
+      summary: F11 — Provider call-status webhook (signature-verified; MOCK provider self-calls in demo)
+      parameters:
+        - { name: x-voice-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoiceStatusWebhook' }
+      responses:
+        '200': { description: Acknowledged (idempotent by providerCallId+status) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /webhooks/voice/dtmf:
+    post:
+      tags: [concierge]
+      summary: F11 — Provider DTMF webhook (1=COMING, 2=NEED_MORE_TIME; signature-verified)
+      parameters:
+        - { name: x-voice-signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VoiceDtmfWebhook' }
+      responses:
+        '200': { description: Acknowledged (idempotent by providerCallId+digits) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /demo/sail:
+    post:
+      tags: [demo]
+      summary: F10 — Start/resume boat sailing along route at speed multiplier (admin demo only)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DemoSailRequest' }
+      responses:
+        '200':
+          description: Sailing state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DemoSailResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /demo/trigger-arrival-calls:
+    post:
+      tags: [demo]
+      summary: F11 — Force-start arrival campaign for a stop (admin demo only; idempotent per departure+stop)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TriggerArrivalCallsRequest' }
+      responses:
+        '200':
+          description: Campaign started or already running
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TriggerArrivalCallsResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /stream:
     get:
       tags: [stream]
-      summary: SSE live stream (JWT required) of pickup.location.updated, tour.status.changed, departure.cancelled, guide.arrived, alert.missing_guide, weather.decision.recorded
+      summary: SSE live stream (JWT required) of pickup.location.updated, tour.status.changed, departure.cancelled, guide.arrived, alert.missing_guide, weather.decision.recorded, trip.phase.changed, boat.approaching, voice.call.status.changed (voice events scoped to admin/guide JWTs)
       description: >
         Connect with EventSource-equivalent carrying the JWT (Authorization bearer
         or token query param per BFF implementation). Each SSE data payload is a

@@ -36,3 +36,6 @@ scrape_configs:
     metrics_path: /internal/metrics
     static_configs:
       - targets: ['legacy-sync:3004']
+  - job_name: lag-exporter
+    static_configs:
+      - targets: ['lag-exporter:9101']

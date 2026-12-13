@@ -2259,6 +2259,635 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/departures/{departureId}/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F10 — Waterway route GeoJSON LineString with stops and total distance (demo geometry labelled as such in UI when seeded) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    departureId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Route geometry + stops + total distance */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DepartureRoute"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/departures/{departureId}/trip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F10 — Live trip state (phase, progress along route %, ETA seconds, boat position with bearing) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    departureId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Trip progress snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DepartureTrip"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/voice-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** F11 — Opt in/out of arrival voice calls (phone stored encrypted; responses always masked) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PutVoiceConsentRequest"];
+                };
+            };
+            responses: {
+                /** @description Stored preferences (masked phone) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoicePreferences"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/voice-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F11 (CR-011 alias) — Read my voice preferences */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description My preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoicePreferences"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** F11 (CR-011 alias) — Update my voice preferences (same store as PUT /me/voice-consent) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["PutVoiceConsentRequest"];
+                };
+            };
+            responses: {
+                /** @description Updated preferences */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoicePreferences"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/voice/calls/{callId}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F11 (CR-011) — Guest keypad response without app (1 = COMING, 2 = NEED_MORE_TIME); x-call-token header carries the per-call token */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "x-call-token": string;
+                };
+                path: {
+                    callId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RespondCallRequest"];
+                };
+            };
+            responses: {
+                /** @description Response recorded (emits voice.call.response.received) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoiceCall"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/voice-campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F11 — List arrival call campaigns (admin only; masked numbers only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Campaigns */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoiceCampaign"][];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/voice-campaigns/{campaignId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F11 — Campaign detail with per-call status/response and template previews (admin only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    campaignId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Campaign + calls (masked) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VoiceCampaignDetail"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/voice-campaigns/{campaignId}/retry-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F11 — Retry NO_ANSWER/FAILED calls only (attempts capped by config; idempotent per campaign) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    campaignId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Retry summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RetryFailedResponse"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guide/departures/{departureId}/call-responses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F11 — Who pressed 1 (coming) or 2 (needs more time) for this departure (guide/admin; first names only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    departureId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Guest keypad responses */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuideCallResponse"][];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guide/departures/{departureId}/alerts-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F11 (CR-011) — Call outcome counts for the guide console */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    departureId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Aggregate counts (no phone numbers) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuideAlertsSummary"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guide/departures/{departureId}/wait-grace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F11 (CR-011) — Grant grace minutes at a stop after NEED_MORE_TIME responses (guide/admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    departureId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["WaitGraceRequest"];
+                };
+            };
+            responses: {
+                /** @description Grace applied */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitGraceResponse"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/voice/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F11 — Provider call-status webhook (signature-verified; MOCK provider self-calls in demo) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "x-voice-signature": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["VoiceStatusWebhook"];
+                };
+            };
+            responses: {
+                /** @description Acknowledged (idempotent by providerCallId+status) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/webhooks/voice/dtmf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F11 — Provider DTMF webhook (1=COMING, 2=NEED_MORE_TIME; signature-verified) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    "x-voice-signature": string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["VoiceDtmfWebhook"];
+                };
+            };
+            responses: {
+                /** @description Acknowledged (idempotent by providerCallId+digits) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/sail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F10 — Start/resume boat sailing along route at speed multiplier (admin demo only) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DemoSailRequest"];
+                };
+            };
+            responses: {
+                /** @description Sailing state */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DemoSailResponse"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/trigger-arrival-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F11 — Force-start arrival campaign for a stop (admin demo only; idempotent per departure+stop) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TriggerArrivalCallsRequest"];
+                };
+            };
+            responses: {
+                /** @description Campaign started or already running */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TriggerArrivalCallsResponse"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stream": {
         parameters: {
             query?: never;
@@ -2267,7 +2896,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * SSE live stream (JWT required) of pickup.location.updated, tour.status.changed, departure.cancelled, guide.arrived, alert.missing_guide, weather.decision.recorded
+         * SSE live stream (JWT required) of pickup.location.updated, tour.status.changed, departure.cancelled, guide.arrived, alert.missing_guide, weather.decision.recorded, trip.phase.changed, boat.approaching, voice.call.status.changed (voice events scoped to admin/guide JWTs)
          * @description Connect with EventSource-equivalent carrying the JWT (Authorization bearer or token query param per BFF implementation). Each SSE data payload is a full event-envelope object { id, type, version, key, occurredAt, payload }.
          */
         get: {
@@ -2427,6 +3056,14 @@ export interface components {
             seats: number;
             /** @enum {string} */
             paymentMethod?: "MOCK_UPI" | "MOCK_CARD";
+            /** @description Stored encrypted at rest; never returned unmasked except to the booking owner. Optional — booking succeeds without it. */
+            phoneE164?: string;
+            preferredLanguage?: components["schemas"]["LanguageCode"];
+            /**
+             * @description Only calls with true are dialled (F11); absence/false = SKIPPED_NO_CONSENT.
+             * @default false
+             */
+            voiceCallConsent: boolean;
         };
         RescheduleBookingRequest: {
             /** Format: uuid */
@@ -2577,6 +3214,18 @@ export interface components {
             etaMinutes?: number | null;
             /** Format: date-time */
             updatedAt: string;
+            /** @description CR-011 F10 extension — GeoJSON LineString waterway route. */
+            routeGeometry?: {
+                /** @enum {string} */
+                type?: "LineString";
+                coordinates?: number[][];
+            } | null;
+            stops?: components["schemas"]["RouteStop"][] | null;
+            tripPhase?: components["schemas"]["TripPhase"];
+            progressPct?: number | null;
+            distanceRemainingMeters?: number | null;
+            totalDistanceMeters?: number | null;
+            durationSeconds?: number | null;
         };
         DemoResetResponse: {
             reset: boolean;
@@ -2859,6 +3508,216 @@ export interface components {
             statusLabel: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        /** @enum {string} */
+        TripPhase: "BOARDING" | "CRUISING" | "APPROACHING" | "ARRIVED" | "COMPLETED";
+        /** @enum {string} */
+        CallStatus: "QUEUED" | "RINGING" | "ANSWERED" | "NO_ANSWER" | "BUSY" | "FAILED" | "OPTED_OUT" | "SKIPPED_NO_CONSENT" | "SKIPPED_QUIET_HOURS";
+        /** @enum {string} */
+        CallResponse: "COMING" | "NEED_MORE_TIME" | "NONE";
+        /**
+         * @description MOCK = no real calls (labelled SIMULATION in UI/logs/responses). LIVE only when VOICE_LIVE_ENABLED=true and provider returns a call id.
+         * @enum {string}
+         */
+        VoiceProviderMode: "MOCK" | "LIVE";
+        RouteStop: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** @enum {string} */
+            kind: "PICKUP" | "WAYPOINT" | "DOCK";
+            lat: number;
+            lng: number;
+            distanceAlongM: number;
+        };
+        DepartureRoute: {
+            /** Format: uuid */
+            departureId: string;
+            /** Format: uuid */
+            routeId?: string;
+            geojson: {
+                /** @enum {string} */
+                type: "LineString";
+                coordinates: number[][];
+            };
+            totalDistanceM: number;
+            stops: components["schemas"]["RouteStop"][];
+        };
+        BoatPosition: {
+            lat: number;
+            lng: number;
+            bearingDeg?: number;
+        };
+        DepartureTrip: {
+            /** Format: uuid */
+            departureId: string;
+            phase: components["schemas"]["TripPhase"];
+            progressPct: number;
+            etaSeconds: number;
+            distanceRemainingM: number;
+            currentStopId?: string | null;
+            boatPosition: components["schemas"]["BoatPosition"];
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        PutVoiceConsentRequest: {
+            voiceCallConsent: boolean;
+            phoneE164?: string | null;
+            preferredLanguage?: components["schemas"]["LanguageCode"];
+        };
+        VoicePreferences: {
+            /** Format: uuid */
+            userId: string;
+            voiceCallConsent: boolean;
+            /** @example +91*****1007 */
+            phoneE164Masked?: string | null;
+            preferredLanguage: components["schemas"]["LanguageCode"];
+            /** Format: date-time */
+            consentAt?: string | null;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        VoiceCampaign: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            departureId: string;
+            /** Format: uuid */
+            stopId: string;
+            /** @enum {string} */
+            status: "IN_PROGRESS" | "COMPLETED" | "FAILED";
+            /** @enum {string} */
+            triggerReason?: "ETA" | "GEOFENCE" | "MANUAL";
+            providerMode: components["schemas"]["VoiceProviderMode"];
+            /** @description CR-011 alias of providerMode. */
+            mode?: components["schemas"]["VoiceProviderMode"];
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            completedAt?: string | null;
+            totalCalls?: number;
+        };
+        VoiceCall: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            campaignId: string;
+            /** Format: uuid */
+            bookingId: string;
+            /** @example +91*****1001 */
+            phoneMasked: string;
+            language: components["schemas"]["LanguageCode"];
+            status: components["schemas"]["CallStatus"];
+            attempts: number;
+            response: components["schemas"]["CallResponse"];
+            /** @description Present only in LIVE mode with a real provider id. */
+            providerCallId?: string | null;
+            error?: string | null;
+        };
+        VoiceCampaignDetail: {
+            campaign: components["schemas"]["VoiceCampaign"];
+            calls: components["schemas"]["VoiceCall"][];
+            /** @description Localized pre-approved template texts (variables substituted) per language. LLM never sends free-form text. */
+            templatePreview?: {
+                [key: string]: string;
+            };
+        };
+        RetryFailedResponse: {
+            /** Format: uuid */
+            campaignId: string;
+            retriedCount: number;
+            skippedCount?: number;
+        };
+        GuideCallResponse: {
+            /** Format: uuid */
+            bookingId: string;
+            guestFirstName?: string | null;
+            response: components["schemas"]["CallResponse"];
+            seats?: number;
+            /** Format: date-time */
+            respondedAt: string;
+        };
+        GuideAlertsSummary: {
+            /** Format: uuid */
+            departureId: string;
+            totalCalls: number;
+            answered: number;
+            coming: number;
+            needMoreTime: number;
+            noAnswer?: number;
+            failed?: number;
+            optedOut?: number;
+            skippedNoConsent?: number;
+            skippedQuietHours?: number;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
+        WaitGraceRequest: {
+            /** Format: uuid */
+            stopId: string;
+            graceMinutes: number;
+        };
+        WaitGraceResponse: {
+            /** Format: uuid */
+            departureId: string;
+            /** Format: uuid */
+            stopId: string;
+            graceMinutes: number;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        VoiceStatusWebhook: {
+            providerCallId: string;
+            status: components["schemas"]["CallStatus"];
+            /** Format: date-time */
+            answeredAt?: string;
+            durationSeconds?: number;
+            /** @description Provider HMAC signature over raw body; verified server-side (401 on mismatch). */
+            signature?: string;
+        };
+        VoiceDtmfWebhook: {
+            providerCallId: string;
+            /**
+             * @description 1 = COMING
+             * @enum {string}
+             */
+            digits: "1" | "2";
+            /** Format: date-time */
+            receivedAt?: string;
+            signature?: string;
+        };
+        RespondCallRequest: {
+            /** @enum {string} */
+            response: "COMING" | "NEED_MORE_TIME";
+        };
+        DemoSailRequest: {
+            /** Format: uuid */
+            departureId: string;
+            /**
+             * @description Speed multiplier (CR-011 demo enum).
+             * @default 10
+             * @enum {integer}
+             */
+            speed: 1 | 5 | 10;
+        };
+        DemoSailResponse: {
+            started: boolean;
+            /** Format: uuid */
+            departureId: string;
+            phase: components["schemas"]["TripPhase"];
+        };
+        TriggerArrivalCallsRequest: {
+            /** Format: uuid */
+            departureId: string;
+            /** Format: uuid */
+            stopId?: string;
+        };
+        TriggerArrivalCallsResponse: {
+            /** Format: uuid */
+            campaignId: string;
+            providerMode: components["schemas"]["VoiceProviderMode"];
+            /** @enum {string} */
+            status?: "STARTED" | "ALREADY_RUNNING";
         };
     };
     responses: {

@@ -2,3 +2,15 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+.leaflet-container .leaflet-control-attribution {
+  background: var(--bg-glass-strong);
+  color: var(--text-secondary);
+  border-top-left-radius: 10px;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--accent-hover);
+  text-decoration: underline;
+  font-weight: 600;
+}

@@ -33,17 +33,20 @@ export async function resetAndSeedDemoData(
       RESTART IDENTITY CASCADE
     `);
 
-    const touristHash = hashPassword(DEMO_CREDENTIALS.tourist.password);
-    const guideHash = hashPassword(DEMO_CREDENTIALS.guide.password);
-    const adminHash = hashPassword(DEMO_CREDENTIALS.admin.password);
+    // DEMO_PASSWORD (env) overrides all demo account passwords at seed time;
+    // when unset, the DEMO_CREDENTIALS defaults below apply (UI login constants).
+    const demoPw = (fallback: string) => process.env.DEMO_PASSWORD || fallback;
+    const touristHash = hashPassword(demoPw(DEMO_CREDENTIALS.tourist.password));
+    const guideHash = hashPassword(demoPw(DEMO_CREDENTIALS.guide.password));
+    const adminHash = hashPassword(demoPw(DEMO_CREDENTIALS.admin.password));
 
     await client.query(
       `INSERT INTO users (id, email, password_hash, full_name, role) VALUES
        ($1, $2, $3, 'Ananya Nair', 'TOURIST'),
-       ($4, 'liam@keralatours.demo', $3, 'Liam Mercer', 'TOURIST'),
+       ($4, 'liam@demo.test', $3, 'Liam Mercer', 'TOURIST'),
        ($5, $6, $7, 'Arjun Menon', 'GUIDE'),
-       ($8, 'meera.guide@keralatours.demo', $7, 'Meera Krishnan', 'GUIDE'),
-       ($9, 'jean.guide@keralatours.demo', $7, 'Jean-Luc Moreau', 'GUIDE'),
+       ($8, 'meera.guide@demo.test', $7, 'Meera Krishnan', 'GUIDE'),
+       ($9, 'jean.guide@demo.test', $7, 'Jean-Luc Moreau', 'GUIDE'),
        ($10, $11, $12, 'Priya Varma', 'ADMIN')`,
       [
         DEMO_IDS.users.touristAnanya,

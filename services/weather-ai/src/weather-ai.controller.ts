@@ -13,6 +13,11 @@ const OverrideBody = z.object({
   actorId: z.string().uuid(),
 });
 
+const CancelBody = z.object({
+  reason: z.string().min(3).optional(),
+  actorId: z.string().uuid().optional(),
+});
+
 @Controller('internal')
 export class WeatherAiController {
   constructor(private readonly svc: WeatherAiService) {}
@@ -40,6 +45,17 @@ export class WeatherAiController {
     const parsed = OverrideBody.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     return this.svc.overrideDecision(decisionId, parsed.data.action, parsed.data.reason, parsed.data.actorId);
+  }
+
+  @Post('weather/cancel/:departureId')
+  cancelManual(@Param('departureId') departureId: string, @Body() body: unknown) {
+    const parsed = CancelBody.safeParse(body ?? {});
+    if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
+    return this.svc.cancelDepartureManual(
+      departureId,
+      parsed.data.reason ?? 'Cancelled due to unclear and unsafe weather conditions',
+      parsed.data.actorId,
+    );
   }
 
   @Get('departures/:departureId/health')

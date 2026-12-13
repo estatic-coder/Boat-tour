@@ -17,6 +17,7 @@ import {
 } from '@excursions/shared-types';
 
 import { CONTRACT_FIXTURES } from './fixtures.generated.js';
+import { DESTINATION_ARTWORK } from '../assets/destinations.js';
 import { maskPhoneNumber } from '../v2-1-components.js';
 import type {
   CallResponse,
@@ -110,8 +111,7 @@ function buildInitialState(): MockState {
       languages: ['en', 'ml', 'hi', 'fr'],
       priceInr: 1850,
       durationMins: 180,
-      coverPhotoUrl:
-        'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=1000&q=80',
+      coverPhotoUrl: DESTINATION_ARTWORK.alleppey,
       avgRating: 4.8,
       departures: [
         {
@@ -159,8 +159,7 @@ function buildInitialState(): MockState {
       languages: ['en', 'ml'],
       priceInr: 1400,
       durationMins: 210,
-      coverPhotoUrl:
-        'https://images.unsplash.com/photo-1593693411515-c20261bcad6e?auto=format&fit=crop&w=1000&q=80',
+      coverPhotoUrl: DESTINATION_ARTWORK.munnar,
       avgRating: 4.9,
       departures: [
         {
@@ -193,8 +192,7 @@ function buildInitialState(): MockState {
       languages: ['en', 'hi', 'fr'],
       priceInr: 950,
       durationMins: 120,
-      coverPhotoUrl:
-        'https://images.unsplash.com/photo-1582510003544-4d00b7f74220?auto=format&fit=crop&w=1000&q=80',
+      coverPhotoUrl: DESTINATION_ARTWORK.trivandrum,
       avgRating: 4.7,
       departures: [
         {
@@ -430,7 +428,7 @@ function buildInitialState(): MockState {
       {
         id: 'sink-init-1',
         channel: 'MOCK_EMAIL',
-        recipient: 'ananya@keralatours.demo',
+        recipient: 'ananya@demo.test',
         subject: 'Booking Confirmed — Munnar Tea Ridge Hike',
         body: 'Your HMAC QR pass is ready for Rajamalai Base Gate pickup.',
         sentAt: new Date().toISOString(),
@@ -510,16 +508,45 @@ function buildInitialState(): MockState {
   };
 }
 
-const ALLEPPEY_CURVED_SAIL_COORDS: Array<{ lat: number; lng: number; etaMinutes: number; stopId?: string }> = [
-  { lat: 9.4932, lng: 76.3308, etaMinutes: 14, stopId: 'stop-1' },
-  { lat: 9.4951, lng: 76.3334, etaMinutes: 11 },
-  { lat: 9.4964, lng: 76.3369, etaMinutes: 8, stopId: 'stop-2' },
-  { lat: 9.4987, lng: 76.3396, etaMinutes: 5 },
-  { lat: 9.5001, lng: 76.3418, etaMinutes: 3 },
-  { lat: 9.5009, lng: 76.3435, etaMinutes: 0, stopId: 'stop-3' },
-  { lat: 9.5028, lng: 76.3468, etaMinutes: 0 },
-  { lat: 9.5042, lng: 76.3504, etaMinutes: 0, stopId: 'stop-4' },
+const ALLEPPEY_OSM_WATERWAY_COORDS: Array<[number, number]> = [
+  [76.348338, 9.500068], [76.348398, 9.50017], [76.349115, 9.500061], [76.349195, 9.499967],
+  [76.349324, 9.50003], [76.350342, 9.49988], [76.352426, 9.500074], [76.35281, 9.50022],
+  [76.352803, 9.500461], [76.352996, 9.501328], [76.353249, 9.502803], [76.353368, 9.503534],
+  [76.353304, 9.504407], [76.353392, 9.504965], [76.35354, 9.505729], [76.353623, 9.50623],
+  [76.35371, 9.506952], [76.353735, 9.507158], [76.353902, 9.508266], [76.354006, 9.508698],
+  [76.35399, 9.509162], [76.354019, 9.50983], [76.354054, 9.510491], [76.354157, 9.511402],
+  [76.354329, 9.511962], [76.3545, 9.512644], [76.354791, 9.513643], [76.355153, 9.514656],
+  [76.355504, 9.515568], [76.35595, 9.517486], [76.356293, 9.518948], [76.356931, 9.521534],
+  [76.357146, 9.52228], [76.357241, 9.522768], [76.357355, 9.523686], [76.357618, 9.524879],
+  [76.357668, 9.525104], [76.357998, 9.526037], [76.358206, 9.52643], [76.358429, 9.52654],
+  [76.358795, 9.526666], [76.35929, 9.526737], [76.363163, 9.526729], [76.375353, 9.531878],
+  [76.37782, 9.532718], [76.380493, 9.533874], [76.381819, 9.534028], [76.383067, 9.534469],
+  [76.388052, 9.53621], [76.392228, 9.537705], [76.392934, 9.53793], [76.396176, 9.539123],
+  [76.401134, 9.540907], [76.402726, 9.541517], [76.403316, 9.541731], [76.406156, 9.543038],
+  [76.406429, 9.543626], [76.417768, 9.546966], [76.418432, 9.54642],
 ];
+
+const ALLEPPEY_OSM_STOPS = [
+  { id: '13131313-1313-4131-8131-131313131301', label: 'Alappuzha Finishing Point Jetty', kind: 'PICKUP' as const, lat: 9.500068, lng: 76.348338, distanceAlongM: 0 },
+  { id: '13131313-1313-4131-8131-131313131302', label: 'Punnamada Lake · Nehru Pavilion', kind: 'WAYPOINT' as const, lat: 9.500461, lng: 76.352803, distanceAlongM: 530 },
+  { id: '13131313-1313-4131-8131-131313131304', label: 'Vembanad Backwater Channel (NW3)', kind: 'WAYPOINT' as const, lat: 9.531878, lng: 76.375353, distanceAlongM: 4920 },
+  { id: '13131313-1313-4131-8131-131313131303', label: 'Kuttanad Kayal Dock', kind: 'DOCK' as const, lat: 9.54642, lng: 76.418432, distanceAlongM: 10360 },
+];
+
+function getSampledAlleppeySailPoints(): Array<{ lat: number; lng: number; etaMinutes: number; stopId?: string }> {
+  const coords = ALLEPPEY_OSM_WATERWAY_COORDS;
+  const stops = ALLEPPEY_OSM_STOPS;
+  const pickIndices = [0, 8, 17, 27, 37, 43, 49, 54, 58].filter((i) => i < coords.length);
+  return pickIndices.map((idx, pos) => {
+    const [lng, lat] = coords[idx];
+    const progress = idx / Math.max(1, coords.length - 1);
+    const etaMinutes = Math.max(0, Math.round((1 - progress) * 14));
+    const stopId = pos === 0 ? stops[0]?.id : pos === 1 ? stops[1]?.id : pos === 5 ? stops[2]?.id : stops[3]?.id;
+    return { lat, lng, etaMinutes, stopId };
+  });
+}
+
+const ALLEPPEY_CURVED_SAIL_COORDS = getSampledAlleppeySailPoints();
 
 function buildVoiceTemplates(tourTitle: string, stopName: string, etaMinutes: number): Record<LanguageCode, string> {
   return {
@@ -527,6 +554,15 @@ function buildVoiceTemplates(tourTitle: string, stopName: string, etaMinutes: nu
     ml: `നമസ്കാരം! നിങ്ങളുടെ ${tourTitle} ബോട്ട് ഏകദേശം ${etaMinutes} മിനിറ്റിനുള്ളിൽ ${stopName} എത്തും. വരുന്നുവെങ്കിൽ 1 അമർത്തുക.`,
     hi: `नमस्ते! आपकी ${tourTitle} नाव लगभग ${etaMinutes} मिनट में ${stopName} पर पहुँच रही है। आने के लिए 1 दबाएँ या समय चाहिए तो 2 दबाएँ।`,
     fr: `Bonjour ! Votre bateau ${tourTitle} arrive à ${stopName} dans environ ${etaMinutes} minutes. Tapez 1 si vous arrivez, 2 pour demander un délai.`,
+  };
+}
+
+function buildWeatherCancellationTemplates(tourTitle: string, reason: string): Record<LanguageCode, string> {
+  return {
+    en: `Important TideWatch weather notice: Your ${tourTitle} trip has been cancelled due to unclear and unsafe weather (${reason}). Open your TideWatch pass to reschedule or claim a full refund in one tap. Press 1 to confirm, or 2 for callback help.`,
+    ml: `പ്രധാന TideWatch കാലാവസ്ഥാ അറിയിപ്പ്: അനിശ്ചിതവും സുരക്ഷിതമല്ലാത്തതുമായ കാലാവസ്ഥ (${reason}) കാരണം നിങ്ങളുടെ ${tourTitle} യാത്ര റദ്ദാക്കിയിരിക്കുന്നു. മറ്റൊരു സമയത്തേക്ക് മാറ്റാനോ റീഫണ്ടിനോ TideWatch തുറക്കുക. സ്ഥിരീകരിക്കാൻ 1 അമർത്തുക, സഹായത്തിനായി 2 അമർത്തുക.`,
+    hi: `महत्वपूर्ण TideWatch मौसम सूचना: अनिश्चित और असुरक्षित मौसम (${reason}) के कारण आपकी ${tourTitle} यात्रा रद्द कर दी गई है। रीशेड्यूल या तुरंत रिफंड के लिए TideWatch खोलें। पुष्टि के लिए 1 दबाएँ, सहायता के लिए 2 दबाएँ।`,
+    fr: `Avis météo TideWatch important : votre excursion ${tourTitle} est annulée en raison d'une météo incertaine (${reason}). Ouvrez TideWatch pour reprogrammer ou obtenir un remboursement immédiat. Tapez 1 pour confirmer, 2 pour demander de l'aide.`,
   };
 }
 
@@ -774,7 +810,7 @@ export const mockBackend = {
       STATE.sinkMessages.unshift({
         id: crypto.randomUUID(),
         channel: 'MOCK_EMAIL',
-        recipient: 'tourist@keralatours.demo',
+        recipient: 'tourist@demo.test',
         subject: `Refund Processed — ₹${b.totalInr}`,
         body: `Full refund completed for booking ${b.id}.`,
         sentAt: new Date().toISOString(),
@@ -932,7 +968,7 @@ export const mockBackend = {
           STATE.sinkMessages.unshift({
             id: crypto.randomUUID(),
             channel: 'MOCK_SMS',
-            recipient: 'tourist@keralatours.demo',
+            recipient: 'tourist@demo.test',
             subject: `Departure Cancelled (${scenario})`,
             body: `${tour.title} cancelled due to ${scenario}. Open app for 1-tap swap.`,
             sentAt: new Date().toISOString(),
@@ -1466,7 +1502,67 @@ export const mockBackend = {
     };
   },
 
-  // ===== V2.1 CR-011 Track B Mock Implementations (F10 + F11) =====
+  // ===== V2.1 Stage 0c Contract Mock Implementations (F10 + F11) =====
+  getDepartureRoute(departureId: string) {
+    if (departureId === DEMO_IDS.departures.alleppeyMorning || departureId === DEMO_IDS.departures.alleppeyCoveredAlt) {
+      return {
+        ...CONTRACT_FIXTURES.departureRoute,
+        departureId,
+        geojson: { type: 'LineString' as const, coordinates: ALLEPPEY_OSM_WATERWAY_COORDS },
+        totalDistanceM: 10360,
+        stops: ALLEPPEY_OSM_STOPS,
+      };
+    }
+    const snap = STATE.pickups[departureId];
+    const wps = snap?.routeWaypoints?.length
+      ? snap.routeWaypoints
+      : [{ lat: snap?.pickupPoint.lat ?? 9.5009, lng: snap?.pickupPoint.lng ?? 76.3435, label: snap?.pickupPoint.label ?? 'Pickup' }];
+    return {
+      departureId,
+      routeId: departureId,
+      geojson: {
+        type: 'LineString' as const,
+        coordinates: wps.map((w) => [w.lng, w.lat]),
+      },
+      totalDistanceM: 3200,
+      stops: wps.map((w, idx) => ({
+        id: `13131313-1313-4131-8131-13131313130${idx + 1}`,
+        label: w.label,
+        kind: (idx === wps.length - 1 ? 'PICKUP' : 'WAYPOINT') as 'PICKUP' | 'WAYPOINT' | 'DOCK',
+        lat: w.lat,
+        lng: w.lng,
+        distanceAlongM: idx * 1000,
+      })),
+    };
+  },
+
+  getDepartureTrip(departureId: string) {
+    const snap = STATE.pickups[departureId];
+    const loc = snap?.lastReportedLocation ?? { lat: snap?.pickupPoint.lat ?? 9.495, lng: snap?.pickupPoint.lng ?? 76.3388, headingDeg: 45 };
+    const etaMinutes = snap?.etaMinutes ?? 10;
+    const phase = snap?.pickupStatus === 'ARRIVED'
+      ? 'ARRIVED'
+      : snap?.pickupStatus === 'NOT_STARTED'
+        ? 'BOARDING'
+        : etaMinutes <= 5
+          ? 'APPROACHING'
+          : 'CRUISING';
+    return {
+      departureId,
+      phase,
+      progressPct: phase === 'ARRIVED' ? 100 : phase === 'APPROACHING' ? 85 : phase === 'CRUISING' ? 45 : 0,
+      etaSeconds: etaMinutes * 60,
+      distanceRemainingM: Math.max(0, etaMinutes * 250),
+      currentStopId: CONTRACT_FIXTURES.departureRoute.stops[2]?.id ?? null,
+      boatPosition: {
+        lat: loc.lat,
+        lng: loc.lng,
+        bearingDeg: loc.headingDeg ?? 45,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
   subscribeVoiceEvents(cb: () => void): () => void {
     STATE.voiceListeners.add(cb);
     return () => {
@@ -1566,7 +1662,7 @@ export const mockBackend = {
     return { started: true, departureId, speed, stops: coords.length };
   },
 
-  triggerArrivalCalls(departureId: string, stopId = 'stop-3'): VoiceCampaignDto {
+  triggerArrivalCalls(departureId: string, stopId = CONTRACT_FIXTURES.departureRoute.stops[2]?.id ?? '13131313-1313-4131-8131-131313131303'): VoiceCampaignDto {
     const existing = STATE.voiceCampaigns.find((c) => c.departureId === departureId && c.stopId === stopId);
     if (existing) {
       return existing;
@@ -1758,6 +1854,191 @@ export const mockBackend = {
       title: `Arrival Call Preview (${ananyaConsented ? 'SIMULATION RINGING' : 'NO CONSENT FALLBACK'})`,
       body: templates[ananyaPref.preferredLanguage],
       created_at: nowIso,
+    });
+
+    notifyVoiceListeners();
+    return campaign;
+  },
+
+  triggerWeatherCancellationCalls(
+    departureId: string,
+    reason = 'Unclear and unsafe weather conditions',
+    cancelTrip = true,
+  ): VoiceCampaignDto {
+    const existing = STATE.voiceCampaigns.find(
+      (c) => c.departureId === departureId && c.campaignKind === 'WEATHER_CANCELLATION',
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const found = findTourAndDep(departureId);
+    const tourTitle = found?.tour.title ?? 'Alleppey Backwater Boat Tour';
+    const stopId = CONTRACT_FIXTURES.departureRoute.stops[0]?.id ?? '13131313-1313-4131-8131-131313131301';
+    const stopName = found?.tour.pickupPointName ?? 'Punnamada Finishing Point';
+    const templates = buildWeatherCancellationTemplates(tourTitle, reason);
+    const nowIso = new Date().toISOString();
+
+    if (cancelTrip && found) {
+      found.dep.status = 'CANCELLED';
+      for (const bk of STATE.bookings) {
+        if (bk.departureId === departureId && (bk.status === 'CONFIRMED' || bk.status === 'PENDING_PAYMENT')) {
+          bk.status = 'CANCELLED';
+          if (bk.ticket) bk.ticket.status = 'REVOKED';
+        }
+      }
+      STATE.notifications.unshift({
+        id: crypto.randomUUID(),
+        user_id: DEMO_IDS.users.touristAnanya,
+        title: `Trip Cancelled (Unclear Weather) — ${tourTitle}`,
+        body: `${reason}. Tap to reschedule to an alternate departure or claim an instant refund.`,
+        created_at: nowIso,
+      });
+      STATE.auditLogs.unshift({
+        id: crypto.randomUUID(),
+        actor_role: 'ADMIN',
+        action: 'ADMIN_WEATHER_CANCEL_CALL',
+        target_type: 'DEPARTURE',
+        target_id: departureId,
+        created_at: nowIso,
+      });
+    }
+
+    const ananyaPref = this.getVoicePreferences(DEMO_IDS.users.touristAnanya);
+    const ananyaConsented = Boolean(ananyaPref.voiceCallConsent && ananyaPref.phoneE164);
+    const ananyaCallId = `call-${crypto.randomUUID().slice(0, 8)}`;
+
+    const calls: VoiceCampaignCallRowDto[] = [
+      {
+        callId: ananyaCallId,
+        bookingId:
+          STATE.bookings.find((b) => b.userId === DEMO_IDS.users.touristAnanya && b.departureId === departureId)?.id ??
+          DEMO_IDS.bookings.ananyaMunnarConfirmed,
+        userId: DEMO_IDS.users.touristAnanya,
+        guestName: 'Ananya Nair',
+        maskedPhone: ananyaPref.maskedPhone,
+        language: ananyaPref.preferredLanguage,
+        status: ananyaConsented ? 'RINGING' : 'SKIPPED_NO_CONSENT',
+        attempts: ananyaConsented ? 1 : 0,
+        response: 'NONE',
+        fallbackChannel: ananyaConsented ? 'NONE' : 'SMS',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-wx-chloe',
+        userId: '11111111-1111-4111-8111-111111111103',
+        guestName: 'Chloe Dubois',
+        maskedPhone: '+33*****1009',
+        language: 'fr',
+        status: 'ANSWERED',
+        attempts: 1,
+        response: 'COMING',
+        fallbackChannel: 'NONE',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-wx-kavya',
+        userId: 'u-seed-meera',
+        guestName: 'Kavya Menon',
+        maskedPhone: '+91*****7821',
+        language: 'ml',
+        status: 'ANSWERED',
+        attempts: 1,
+        response: 'NEED_MORE_TIME',
+        fallbackChannel: 'NONE',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-wx-rohan',
+        userId: 'u-seed-rohan',
+        guestName: 'Rohan Sharma',
+        maskedPhone: '+91*****9012',
+        language: 'hi',
+        status: 'NO_ANSWER',
+        attempts: 2,
+        response: 'NONE',
+        fallbackChannel: 'SMS',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-wx-liam',
+        userId: DEMO_IDS.users.touristLiam,
+        guestName: 'Liam Mercer',
+        maskedPhone: '+91*****1008',
+        language: 'en',
+        status: 'SKIPPED_NO_CONSENT',
+        attempts: 0,
+        response: 'NONE',
+        fallbackChannel: 'PUSH',
+        updatedAt: nowIso,
+      },
+    ];
+
+    const campaignId = `camp-${crypto.randomUUID().slice(0, 8)}`;
+    const campaign = recomputeCampaignCounts({
+      campaignId,
+      departureId,
+      tourTitle,
+      stopId,
+      stopName,
+      campaignKind: 'WEATHER_CANCELLATION',
+      triggerReason: 'WEATHER_UNCLEAR',
+      cancellationReason: reason,
+      mode: 'MOCK',
+      startedAt: nowIso,
+      completedAt: nowIso,
+      totalTargeted: calls.length,
+      answeredCount: 0,
+      comingCount: 0,
+      needMoreTimeCount: 0,
+      failedCount: 0,
+      scriptTemplates: templates,
+      calls,
+    });
+    STATE.voiceCampaigns.unshift(campaign);
+
+    STATE.alerts.unshift({
+      id: crypto.randomUUID(),
+      departure_id: departureId,
+      alert_type: 'WEATHER_MASS_CALL',
+      severity: 'WARNING',
+      message: `Admin launched Weather Cancellation Mass Call for ${tourTitle} (${reason}).`,
+      created_at: nowIso,
+    });
+
+    if (ananyaConsented) {
+      STATE.incomingCall = {
+        callId: ananyaCallId,
+        campaignId,
+        departureId,
+        stopId,
+        stopName,
+        tourTitle,
+        etaMinutes: 0,
+        callKind: 'WEATHER_CANCELLATION',
+        cancellationReason: reason,
+        mode: 'MOCK',
+        providerCallId: null,
+        maskedPhone: ananyaPref.maskedPhone,
+        language: ananyaPref.preferredLanguage,
+        transcript: templates[ananyaPref.preferredLanguage],
+        status: 'RINGING',
+        response: 'NONE',
+        createdAt: nowIso,
+      };
+    }
+
+    STATE.sinkMessages.unshift({
+      id: crypto.randomUUID(),
+      channel: 'MOCK_SMS',
+      recipient: '+91*****9012',
+      subject: `SIMULATION Weather Cancellation Notice — ${tourTitle}`,
+      body: templates.hi,
+      sentAt: nowIso,
     });
 
     notifyVoiceListeners();

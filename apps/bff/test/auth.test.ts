@@ -17,7 +17,7 @@ describe('Slice 6: Server-Side JWT & RBAC Enforcement', () => {
 
     const touristToken = signAuthJwt({
       id: DEMO_IDS.users.touristAnanya,
-      email: 'tourist@keralatours.demo',
+      email: 'tourist@demo.test',
       fullName: 'Ananya Nair',
       role: 'TOURIST',
     });
@@ -32,7 +32,7 @@ describe('Slice 6: Server-Side JWT & RBAC Enforcement', () => {
 
     const adminToken = signAuthJwt({
       id: DEMO_IDS.users.adminPriya,
-      email: 'admin@keralatours.demo',
+      email: 'admin@demo.test',
       fullName: 'Priya Varma',
       role: 'ADMIN',
     });

@@ -277,7 +277,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           seats,
           paymentMethod,
           simulatePaymentFailure: simulateDecline,
-          phoneE164: phoneCheck.e164,
+          phoneE164: phoneCheck.e164 ?? undefined,
           preferredLanguage: voiceLanguage,
           voiceCallConsent: Boolean(voiceConsent && phoneCheck.e164),
         },
@@ -422,10 +422,10 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             key={cat.key || 'all'}
             type="button"
             onClick={() => setCategory(cat.key)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-2xl text-xs font-semibold ke-ease ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-2xl text-xs font-semibold ch-ease ${
               category === cat.key
-                ? 'bg-[var(--primary)] text-[var(--primary-ink)] shadow-sm'
-                : 'bg-[var(--bg-surface-warm)] text-[var(--text-primary)] hover:opacity-85 border border-[var(--border-soft)]'
+                ? 'bg-[var(--accent)] text-[var(--accent-ink)] font-bold shadow-[var(--shadow-glow)]'
+                : 'ch-glass text-[var(--text-primary)] hover:border-[var(--accent)]'
             }`}
           >
             <Icon name={cat.icon} className="w-3.5 h-3.5" />
@@ -445,7 +445,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
               setSameDay(e.target.checked);
               if (e.target.checked) setDateFilter('');
             }}
-            className="w-4 h-4 accent-[#0B4F5C] rounded"
+            className="w-4 h-4 accent-[var(--accent)] rounded"
           />
           Today only
         </label>
@@ -454,7 +454,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             type="checkbox"
             checked={availableOnly}
             onChange={(e) => setAvailableOnly(e.target.checked)}
-            className="w-4 h-4 accent-[#0B4F5C] rounded"
+            className="w-4 h-4 accent-[var(--accent)] rounded"
           />
           Seats open
         </label>
@@ -464,27 +464,30 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
 
   return (
     <div className="space-y-8">
-      {/* Monsoon & Backwater Hero + Multilingual Quick Picks */}
-      <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#0B4F5C] via-[#0F6D72] to-[#1B8A8F] text-white p-6 sm:p-9 shadow-[var(--shadow-elevated)]">
-        <div className="absolute -right-24 -top-24 w-72 h-72 rounded-full bg-[#F2A93B]/20 blur-3xl pointer-events-none" />
+      {/* Copper Horizon Search & Discovery Banner */}
+      <section className="relative overflow-hidden rounded-[2rem] ch-glass border border-[var(--border-strong)] text-[var(--text-primary)] p-6 sm:p-9 shadow-[var(--shadow-glass)] ch-vertical-grid">
+        <div
+          className="absolute -right-24 -top-24 w-80 h-80 rounded-full blur-3xl pointer-events-none"
+          style={{ background: 'var(--ember-radial)' }}
+        />
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-semibold uppercase tracking-widest text-[#FBF7F0]">
-                <Icon name="shield" className="w-3.5 h-3.5 text-[#F2A93B]" />
-                Monsoon &amp; Backwater · Live Pickup · 1-Tap Weather Swap
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full ch-glass-strong border border-[var(--border-soft)] text-[11px] font-mono font-semibold uppercase tracking-widest text-[var(--accent-hover)]">
+                <Icon name="shield" className="w-3.5 h-3.5 text-[var(--accent-hover)]" />
+                Copper Horizon · Live Pickup · 1-Tap Weather Swap
               </span>
               {api.mode === 'mock' && <SimulationBadge mode="SIMULATION" label="SIMULATION · SEEDED DEMO" />}
             </div>
-            <h2 className="font-display text-2xl sm:text-4xl font-bold tracking-tight mt-3 leading-[1.12] text-white">
+            <h2 className="font-display-italic text-2xl sm:text-4xl font-bold tracking-tight mt-3 leading-[1.12] text-[var(--text-primary)]">
               Sail Alleppey Backwaters &amp; Misty Ridges Without Guesswork
             </h2>
-            <p className="text-sm sm:text-base text-[#F1E8D8] mt-2 max-w-xl">
+            <p className="text-sm sm:text-base text-[var(--text-secondary)] mt-2 max-w-xl">
               Real-time seat meters, offline boarding QR passes, live shuttle GPS tracking, and calm weather protection.
             </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full bg-[#12202B]/40 border border-white/15 text-[#FBF7F0]">
-            <span className={`w-2 h-2 rounded-full ${cacheHit ? 'bg-[#5FD18C]' : 'bg-[#F2A93B]'}`} />
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full bg-[var(--bg-raised)] border border-[var(--border-soft)] text-[var(--text-primary)]">
+            <span className={`w-2 h-2 rounded-full ${cacheHit ? 'bg-[var(--go)]' : 'bg-[var(--accent)]'}`} />
             {api.mode === 'mock' ? 'Mock BFF Fixtures' : cacheHit ? 'Redis Cache HIT' : 'Connected to booking service'}
           </span>
         </div>
@@ -492,16 +495,16 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
         {/* Destination & Multilingual Chips */}
         <div className="relative mt-5 space-y-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[#F1E8D8] font-semibold">Hubs:</span>
+            <span className="text-[var(--text-secondary)] font-semibold">Hubs:</span>
             {DESTINATIONS.map((dest) => (
               <button
                 key={dest}
                 type="button"
                 onClick={() => setQuery(query === dest ? '' : dest)}
-                className={`min-h-[44px] px-4 py-2 rounded-full font-bold border ke-ease ${
+                className={`min-h-[44px] px-4 py-2 rounded-full font-bold border ch-ease ${
                   query.toLowerCase() === dest.toLowerCase()
-                    ? 'bg-[#F2A93B] text-[#12202B] border-[#F2A93B]'
-                    : 'bg-white/10 text-white border-white/25 hover:bg-white/20'
+                    ? 'bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] shadow-[var(--shadow-glow)]'
+                    : 'ch-glass text-[var(--text-primary)] border-[var(--border-soft)] hover:border-[var(--accent)]'
                 }`}
               >
                 {dest}
@@ -509,7 +512,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             ))}
           </div>
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            <span className="text-[#F1E8D8] font-semibold shrink-0">Explore in 4 scripts:</span>
+            <span className="text-[var(--text-secondary)] font-semibold shrink-0">Explore in 4 scripts:</span>
             {MULTILINGUAL_QUICK_CHIPS.map((chip) => (
               <button
                 key={chip.lang}
@@ -518,7 +521,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                   setConciergePrompt(chip.text);
                   void handleConciergeSearch(chip.text, chip.lang);
                 }}
-                className="shrink-0 min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#12202B]/35 hover:bg-[#12202B]/55 text-[#FBF7F0] border border-white/20 text-xs font-semibold ke-ease"
+                className="shrink-0 min-h-[44px] px-3.5 py-2 rounded-2xl ch-glass hover:border-[var(--accent)] text-[var(--text-primary)] text-xs font-semibold ch-ease"
               >
                 {chip.text}
               </button>
@@ -540,9 +543,9 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
               value={conciergePrompt}
               onChange={(e) => setConciergePrompt(e.target.value)}
               placeholder="Ask AI Concierge (read-only): e.g. Boat tour tomorrow in Alleppey..."
-              className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-black/30 border border-white/25 text-xs sm:text-sm text-white placeholder:text-[#F1E8D8]/70 focus:outline-none focus:ring-2 focus:ring-[#F2A93B]"
+              className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-[var(--bg-raised)] border border-[var(--border-strong)] text-xs sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
             />
-            <Button type="submit" variant="accent" size="sm" loading={conciergeBusy}>
+            <Button type="submit" variant="primary" size="sm" loading={conciergeBusy}>
               <Icon name="sparkles" className="w-3.5 h-3.5" />
               Ask AI Concierge
             </Button>
@@ -551,7 +554,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           {conciergeResult && (
             <div
               data-testid="f5-concierge-result"
-              className="rounded-2xl bg-[#12202B]/80 border border-white/20 p-3.5 text-xs space-y-2"
+              className="rounded-2xl ch-glass-strong border border-[var(--border-strong)] p-3.5 text-xs space-y-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -561,16 +564,16 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 <button
                   type="button"
                   onClick={() => setConciergeResult(null)}
-                  className="text-[#F1E8D8] underline text-[11px]"
+                  className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline text-[11px]"
                 >
                   Dismiss
                 </button>
               </div>
-              <p className="font-semibold text-white">{conciergeResult.reply}</p>
-              <p className="text-[#F1E8D8]/90">{conciergeResult.explanation}</p>
+              <p className="font-semibold text-[var(--text-primary)]">{conciergeResult.reply}</p>
+              <p className="text-[var(--text-secondary)]">{conciergeResult.explanation}</p>
               <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
                 {(conciergeResult.toolCalls ?? []).map((tc, i) => (
-                  <span key={i} className="px-2 py-0.5 rounded bg-black/40 text-[#F2A93B] border border-white/10">
+                  <span key={i} className="px-2 py-0.5 rounded bg-[var(--bg-raised)] text-[var(--accent-hover)] border border-[var(--border-soft)]">
                     {tc.tool}({JSON.stringify(tc.output)})
                   </span>
                 ))}
@@ -580,7 +583,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
         </div>
 
         {/* Search & Multi-Filter Card */}
-        <div className="relative mt-4 bg-[var(--bg-surface-card)] text-[var(--text-primary)] rounded-2xl p-4 shadow-[var(--shadow-elevated)] border border-[var(--border-soft)] space-y-3">
+        <div className="relative mt-4 ch-glass-strong text-[var(--text-primary)] rounded-2xl p-4 shadow-[var(--shadow-glass)] border border-[var(--border-soft)] space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
             <div className="md:col-span-5 relative">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]">
@@ -592,7 +595,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search Alleppey, Munnar, Trivandrum..."
-                className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+                className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[var(--bg-raised)] border border-[var(--border-soft)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
               />
             </div>
 
@@ -602,7 +605,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 type="date"
                 value={dateFilter}
                 onChange={(e) => setDateFilter(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] text-xs font-semibold text-[var(--text-primary)]"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[var(--bg-raised)] border border-[var(--border-soft)] text-xs font-semibold text-[var(--text-primary)]"
               />
             </div>
 
@@ -611,7 +614,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 aria-label="Time of day"
                 value={timeSlot}
                 onChange={(e) => setTimeSlot(e.target.value as any)}
-                className="flex-1 min-h-[44px] px-3 py-2.5 rounded-xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] text-xs font-semibold text-[var(--text-primary)]"
+                className="flex-1 min-h-[44px] px-3 py-2.5 rounded-xl bg-[var(--bg-raised)] border border-[var(--border-soft)] text-xs font-semibold text-[var(--text-primary)]"
               >
                 <option value="all">Any Time</option>
                 <option value="morning">Morning (Before 12:00)</option>
@@ -640,23 +643,23 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
         <section className="space-y-3 min-w-0 max-w-full" aria-label="Best bet today rail">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--lagoon-text)]">Best Bet Today</p>
-              <h3 className="font-display text-xl font-bold text-[var(--text-primary)]">Today Near You</h3>
+              <p className="text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--accent-hover)]">Best Bet Today</p>
+              <h3 className="font-display-italic text-xl font-bold text-[var(--text-primary)]">Today Near You</h3>
             </div>
             <StatusChip label="Sorted by schedule & seats" tone="emerald" />
           </div>
-          <div className="flex gap-3 overflow-x-auto max-w-full pb-2 snap-x">
-            {bestBetTours.slice(0, 4).map((t) => {
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
+            {bestBetTours.slice(0, 3).map((t) => {
               const firstDep = t.departures[0];
               return (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => void openDetail(t.id)}
-                  className="snap-start shrink-0 w-72 text-left rounded-2xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-3.5 shadow-sm hover:shadow-md ke-ease"
+                  className="w-full text-left rounded-2xl ch-glass hover:border-[var(--accent)] p-4 shadow-[var(--shadow-glass)] ch-ease"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--lagoon-text)]">
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--accent-hover)]">
                       {t.locationName}
                     </span>
                     <span className="text-xs font-extrabold text-[var(--text-primary)]">₹{t.priceInr}</span>
@@ -677,14 +680,14 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       {error && <ErrorState message={error} onRetry={() => void fetchTours()} />}
 
       {swapMsg && (
-        <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/40 px-4 py-3.5 text-sm font-semibold text-[var(--go-ink-on-surface)] flex items-center gap-2.5 shadow-sm">
+        <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go-border)] px-4 py-3.5 text-sm font-semibold text-[var(--go)] flex items-center gap-2.5">
           <Icon name="check" className="w-4 h-4 shrink-0" />
           <span>{swapMsg}</span>
         </div>
       )}
 
       {waitlistMsg && (
-        <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/40 px-4 py-3 text-xs font-bold text-[var(--watch-ink-on-surface)] flex items-center justify-between gap-2">
+        <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-border)] px-4 py-3 text-xs font-bold text-[var(--watch)] flex items-center justify-between gap-2">
           <span>{waitlistMsg}</span>
           <button type="button" onClick={() => setWaitlistMsg(null)} className="underline">
             Dismiss
@@ -694,15 +697,15 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
 
       {/* F6 Waitlist Seat Offers */}
       {waitlistOffers.filter((o) => o.status === 'PENDING').length > 0 && (
-        <section className="rounded-3xl border-2 border-[var(--accent)] bg-[var(--bg-surface-card)] p-5 shadow-[var(--shadow-soft)] space-y-3">
+        <section className="rounded-3xl border border-[var(--accent)] ch-glass p-5 shadow-[var(--shadow-glow)] space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Smart Waitlist Seat Offer Ready</h3>
+            <h3 className="font-display-italic text-lg font-bold text-[var(--text-primary)]">Smart Waitlist Seat Offer Ready</h3>
             <StatusChip label="OFFER EXPIRING" tone="amber" pulse />
           </div>
           {waitlistOffers
             .filter((o) => o.status === 'PENDING')
             .map((offer) => (
-              <div key={offer.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--bg-surface-subtle)] p-4 border border-[var(--border-soft)]">
+              <div key={offer.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--bg-raised)] p-4 border border-[var(--border-soft)]">
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
                   {offer.seats} seat(s) opened on your waitlisted departure · Expires {new Date(offer.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </p>
@@ -732,7 +735,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             <section
               key={cancelled.id}
               data-testid="cancellation-alert-card"
-              className="rounded-3xl border-2 border-[var(--danger-graphic)] bg-[var(--danger-surface)] p-6 shadow-[var(--shadow-soft)] space-y-5"
+              className="rounded-3xl border-2 border-[var(--risk)] bg-[var(--risk-surface)] p-6 shadow-[var(--shadow-glass)] space-y-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1.5">
@@ -759,7 +762,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
               </div>
 
               {primaryAlt ? (
-                <div className="rounded-2xl bg-[var(--bg-surface-card)] border-2 border-[var(--go)]/40 p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+                <div className="rounded-2xl ch-glass border-2 border-[var(--go-border)] p-5 flex flex-wrap items-center justify-between gap-4 shadow-[var(--shadow-glass)]">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusChip
@@ -774,7 +777,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                         {primaryAlt.language.toUpperCase()} · {primaryAlt.seatsRemaining} seats left
                       </span>
                     </div>
-                    <p className="font-display text-base font-bold text-[var(--text-primary)]">{primaryAlt.tourTitle}</p>
+                    <p className="font-display-italic text-base font-bold text-[var(--text-primary)]">{primaryAlt.tourTitle}</p>
                     <p className="text-xs text-[var(--text-muted)]">
                       Departs {new Date(primaryAlt.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {primaryAlt.reason}
                     </p>
@@ -808,13 +811,13 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
 
               {otherAlts.length > 0 && (
                 <div className="space-y-2">
-                  <p className="text-xs font-bold uppercase tracking-wider text-slate-600">Other compatible departures</p>
+                  <p className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--text-muted)]">Other compatible departures</p>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {otherAlts.map((alt) => (
-                      <div key={alt.departureId} className="rounded-2xl bg-white border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+                      <div key={alt.departureId} className="rounded-2xl ch-glass border border-[var(--border-soft)] p-3.5 flex items-center justify-between gap-3">
                         <div>
-                          <p className="text-xs font-bold text-slate-900">{alt.tourTitle}</p>
-                          <p className="text-[11px] text-slate-600">
+                          <p className="text-xs font-bold text-[var(--text-primary)]">{alt.tourTitle}</p>
+                          <p className="text-[11px] text-[var(--text-muted)]">
                             {new Date(alt.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {alt.language.toUpperCase()} · {alt.seatsRemaining} seats
                           </p>
                         </div>
@@ -837,11 +840,11 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
 
       {/* Prominent QR Ticket Card */}
       {activeBooking?.ticket && (
-        <section className="rounded-3xl bg-gradient-to-b from-emerald-50/90 to-stone-50 border border-emerald-200 p-6 sm:p-8 flex flex-col items-center shadow-inner">
+        <section className="rounded-3xl ch-glass border border-[var(--go-border)] p-6 sm:p-8 flex flex-col items-center shadow-[var(--shadow-glass)]">
           <div className="w-full max-w-md flex justify-between items-center mb-4">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-emerald-800">Booking Confirmed</p>
-              <h3 className="text-lg font-extrabold text-slate-900">Your Offline-Cached QR Pass</h3>
+              <p className="text-xs font-mono font-bold uppercase tracking-wider text-[var(--go)]">Booking Confirmed</p>
+              <h3 className="font-display-italic text-lg font-extrabold text-[var(--text-primary)]">Your Offline-Cached QR Pass</h3>
             </div>
             <Button variant="outline" size="sm" onClick={() => setActiveBooking(null)}>
               Close
@@ -883,7 +886,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full">
           {tours.map((tour) => {
             const dep0 = tour.departures[0];
             const h = dep0 ? healthByDep[dep0.id] : undefined;
@@ -908,20 +911,20 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
 
       {/* My Bookings */}
       {bookings.length > 0 && (
-        <section className="rounded-3xl bg-white border border-slate-200 p-6 shadow-sm space-y-4">
+        <section className="rounded-3xl ch-glass p-6 shadow-[var(--shadow-glass)] space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-extrabold text-slate-900">Your Active Passes &amp; Bookings</h3>
-            <span className="text-xs font-semibold text-slate-600">{bookings.length} total</span>
+            <h3 className="font-display-italic text-lg font-extrabold text-[var(--text-primary)]">Your Active Passes &amp; Bookings</h3>
+            <span className="text-xs font-semibold text-[var(--text-muted)]">{bookings.length} total</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             {bookings.map((b) => (
               <div
                 key={b.id}
-                className="rounded-2xl border border-slate-200 bg-stone-50/70 p-4 flex items-center justify-between gap-3"
+                className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-raised)] p-4 flex items-center justify-between gap-3"
               >
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-slate-900">{b.tourTitle}</p>
-                  <div className="flex items-center gap-2 text-xs text-slate-600">
+                  <p className="text-sm font-bold text-[var(--text-primary)]">{b.tourTitle}</p>
+                  <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
                     <span>{b.seats} seat(s) · ₹{b.totalInr}</span>
                     <StatusChip
                       label={b.status === 'CONFIRMED' && b.departureStatus === 'CANCELLED' ? 'Departure cancelled' : b.status}
@@ -976,11 +979,11 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                   setTravellerName(e.target.value);
                   setCheckoutStep('details');
                 }}
-                className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] px-3 py-2 text-sm text-[var(--text-primary)]"
+                className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--border-strong)] bg-[var(--bg-raised)] px-3 py-2 text-sm text-[var(--text-primary)]"
               />
             </label>
 
-            <div className="flex items-center justify-between bg-[var(--bg-surface-subtle)] rounded-2xl p-4 border border-[var(--border-soft)]">
+            <div className="flex items-center justify-between bg-[var(--bg-raised)] rounded-2xl p-4 border border-[var(--border-soft)]">
               <div>
                 <p className="text-sm font-bold text-[var(--text-primary)]">Seats</p>
                 <p className="text-xs text-[var(--text-muted)]">{selectedDep.seatsRemaining} remaining</p>
@@ -1025,9 +1028,9 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             />
 
             {/* F2 Weather Guard Choice */}
-            <div className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3.5 space-y-2">
+            <div className="rounded-2xl bg-[var(--bg-raised)] border border-[var(--border-soft)] p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--primary)]">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--accent-hover)]">
                   Weather Guard Backup (F2)
                 </span>
                 <StatusChip label="Always asks to confirm" tone="sky" />
@@ -1045,10 +1048,10 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                       setWeatherGuardChoice(choice);
                       setCheckoutStep('guard');
                     }}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl border-2 text-left text-xs font-bold ke-ease ${
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border-2 text-left text-xs font-bold ch-ease ${
                       weatherGuardChoice === choice
-                        ? 'border-[var(--primary)] bg-[var(--go-surface)] text-[var(--text-primary)]'
-                        : 'border-[var(--border-soft)] bg-[var(--bg-surface-card)] text-[var(--text-muted)]'
+                        ? 'border-[var(--accent)] bg-[rgba(232,116,59,0.16)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-soft)] bg-[var(--bg-glass)] text-[var(--text-muted)]'
                     }`}
                   >
                     {choice === 'RESCHEDULE' ? 'Auto-suggest swap' : 'Prefer full refund'}
@@ -1066,10 +1069,10 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                     setPaymentMethod(m);
                     setCheckoutStep('pay');
                   }}
-                  className={`min-h-[44px] p-3.5 rounded-2xl border-2 text-left ke-ease ${
+                  className={`min-h-[44px] p-3.5 rounded-2xl border-2 text-left ch-ease ${
                     paymentMethod === m
-                      ? 'border-[var(--primary)] bg-[var(--go-surface)]'
-                      : 'border-[var(--border-soft)] bg-[var(--bg-surface-card)] hover:border-[var(--border-strong)]'
+                      ? 'border-[var(--accent)] bg-[rgba(232,116,59,0.16)]'
+                      : 'border-[var(--border-soft)] bg-[var(--bg-glass)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <p className="text-xs font-extrabold text-[var(--text-primary)]">
@@ -1125,7 +1128,10 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 className="w-full h-44 object-cover rounded-2xl"
               />
             ) : (
-              <div className="w-full h-36 rounded-2xl bg-gradient-to-br from-[#0B4F5C] via-[#0F6D72] to-[#1B8A8F] flex items-center justify-center text-white/30">
+              <div
+                className="w-full h-36 rounded-2xl flex items-center justify-center text-[var(--accent-ink)]"
+                style={{ background: 'var(--ember-gradient)' }}
+              >
                 <Icon
                   name={detailTour.category === 'BOAT' ? 'boat' : detailTour.category === 'HIKE' ? 'mountain' : 'walk'}
                   className="w-16 h-16"
@@ -1157,12 +1163,12 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
               }))}
             />
             <p className="text-sm text-[var(--text-primary)]">{detailTour.description}</p>
-            <div className="rounded-2xl bg-[var(--bg-surface-subtle)] p-3.5 text-xs text-[var(--text-primary)] border border-[var(--border-soft)]">
+            <div className="rounded-2xl bg-[var(--bg-raised)] p-3.5 text-xs text-[var(--text-primary)] border border-[var(--border-soft)]">
               <strong>Verified Pickup Pin:</strong> {detailTour.pickupPointName} ({detailTour.pickupLat.toFixed(4)},{' '}
               {detailTour.pickupLng.toFixed(4)})
             </div>
             <div className="space-y-2.5">
-              <h4 className="font-display text-sm font-bold text-[var(--text-primary)]">Guest Reviews</h4>
+              <h4 className="font-display-italic text-sm font-bold text-[var(--text-primary)]">Guest Reviews</h4>
               {(detailTour.reviews ?? []).length === 0 ? (
                 <p className="text-xs text-[var(--text-muted)]">No reviews yet.</p>
               ) : (
@@ -1170,7 +1176,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                   <div key={i} className="rounded-2xl border border-[var(--border-soft)] p-3.5 space-y-1">
                     <div className="flex justify-between text-xs font-bold">
                       <span>{r.authorDisplay}</span>
-                      <span className="text-[var(--watch-text)]">★ {r.rating}/5</span>
+                      <span className="text-[var(--watch)]">★ {r.rating}/5</span>
                     </div>
                     <p className="text-xs text-[var(--text-muted)]">{r.comment}</p>
                   </div>
@@ -1210,9 +1216,9 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       >
         {shareModal && (
           <div data-testid="f9-share-modal" className="space-y-4">
-            <div className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3.5 text-xs space-y-1.5">
+            <div className="rounded-2xl bg-[var(--bg-raised)] border border-[var(--border-soft)] p-3.5 text-xs space-y-1.5">
               <p className="font-bold text-[var(--text-primary)]">Anyone with this link sees only pickup jetty &amp; shuttle ETA:</p>
-              <p className="font-mono break-all text-[var(--lagoon-text)]">{shareModal.url}</p>
+              <p className="font-mono break-all text-[var(--accent-hover)]">{shareModal.url}</p>
               <p className="text-[11px] text-[var(--text-muted)]">
                 Expires at {new Date(shareModal.expiresAt).toLocaleString()}
               </p>

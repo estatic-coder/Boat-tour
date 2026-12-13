@@ -1,0 +1,14 @@
+[
+  {
+    "id": "abababab-abab-4aba-8aba-ababababab01",
+    "departureId": "99999999-9999-4999-8999-999999999901",
+    "stopId": "13131313-1313-4131-8131-131313131303",
+    "status": "IN_PROGRESS",
+    "triggerReason": "ETA",
+    "providerMode": "MOCK",
+    "mode": "MOCK",
+    "startedAt": "2026-12-13T10:00:00+05:30",
+    "completedAt": null,
+    "totalCalls": 6
+  }
+]

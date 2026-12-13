@@ -1,0 +1,6 @@
+{
+  "providerCallId": "mock-call-001",
+  "digits": "1",
+  "receivedAt": "2026-12-13T10:00:00+05:30",
+  "signature": "demo-signature-not-real"
+}

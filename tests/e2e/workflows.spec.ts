@@ -5,16 +5,19 @@ import { expect, test } from '@playwright/test';
 
 const SCREENSHOTS_DIR = join(process.cwd(), 'docs', 'screenshots');
 const RECORDINGS_DIR = join(process.cwd(), 'docs', 'recordings');
+const TMP_VIDEO_DIR = join('/tmp', 'ke-playwright-videos');
 
 mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 mkdirSync(RECORDINGS_DIR, { recursive: true });
+mkdirSync(TMP_VIDEO_DIR, { recursive: true });
 
 test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
   test('Workflow 1 (Desktop 1280px & Mobile 390px): Search -> Book -> QR Ticket + Axe Audit', async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      recordVideo: { dir: RECORDINGS_DIR, size: { width: 1280, height: 800 } },
+      recordVideo: { dir: TMP_VIDEO_DIR, size: { width: 1280, height: 800 } },
     });
+    await context.addInitScript(() => sessionStorage.setItem('ke_v3_loader_seen', '1'));
     const page = await context.newPage();
 
     await page.goto('/');
@@ -52,11 +55,13 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     const axeCheckout = await new AxeBuilder({ page }).analyze();
     expect(axeCheckout.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-checkout-desktop.png') });
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-booking.png') });
     await page.getByRole('button', { name: /Pay ₹/i }).click();
     await expect(page.getByTestId('qr-ticket-card')).toBeVisible();
     await page.getByRole('button', { name: /Screen Boosted for Scanner|Brighten Pass for Scanner/i }).click();
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf1-qr-ticket.png'), fullPage: true });
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-boarding-pass.png'), fullPage: true });
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-ticket.png'), fullPage: true });
 
     // Key Screen 4: Axe check 4: QR Ticket + F9 Share Pickup
     const axeQr = await new AxeBuilder({ page }).analyze();
@@ -67,7 +72,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await expect(page.getByTestId('f9-share-modal')).toBeVisible();
     await page.getByRole('button', { name: /Open Live Share View/i }).click();
     await expect(page.getByTestId('share-valid-card')).toBeVisible();
-    await page.goto('/');
+    await page.goto('/tours');
 
     // F6 Sold-Out Waitlist Join check on Trivandrum French walk
     await page.getByLabel('Search destination or tour').fill('Trivandrum');
@@ -99,6 +104,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
   });
 
   test('Workflow 2: Live Pickup Map, Simulated GPS & MapFallback + Axe Audit', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('ke_v3_loader_seen', '1'));
     // Provide lightweight 1x1 PNG tile stub so Leaflet renders in offline sandbox before testing tile fallback
     const blankPng = Buffer.from(
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -132,18 +138,20 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await expect(page.locator('.ke-boat-ripple')).toHaveCount(0);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    // Dark Mode toggle + Axe check 3: Live Pickup
-    await page.getByRole('button', { name: /Switch to dark mode/i }).click();
+    // Copper Horizon Dark Theme Axe check 3: Live Pickup
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-dark-mode.png'), fullPage: true });
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-pickup-map.png'), fullPage: true });
     const axePickup = await new AxeBuilder({ page }).analyze();
     const seriousPickup = axePickup.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(seriousPickup, JSON.stringify(seriousPickup, null, 2)).toEqual([]);
-    await page.getByRole('button', { name: /Switch to light mode/i }).click();
 
     await page.getByRole('button', { name: 'Simulate Tile Failure' }).click();
     await expect(page.getByTestId('pickup-fallback-card')).toBeVisible();
     await expect(page.getByTestId('map-fallback-svg')).toBeVisible();
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf2-map-fallback.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Show Map' }).click();
+    await expect(page.getByTestId('leaflet-map')).toBeVisible();
+    await expect(page.getByTestId('f10-boat-marker')).toBeVisible();
 
     // Mobile 390px Live Pickup sheet check
     await page.setViewportSize({ width: 390, height: 844 });
@@ -154,6 +162,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
   });
 
   test('Workflow 3: Inject Rain -> Notification -> One-Tap Reschedule -> Booking Updated + Axe Audit', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('ke_v3_loader_seen', '1'));
     await page.goto('/');
     await page.getByRole('button', { name: 'Demo Sign In' }).click();
     await page.getByRole('button', { name: /Tourist · Ananya Nair/i }).click();
@@ -175,6 +184,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await expect(page.getByTestId('f3-chain-result')).toContainText(/Verified/i);
     await page.getByRole('button', { name: 'Minimize' }).click();
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf3-admin-weather.png'), fullPage: true });
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-admin-weather.png'), fullPage: true });
 
     // Axe check 4: Admin Weather Ops
     const axeAdmin = await new AxeBuilder({ page }).analyze();
@@ -210,6 +220,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
   });
 
   test('Role Guard & Guide Check-In Screen + Axe Audit', async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem('ke_v3_loader_seen', '1'));
     await page.goto('/');
     await page.getByRole('button', { name: 'Demo Sign In' }).click();
     await page.getByRole('button', { name: /Tourist · Ananya Nair/i }).click();
@@ -244,6 +255,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     const seriousGuide = axeGuide.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     expect(seriousGuide, JSON.stringify(seriousGuide, null, 2)).toEqual([]);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf4-guide-gate.png'), fullPage: true });
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-guide-scan.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     const guideFits = await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -257,8 +269,9 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
   test('V2.1 F10 10x Curved Sail + F11 Arrival Call Blast + RBAC + Axe + Video', async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      recordVideo: { dir: RECORDINGS_DIR, size: { width: 1280, height: 800 } },
+      recordVideo: { dir: TMP_VIDEO_DIR, size: { width: 1280, height: 800 } },
     });
+    await context.addInitScript(() => sessionStorage.setItem('ke_v3_loader_seen', '1'));
     const page = await context.newPage();
 
     // 1. Tourist RBAC block on /admin/calls + enable F11 consent in /account
@@ -359,5 +372,111 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     if (videoPath) {
       copyFileSync(videoPath, join(RECORDINGS_DIR, 'v2-1-sail-and-calls.webm'));
     }
+  });
+
+  test('V3 Copper Horizon: Instant Hero, Enlarged TideWatch Brand, Smooth Transition & Full-Width Fit + /dev/loader', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      recordVideo: { dir: TMP_VIDEO_DIR, size: { width: 1280, height: 800 } },
+    });
+    const page = await context.newPage();
+
+    // 1. Instant interactive landing with zero blocking loader overlay
+    await page.goto('/');
+    await expect(page.getByTestId('site-loader')).toHaveCount(0);
+    await expect(page).toHaveTitle(/TideWatch/i);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/One pass for every/i);
+
+    await page.keyboard.press('Tab');
+    const focusedTag = await page.evaluate(() => document.activeElement?.tagName ?? '');
+    expect(['BUTTON', 'A', 'INPUT']).toContain(focusedTag);
+
+    const axeLanding = await new AxeBuilder({ page }).analyze();
+    expect(axeLanding.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-landing-desktop.png'), fullPage: true });
+
+    // 2. Smooth page transition ('/' -> '/tours') without blocking loading screen
+    await page.getByRole('button', { name: 'Book a tour' }).first().click();
+    await expect(page.getByTestId('site-loader')).toHaveCount(0);
+    await expect(page.locator('.ch-page-enter')).toBeVisible();
+    await expect(page.getByLabel('Search destination or tour')).toBeVisible();
+
+    // 3. Full-width 1920px monitor fit (no artificial 1280px side gutters)
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const mainWidth = await page.locator('main').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    expect(mainWidth).toBeGreaterThanOrEqual(1850);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-tours-1920.png') });
+
+    // 4. Mobile 390px Landing check (zero horizontal overflow)
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const mobileFits = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(mobileFits).toBe(true);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-landing-mobile.png'), fullPage: true });
+
+    // 5. Optional /dev/loader scrubber screenshots remain intact
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/dev/loader');
+    await expect(page.getByTestId('dev-loader-stage')).toBeVisible();
+    for (const pct of [0, 25, 50, 75, 100]) {
+      await page.getByRole('button', { name: `${pct}%`, exact: true }).click();
+      await page.screenshot({ path: join(SCREENSHOTS_DIR, `v3-loader-${pct}.png`) });
+    }
+    await page.getByTestId('dev-loader-reduced-toggle').click();
+    await expect(page.getByTestId('dev-loader-ship')).toHaveAttribute('data-reduced-motion', 'true');
+    await expect(page.locator('.ke-boat-bob')).toHaveCount(0);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-loader-reduced.png') });
+
+    const v3Video = await page.video()?.path();
+    await context.close();
+    if (v3Video) {
+      copyFileSync(v3Video, join(RECORDINGS_DIR, 'v3-loader-reveal.webm'));
+    }
+  });
+
+  test('Admin Weather Cancellation Mass Call: unclear weather cancels trip and blasts localized calls', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+    const page = await context.newPage();
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Tourist · Ananya Nair/i }).click();
+    await page.goto('/account');
+    await page.getByTestId('f11-voice-consent-checkbox').check();
+    await page.getByRole('button', { name: 'Save Voice Alert Settings' }).click();
+    await expect(page.getByTestId('f11-account-voice-saved')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Admin · Priya Varma/i }).click();
+
+    await page.getByTestId('admin-weather-mass-call-btn').click();
+    await expect(page.getByTestId('admin-weather-mass-call-panel')).toContainText(/Mass Call Sent/i);
+
+    await page.getByRole('button', { name: 'Calls', exact: true }).click();
+    const callsView = page.getByTestId('f11-admin-calls-view');
+    await expect(callsView).toContainText('WEATHER CANCELLATION MASS CALL');
+    await expect(callsView).toContainText('1: Acknowledged');
+    await expect(callsView).toContainText('2: Need Callback');
+    await expect(callsView).toContainText(/cancelled due to unclear and unsafe weather/i);
+    await expect(page.getByTestId('f11-campaign-table')).toContainText('Chloe Dubois');
+    const axeMass = await new AxeBuilder({ page }).analyze();
+    expect(axeMass.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'admin-weather-mass-call.png'), fullPage: true });
+
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Tourist · Ananya Nair/i }).click();
+    const callModal = page.getByTestId('f11-incoming-call-modal');
+    await expect(callModal).toBeVisible();
+    await expect(callModal).toContainText(/WEATHER CANCEL CALL/i);
+    await callModal.getByRole('button', { name: /1: Acknowledge notice/i }).click();
+    await expect(callModal).toBeHidden();
+
+    await context.close();
   });
 });

@@ -148,6 +148,59 @@
       "title": "Waitlist conversion (F6)",
       "type": "timeseries",
       "targets": [{ "expr": "sum(rate(excursions_waitlist_offers_total{outcome=\"accepted\"}[5m])) / clamp_min(sum(rate(excursions_waitlist_offers_total{outcome=\"created\"}[5m])), 0.000001)", "legendFormat": "conversion", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2.1 F11: voice calls placed per minute by final status (DB-snapshot gauges from tracking-ops; MOCK mode labelled in campaign providerMode).",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 64 },
+      "id": 15,
+      "title": "Voice calls placed / min (F11)",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum by (status) (rate(excursions_voice_calls_total[1m])) * 60", "legendFormat": "{{status}}", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2.1 F11: answered rate = answered / (answered+no_answer+failed) over 5m rates (DB snapshots).",
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 64 },
+      "id": 16,
+      "title": "Answered rate (F11)",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_voice_calls_total{status=\"answered\"}[5m])) / clamp_min(sum(rate(excursions_voice_calls_total{status=~\"answered|no_answer|failed\"}[5m])), 0.000001)", "legendFormat": "answered", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2.1 F11: press-1 (COMING) rate among answered calls.",
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 72 },
+      "id": 17,
+      "title": "Press-1 rate (F11)",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_voice_responses_total{response=\"coming\"}[5m])) / clamp_min(sum(rate(excursions_voice_responses_total[5m])), 0.000001)", "legendFormat": "press-1", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2.1 F11: SMS/push fallbacks after exhausted retries (DB snapshot count) and latest campaign duration seconds.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 72 },
+      "id": 18,
+      "title": "SMS fallbacks + last campaign secs (F11)",
+      "type": "timeseries",
+      "targets": [
+        { "expr": "excursions_voice_sms_fallbacks_total", "legendFormat": "sms fallbacks", "refId": "A" },
+        { "expr": "excursions_voice_campaign_duration_seconds", "legendFormat": "last duration s", "refId": "B" }
+      ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2.1 F11: average time-to-answer (provider-reported answered duration, DB snapshot).",
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 80 },
+      "id": 19,
+      "title": "Avg time-to-answer (F11)",
+      "type": "timeseries",
+      "targets": [{ "expr": "excursions_voice_avg_time_to_answer_seconds", "legendFormat": "avg s", "refId": "A" }]
     }
   ],
   "schemaVersion": 39,

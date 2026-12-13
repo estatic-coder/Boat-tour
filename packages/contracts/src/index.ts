@@ -226,7 +226,13 @@ export type DomainEventType =
   | 'waitlist.offer.accepted'
   | 'guide.replacement.recommended'
   | 'guide.replacement.approved'
-  | 'checkin.synced';
+  | 'checkin.synced'
+  | 'boat.approaching'
+  | 'voice.campaign.started'
+  | 'voice.call.status.changed'
+  | 'voice.call.response.received'
+  | 'voice.campaign.completed'
+  | 'trip.phase.changed';
 
 export interface EventEnvelope<TPayload extends object = Record<string, unknown>> {
   id: string;
@@ -264,7 +270,13 @@ export type DomainEvent =
   | EventEnvelope<WaitlistOfferAcceptedPayload>
   | EventEnvelope<GuideReplacementRecommendedPayload>
   | EventEnvelope<GuideReplacementApprovedPayload>
-  | EventEnvelope<CheckinSyncedPayload>;
+  | EventEnvelope<CheckinSyncedPayload>
+  | EventEnvelope<BoatApproachingPayload>
+  | EventEnvelope<VoiceCampaignStartedPayload>
+  | EventEnvelope<VoiceCallStatusChangedPayload>
+  | EventEnvelope<VoiceCallResponseReceivedPayload>
+  | EventEnvelope<VoiceCampaignCompletedPayload>
+  | EventEnvelope<TripPhaseChangedPayload>;
 
 export type WeatherScenario = 'RAIN' | 'HIGH_WIND' | 'ROUGH_SEA' | 'CLEAR';
 
@@ -504,3 +516,194 @@ export interface WaitlistOfferAcceptedPayload { offerId: string; entryId: string
 export interface GuideReplacementRecommendedPayload { recommendationId: string; departureId: string; guideId: string; matchScore: number }
 export interface GuideReplacementApprovedPayload { recommendationId: string; departureId: string; guideId: string; approvedBy: string; approvedAt: string }
 export interface CheckinSyncedPayload { deviceId: string; acceptedCount: number; duplicateCount: number; invalidCount: number; syncedAt: string }
+
+/** ---- Stage 0c v2.1 additions (F10/F11) ---- */
+
+export type TripPhase = 'BOARDING' | 'CRUISING' | 'APPROACHING' | 'ARRIVED' | 'COMPLETED';
+export type CallStatus =
+  | 'QUEUED'
+  | 'RINGING'
+  | 'ANSWERED'
+  | 'NO_ANSWER'
+  | 'BUSY'
+  | 'FAILED'
+  | 'OPTED_OUT'
+  | 'SKIPPED_NO_CONSENT'
+  | 'SKIPPED_QUIET_HOURS';
+export type CallResponse = 'COMING' | 'NEED_MORE_TIME' | 'NONE';
+export type VoiceProviderMode = 'MOCK' | 'LIVE';
+export type RouteStopKind = 'PICKUP' | 'WAYPOINT' | 'DOCK';
+
+export interface RouteStop {
+  id: string;
+  label: string;
+  kind: RouteStopKind;
+  lat: number;
+  lng: number;
+  distanceAlongM: number;
+}
+
+export interface GeoJsonLineString {
+  type: 'LineString';
+  coordinates: Array<[number, number]>;
+}
+
+export interface DepartureRoute {
+  departureId: string;
+  routeId: string;
+  geojson: GeoJsonLineString;
+  totalDistanceM: number;
+  stops: RouteStop[];
+}
+
+export interface BoatPosition {
+  lat: number;
+  lng: number;
+  bearingDeg?: number;
+}
+
+export interface DepartureTrip {
+  departureId: string;
+  phase: TripPhase;
+  progressPct: number;
+  etaSeconds: number;
+  distanceRemainingM: number;
+  currentStopId: string | null;
+  boatPosition: BoatPosition;
+  updatedAt: string;
+}
+
+export interface PutVoiceConsentRequest {
+  voiceCallConsent: boolean;
+  phoneE164?: string | null;
+  preferredLanguage?: LanguageCode;
+}
+
+export interface VoicePreferences {
+  userId: string;
+  voiceCallConsent: boolean;
+  phoneE164Masked: string | null;
+  preferredLanguage: LanguageCode;
+  consentAt: string | null;
+  updatedAt: string;
+}
+
+export interface VoiceCampaign {
+  id: string;
+  departureId: string;
+  stopId: string;
+  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+  triggerReason: 'ETA' | 'GEOFENCE' | 'MANUAL';
+  providerMode: VoiceProviderMode;
+  mode?: VoiceProviderMode;
+  startedAt: string;
+  completedAt: string | null;
+  totalCalls: number;
+}
+
+export interface VoiceCall {
+  id: string;
+  campaignId: string;
+  bookingId: string;
+  phoneMasked: string;
+  language: LanguageCode;
+  status: CallStatus;
+  attempts: number;
+  response: CallResponse;
+  providerCallId: string | null;
+  error: string | null;
+}
+
+export interface VoiceCampaignDetail {
+  campaign: VoiceCampaign;
+  calls: VoiceCall[];
+  templatePreview: Record<string, string>;
+}
+
+export interface RetryFailedResponse {
+  campaignId: string;
+  retriedCount: number;
+  skippedCount: number;
+}
+
+export interface GuideCallResponse {
+  bookingId: string;
+  guestFirstName: string | null;
+  response: CallResponse;
+  seats: number;
+  respondedAt: string;
+}
+
+export interface GuideAlertsSummary {
+  departureId: string;
+  totalCalls: number;
+  answered: number;
+  coming: number;
+  needMoreTime: number;
+  noAnswer: number;
+  failed: number;
+  optedOut: number;
+  skippedNoConsent: number;
+  skippedQuietHours: number;
+  updatedAt: string;
+}
+
+export interface WaitGraceRequest {
+  stopId: string;
+  graceMinutes: number;
+}
+
+export interface WaitGraceResponse {
+  departureId: string;
+  stopId: string;
+  graceMinutes: number;
+  expiresAt: string;
+}
+
+export interface VoiceStatusWebhook {
+  providerCallId: string;
+  status: CallStatus;
+  answeredAt?: string;
+  durationSeconds?: number;
+  signature: string;
+}
+
+export interface VoiceDtmfWebhook {
+  providerCallId: string;
+  digits: '1' | '2';
+  receivedAt: string;
+  signature: string;
+}
+
+export interface RespondCallRequest {
+  response: 'COMING' | 'NEED_MORE_TIME';
+}
+
+export interface DemoSailRequest {
+  departureId: string;
+  speed?: 1 | 5 | 10;
+}
+
+export interface DemoSailResponse {
+  started: boolean;
+  departureId: string;
+  phase: TripPhase;
+}
+
+export interface TriggerArrivalCallsRequest {
+  departureId: string;
+  stopId?: string;
+}
+
+export interface TriggerArrivalCallsResponse {
+  campaignId: string;
+  providerMode: VoiceProviderMode;
+  status: 'STARTED' | 'ALREADY_RUNNING';
+}
+
+export interface BoatApproachingPayload { departureId: string; stopId: string; etaSeconds: number; distanceRemainingM: number }
+export interface VoiceCampaignStartedPayload { campaignId: string; departureId: string; stopId: string; triggerReason: 'ETA' | 'GEOFENCE' | 'MANUAL'; providerMode: VoiceProviderMode; totalCalls: number }
+export interface VoiceCallStatusChangedPayload { callId: string; campaignId: string; status: CallStatus; attempts: number }
+export interface VoiceCallResponseReceivedPayload { callId: string; campaignId: string; response: 'COMING' | 'NEED_MORE_TIME' }
+export interface VoiceCampaignCompletedPayload { campaignId: string; departureId: string; stopId: string; answeredCount: number; noAnswerCount: number; failedCount: number; skippedCount: number }
+export interface TripPhaseChangedPayload { departureId: string; previousPhase: TripPhase | null; phase: TripPhase; progressPct: number }

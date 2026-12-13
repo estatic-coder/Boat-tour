@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { bearingDeg, etaMinutes, haversineM, interpolateRoute, routeLengthM } from '../src/interpolate.js';
+import {
+  bearingDeg,
+  distanceToRouteM,
+  etaMinutes,
+  haversineM,
+  interpolateRoute,
+  routeLengthM,
+} from '../src/interpolate.js';
 import { GpsSimulator } from '../src/simulator.js';
 
 const EW = [
@@ -64,5 +71,31 @@ describe('gps-simulator interpolation', () => {
     expect(done.type).toBe('pickup.location.updated');
     expect(done.key).toBe(done.payload.departureId);
     expect(done.version).toBe(1);
+  });
+
+  it('distanceToRouteM is ~0 on-route and grows off-route', () => {
+    const mid = interpolateRoute(EW, 0.5);
+    expect(distanceToRouteM({ lat: mid.lat, lng: mid.lng }, EW)).toBeLessThan(2);
+    expect(distanceToRouteM({ lat: 10.01, lng: 77.5 }, EW)).toBeGreaterThan(900);
+  });
+
+  it('progress is monotonic and phases advance to COMPLETED', () => {
+    const sim = new GpsSimulator({ routeId: 't', waypoints: EW, departureId: 'd1', speedKmh: 36 });
+    const total = sim.totalDurationMs();
+    const phases: string[] = [];
+    let last = -1;
+    let monotonic = true;
+    for (let f = 0; f <= 1.001; f += 0.05) {
+      const e = sim.tickAt(total * f);
+      if (e.payload.progressPct < last) monotonic = false;
+      last = e.payload.progressPct;
+      phases.push(e.payload.tripPhase);
+    }
+    phases.push(sim.tickAt(total + 1000).payload.tripPhase);
+    expect(monotonic).toBe(true);
+    expect(phases).toContain('APPROACHING');
+    expect(phases[phases.length - 2]).toBe('ARRIVED');
+    expect(phases[phases.length - 1]).toBe('COMPLETED');
+    expect(phases[phases.length - 1]).not.toBe(phases[0]);
   });
 });

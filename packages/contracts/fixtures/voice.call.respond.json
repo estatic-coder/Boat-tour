@@ -1,0 +1,12 @@
+{
+  "id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcd01",
+  "campaignId": "abababab-abab-4aba-8aba-ababababab01",
+  "bookingId": "44444444-4444-4444-8444-444444444401",
+  "phoneMasked": "+91*****1001",
+  "language": "en",
+  "status": "ANSWERED",
+  "attempts": 1,
+  "response": "COMING",
+  "providerCallId": "mock-call-001",
+  "error": null
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://excursions-platform.local/contracts/voice-arrival-config.schema.json",
+  "title": "F10/F11 arrival + voice campaign config (Stage 0c proposal)",
+  "description": "PROPOSAL pending contracts-v2.1 approval. Env keys: VOICE_LIVE_ENABLED, VOICE_TEST_ALLOWLIST (comma E.164 list, non-production), VOICE_WEBHOOK_SECRET. LIVE mode additionally requires per-campaign + daily caps below.",
+  "type": "object",
+  "required": ["version", "arrivalTriggerMinutes", "arrivalTriggerMetres", "maxConcurrentCalls", "maxRetries", "retryDelaySeconds", "quietHours", "perCampaignCallCap", "dailyCallCap"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "minimum": 1 },
+    "arrivalTriggerMinutes": { "type": "number", "minimum": 0, "description": "ETA threshold (minutes) that starts the campaign for a stop. Default 5." },
+    "arrivalTriggerMetres": { "type": "number", "minimum": 0, "description": "Distance-along-route threshold (metres) as OR trigger. Default 500." },
+    "maxConcurrentCalls": { "type": "integer", "minimum": 1, "description": "Concurrency cap for batched dialling." },
+    "maxRetries": { "type": "integer", "minimum": 0, "maximum": 2, "description": "No-answer retries per call (spec: up to 2), then SMS/push fallback." },
+    "retryDelaySeconds": { "type": "integer", "minimum": 1 },
+    "quietHours": {
+      "type": "object",
+      "required": ["start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "start": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "default": "21:00" },
+        "end": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "default": "07:00" },
+        "appliesUnlessDepartureInWindow": {
+          "type": "boolean",
+          "default": true,
+          "description": "When true, departures scheduled inside the quiet window still call (their guests expect it)."
+        }
+      }
+    },
+    "perCampaignCallCap": { "type": "integer", "minimum": 1 },
+    "dailyCallCap": { "type": "integer", "minimum": 1 },
+    "voiceLiveEnabled": { "type": "boolean", "default": false, "description": "Must be true (env VOICE_LIVE_ENABLED) for providerMode LIVE; otherwise MOCK (SIMULATION-labelled)." }
+  },
+  "examples": [
+    {
+      "version": 1,
+      "arrivalTriggerMinutes": 5,
+      "arrivalTriggerMetres": 500,
+      "maxConcurrentCalls": 5,
+      "maxRetries": 2,
+      "retryDelaySeconds": 120,
+      "quietHours": { "start": "21:00", "end": "07:00", "appliesUnlessDepartureInWindow": true },
+      "perCampaignCallCap": 200,
+      "dailyCallCap": 1000,
+      "voiceLiveEnabled": false
+    }
+  ]
+}
