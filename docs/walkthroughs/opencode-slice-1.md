@@ -331,6 +331,39 @@ Still NOT VERIFIED: human-narrated video, consumer-lag exporter,
 credential alignment (multi-lane hardcoded emails — evidence in Addendum 8
 investigation; needs coordinated owner-approved change).
 
+## Addendum 9 — Stage 1 V2 additions (2026-12-12)
+
+Owner-directed “proceed with everything” after `contracts-v2` tagging.
+Platform-lane items only (F1–F9 feature builds remain with their owners):
+
+- **Seed pack** (`003_v2_tables.sql` + `seed.sql` v2 section): sold-out
+  departure `…4407` (0 seats), waitlist entry+offer, share link (SHA-256
+  token hash stored), 2 Weather Guard preferences, 2 guide-replacement
+  recommendations (ml/en 92, fr/en 84 for missing-guide departure `…4404`),
+  5-entry hash-chained `ai_decisions` (computed per spec). Applied live
+  twice: run2 all `INSERT 0 0`; counts `5|1|1|1|2|2|0` ✓.
+- **Hash-chain verifier** (`infra/db/verify-hash-chain.mjs`): DB mode +
+  `--selftest`. Live DB: `CHAIN_VALID` 5 entries, tip `715ae0b3…` matches
+  independent Python computation (JS↔Python canonicalisation agreement).
+- **Demo story** (`infra/scripts/demo-story.sh`, `make demo-story`): live
+  run COMPLETED exit 0 — reset/book/bus-arrived/rain-evaluate/missing-guide/
+  legacy sync PASS; Weather Guard + replacement beats SKIP (endpoints not
+  built; seeded data present, labelled in script output).
+- **Grafana**: +4 panels (retained revenue %, seats refilled, health
+  distribution, waitlist conversion) with emitter contract in
+  `infra/monitoring/README.md`; dashboard JSON valid (14 panels).
+- **CI**: validator gained drift checks (schema $refs defined; v2
+  path↔fixture coverage) + fixture secret scan (JWT/private-key/sk-);
+  integration job applies 003 + verifies DB chain; verify job runs
+  `--selftest`. All local executions green before push.
+- **Submission**: Innovation + Impact slides appended to `ppt-outline.md`
+  (impact numbers explicitly SEEDED), `docs/submission/decision-receipt.md`
+  walkthrough, `docs/submission/qa-prep.md` honest Q&A.
+
+Still NOT VERIFIED: F1–F9 feature implementations (backend/frontend lanes;
+contracts tagged + seeded data ready for them), human-narrated video,
+consumer-lag exporter, credential alignment.
+
 ## Addendum 4 — Metrics endpoint, verify-live profiles, v1.1 proposal (2026-12-12)
 
 - **legacy-sync `/internal/metrics`** (owned service): DB-derived Prometheus

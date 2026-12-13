@@ -33,6 +33,8 @@ jobs:
         run: mkdir -p legacy/java-booking-office/out && javac --release 17 -d legacy/java-booking-office/out legacy/java-booking-office/src/LegacyBookingOffice.java
       - name: Validate Stage 0 contract proposal
         run: node packages/contracts/scripts/validate.mjs
+      - name: Hash-chain verifier selftest (tamper detection)
+        run: node infra/db/verify-hash-chain.mjs --selftest
       - name: Validate monitoring JSON artifacts
         run: node -e "JSON.parse(require('fs').readFileSync('infra/monitoring/grafana/dashboards/excursions-overview.json','utf8')); JSON.parse(require('fs').readFileSync('infra/debezium/postgres-connector.json','utf8')); console.log('json-ok')"
 
@@ -82,8 +84,11 @@ jobs:
         run: |
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/001_init.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/002_prompt_tables.sql
+          PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/003_v2_tables.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/seed.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/seed.sql
+      - name: Verify seeded decision hash chain (DB)
+        run: node infra/db/verify-hash-chain.mjs
       - name: Compose config (all profiles) parses
         run: make profiles-check
       - run: pnpm build

@@ -44,6 +44,12 @@ All notable changes to this project will be documented in this file.
 - catalog-booking/tracking-ops/weather-ai `/internal/metrics` (DB-derived gauges per dashboard contract; +1 unit test each, suite 30/30). Prometheus panel queries verified live (bookings/seats/gps/checkins/weather series).
 - `docs/submission/demo-narrated.mp4`: 3m16s TTS (espeak-ng) narration of voice script over real screenshots incl. new admin-weather/alerts captures. Human voice rendition still manual.
 - catalog-booking Redis tour-cache hit/miss counters (`excursions_redis_*_total`): hit-rate Grafana panel now live (verified in Prometheus). Consumer-lag panel remains documented no-data pending exporter deployment.
+### Stage 1 V2 additions (2026-12-12)
+- Seed pack: migration `003_v2_tables.sql` + sold-out departure, waitlist entry/offer, hashed share link, Weather Guard prefs, guide replacements, 5-entry hash-chained decisions — applied live ×2 idempotent; `infra/db/verify-hash-chain.mjs` verifies DB chain (tip matches independent recomputation).
+- `make demo-story` scripted story (book→pickup→rain→missing-guide→legacy PASS; WG/replacement SKIP pending feature endpoints).
+- Grafana +4 V2 panels (retained revenue, seats refilled, health distribution, waitlist conversion) + emitter contract.
+- CI: contract-drift + fixture-secret checks in validator; hash-chain selftest (verify) + DB verification (integration).
+- Submission: Innovation + Impact (labelled seeded) slides, Decision Receipt walkthrough, Q&A prep.
 ### Contracts v1.1 (2026-12-12)
 - Additive event types `booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`, `weather.decision.recorded` emitted from catalog/tracking/weather services (live-verified in `outbox_events`); schema + TS union extended. Repaired 2 pre-existing JSON syntax errors in canonical v1 schema (now parse-validated). Tagged `contracts-v1.1`.
 

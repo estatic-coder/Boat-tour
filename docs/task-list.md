@@ -48,7 +48,8 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] Booking-domain metrics emitters live (catalog-booking/tracking-ops/weather-ai `/internal/metrics`, DB-derived; panel queries verified in Prometheus)
 - [x] TTS-narrated demo video (`docs/submission/demo-narrated.mp4`, 3m16s espeak-ng over real screenshots)
 - [x] Redis hit/miss counters (catalog-booking cache) — hit-rate panel live
-- [!] Human-narrated demo video (manual) + consumer-lag exporter deployment
+- [x] Stage 1 V2 additions: seed pack (003 + chain/waitlist/share/prefs/replacements, live-verified), `make demo-story` (PASS with documented SKIPs), Grafana V2 panels (contract), CI drift/hash/secret checks, submission Innovation/Impact slides + receipt walkthrough + Q&A prep
+- [!] Human-narrated demo video (manual) + consumer-lag exporter deployment + F1–F9 feature builds (backend/frontend lanes)
 
 ## Slice 6–7: Verification & Submission Pack
 - [x] `pnpm typecheck`, `pnpm lint`, `pnpm build` (12/12 packages), `javac` compilation

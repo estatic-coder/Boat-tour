@@ -1,4 +1,4 @@
-.PHONY: up down logs seed demo migrate test lint typecheck clean reset-demo build profiles-check verify-live
+.PHONY: up down logs seed demo migrate test lint typecheck clean reset-demo build profiles-check verify-live demo-story
 
 up:
 	docker compose up -d --build
@@ -49,3 +49,6 @@ profiles-check:
 
 verify-live:
 	bash infra/scripts/verify-live.sh
+
+demo-story:
+	bash infra/scripts/demo-story.sh

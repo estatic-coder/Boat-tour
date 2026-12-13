@@ -108,6 +108,46 @@
         { "expr": "excursions_legacy_rows_imported", "legendFormat": "rows imported", "refId": "B" },
         { "expr": "excursions_legacy_dead_letters", "legendFormat": "dead letters", "refId": "C" }
       ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2 F6: retained revenue after disruptions (0-100 pct stored, shown as fraction). Emitter: recovery-metrics service path (pending F6 build); seeded demo numbers are labelled seeded in submission docs.",
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 48 },
+      "id": 11,
+      "title": "Retained revenue % (F6)",
+      "type": "timeseries",
+      "targets": [{ "expr": "excursions_recovery_retained_revenue_pct / 100", "legendFormat": "retained", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2 F6: seats refilled via waitlist/rebook after cancellations (DB snapshot gauge).",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 48 },
+      "id": 12,
+      "title": "Seats refilled (F6)",
+      "type": "timeseries",
+      "targets": [{ "expr": "excursions_recovery_seats_refilled_total", "legendFormat": "refilled", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2 F1: departures by health level (GO/WATCH/AT_RISK). Emitter pending F1 build; contract in infra/monitoring/README.md.",
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 56 },
+      "id": 13,
+      "title": "Health-score distribution (F1)",
+      "type": "bargauge",
+      "targets": [{ "expr": "excursions_departure_health_by_level", "legendFormat": "{{level}}", "refId": "A" }]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2 F6: waitlist conversion = offers accepted / offers created (5m rate).",
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 56 },
+      "id": 14,
+      "title": "Waitlist conversion (F6)",
+      "type": "timeseries",
+      "targets": [{ "expr": "sum(rate(excursions_waitlist_offers_total{outcome=\"accepted\"}[5m])) / clamp_min(sum(rate(excursions_waitlist_offers_total{outcome=\"created\"}[5m])), 0.000001)", "legendFormat": "conversion", "refId": "A" }]
     }
   ],
   "schemaVersion": 39,

@@ -26,4 +26,9 @@ Every item is marked strictly based on observed execution in this session:
 | Debezium CDC (`cdc` profile) real event | **VERIFIED (live)** | Connect 2.7.3.Final RUNNING; consumed real `cdc.public.tours` change event. Default path stays transactional outbox |
 | Monitoring containers live | **VERIFIED (live)** | Prometheus/Grafana healthy; all services except bff emit `/internal/metrics` (catalog-booking, tracking-ops, weather-ai added); panel queries return live series (bookings 7, seats 27, gps ticking, weather decisions). Redis hit-rate panel live (counters in catalog-booking); consumer-lag panel pending exporter deployment (documented no-data, not faked) |
 | `verify-live` with profiles (steps 7–8) | **VERIFIED (live)** | Clean-slate run ALL PASS incl. monitoring scrape assert + Debezium real-event consume |
+| V2 seed pack (003 migration + hash chain + waitlist/share/prefs/replacements) | **VERIFIED (live)** | Applied ×2 idempotent on live PG; chain verifier `CHAIN_VALID` 5 entries, tip matches independent recomputation |
+| V2 demo story (`make demo-story`) | **VERIFIED (live, with SKIPs)** | Book→pickup→rain→missing-guide→legacy PASS; Weather Guard/replacement beats SKIP (endpoints not built, seeded data present) |
+| V2 Grafana panels (retained/seats/health/waitlist) | **VERIFIED (contract)** | Dashboard JSON valid (14 panels); emitter metrics specified in `infra/monitoring/README.md`, data pending F1/F6 builds |
+| CI drift/hash/secret checks | **VERIFIED (local + CI-wired)** | Validator drift+secret scans pass; hash selftest passes; integration job verifies DB chain |
+| Submission V2 pack (Innovation/Impact slides, receipt walkthrough, Q&A) | **VERIFIED (authored)** | `ppt-outline.md` slides 13–14 (impact labelled SEEDED), `decision-receipt.md`, `qa-prep.md` |
 | Screenshots from the real app | **VERIFIED** | `docs/submission/screenshots/` web-shell-home.png, mfe-tour-search.png, mfe-live-pickup.png (Chromium, live stack) |

@@ -137,4 +137,13 @@ Basis: the owner was presented CR-001…CR-008 with recommendations and replied
   - **F8**: `GET /api/v1/tickets/public-key` (Ed25519 JWK/PEM) + `POST /api/v1/guide/checkins/sync` (offline queued batch sync)
   - **F9**: `POST /api/v1/bookings/:id/share-pickup` -> `{ shareToken, expiresAt }` + public `GET /api/v1/share/pickup/:token` (`410 Gone` when expired)
 - **Assumption until approved**: Track B remains paused per V2 gating rule until `contracts-v2` is tagged and fixtures added.
+
+---
+
+### CR-010: Quote YAML colons in `packages/contracts/openapi.yaml` lines 584 & 1459
+- **Status**: OPEN (trivial YAML parser fix)
+- **Requested by**: Antigravity · 2026-12-13
+- **Area**: `packages/contracts/openapi.yaml`
+- **Proposal**: `openapi-typescript` (`@redocly/openapi-core`) rejects unquoted `: ` inside `PickupShareStatus` line 584 (`description: Read-only, zero PII: ...`, also indented at 8 spaces instead of 6) and line 1459 (`summary: F8 — Offline bundle for guide device: ...`). Please quote both YAML scalar strings.
+- **Assumption until fixed upstream**: Antigravity pre-quotes those two lines in `/tmp/contracts-v2-openapi.yaml` before invoking `openapi-typescript` without touching `/packages/contracts`.
 - **Stage 0b delivered (OpenCode, 2026-12-12)**: `packages/contracts` extended to v2.0.0-proposal.0 — OpenAPI additions for F1–F9 (prompt Stage 0b paths canonical; CR-shaped variants accommodated where compatible: F2 also as booking field expectation noted, F3 receipt/verify-chain superset covers verify intent, F5 response includes `reply`+`recommendedTours`+`explanation`, F8 adds `/tickets/public-key` alias), 6 new event schemas, data-model additions (hash chain canonicalisation, 6 tables, Ed25519 handling), 21 new fixtures incl. real computed hash chain (verified + tampered), expired share link (410), mixed sync batch (accepted/invalid/duplicate). Validator + strict tsc green. **Awaiting owner approval → tag `contracts-v2`.**
