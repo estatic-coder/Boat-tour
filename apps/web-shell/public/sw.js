@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'kerala-excursions-shell-v1';
-const TICKET_CACHE = 'kerala-excursions-tickets-v1';
+const SHELL_CACHE = 'tidewatch-shell-v3';
+const TICKET_CACHE = 'tidewatch-tickets-v3';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

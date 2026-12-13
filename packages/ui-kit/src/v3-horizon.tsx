@@ -245,61 +245,110 @@ export const PerspectiveCarousel: React.FC<{ pointerOffset?: { x: number; y: num
 );
 
 /**
- * Hand-authored original layered cruise ship SVG (< 4 KB) matching Copper Horizon hull,
- * copper belt stripe, deep teal waterline band, illuminated windows, lifeboats, bridge & radar.
+ * Hand-authored original luxury cruise liner SVG (< 6 KB) for TideWatch:
+ * swept clipper bow, tapered stern, aft funnel, bridge wing & radar mast,
+ * 3 tiers of warm lit cabin/promenade windows, twin copper lifeboats, copper stripe,
+ * and deep-teal waterline band.
  */
 export const ShipSvg: React.FC<{ className?: string; flipped?: boolean }> = ({ className = '', flipped = false }) => (
   <svg
-    viewBox="0 0 340 110"
+    viewBox="0 0 640 165"
     className={className}
     style={flipped ? { transform: 'scaleY(-1)' } : undefined}
     role="img"
-    aria-label="Kerala Horizon cruise liner"
+    aria-label="TideWatch ocean cruise liner"
   >
     <defs>
-      <linearGradient id="chHullWhite" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stopColor="#F6EFE8" />
-        <stop offset="100%" stopColor="#D7CCC2" />
+      <linearGradient id="twHullWhite" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor="#FFFDFB" />
+        <stop offset="72%" stopColor="#ECE3DA" />
+        <stop offset="100%" stopColor="#CFC3B8" />
       </linearGradient>
-      <linearGradient id="chRimLight" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stopColor="#FFB27A" stopOpacity="0.9" />
-        <stop offset="50%" stopColor="#E8743B" stopOpacity="0.65" />
-        <stop offset="100%" stopColor="#FFB27A" stopOpacity="0.2" />
+      <linearGradient id="twHullShade" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stopColor="#F6EFE8" />
+        <stop offset="100%" stopColor="#B9ADA2" />
+      </linearGradient>
+      <linearGradient id="twCopperBelt" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stopColor="#C85322" />
+        <stop offset="50%" stopColor="#E8743B" />
+        <stop offset="100%" stopColor="#FFB27A" />
       </linearGradient>
     </defs>
-    {/* Bridge Mast & Funnel */}
+
+    {/* Aft Funnel & Top Radar Mast */}
     <g id="ship-superstructure">
-      <path d="M108 18 L122 18 L128 36 L104 36 Z" fill="#1E1410" stroke="#E8743B" strokeWidth="1.2" />
-      <rect x="108" y="21" width="14" height="4" fill="#E8743B" />
-      <line x1="215" y1="8" x2="215" y2="28" stroke="#FFB27A" strokeWidth="1.8" />
-      <line x1="206" y1="15" x2="224" y2="15" stroke="#F6EFE8" strokeWidth="1.5" />
-      <ellipse cx="215" cy="8" rx="7" ry="2" fill="#E8743B" />
+      <path d="M114 48 C130 34 156 34 196 42 L212 52 L110 52 Z" fill="url(#twHullWhite)" />
+      <path d="M132 16 L168 18 L178 44 L126 44 Z" fill="url(#twHullShade)" stroke="#D9CEC4" strokeWidth="1" />
+      <path d="M130 16 L168 18 L169 24 L130 22 Z" fill="url(#twCopperBelt)" />
+      <path d="M110 26 L130 26 L132 44 L108 44 Z" fill="url(#twHullWhite)" />
+      {/* Forward Mast & Radars */}
+      <path d="M352 16 L364 16 L372 44 L348 44 Z" fill="url(#twHullShade)" />
+      <ellipse cx="358" cy="14" rx="16" ry="2.6" fill="#ECE3DA" />
+      <line x1="364" y1="24" x2="386" y2="24" stroke="#FFB27A" strokeWidth="1.8" />
+      <circle cx="384" cy="24" r="2.2" fill="#E8743B" />
     </g>
-    {/* Passenger Decks */}
+
+    {/* Upper Decks & Cantilevered Bridge */}
     <g id="ship-decks">
-      <path d="M72 36 L228 36 L244 50 L62 50 Z" fill="url(#chHullWhite)" stroke="url(#chRimLight)" strokeWidth="1.2" />
-      <path d="M52 50 L256 50 L272 64 L44 64 Z" fill="url(#chHullWhite)" stroke="url(#chRimLight)" strokeWidth="1.2" />
+      <path d="M84 52 L448 52 L468 64 L72 64 Z" fill="url(#twHullWhite)" stroke="#E3D7CB" strokeWidth="0.9" />
+      <path d="M62 64 L486 64 L508 78 L50 78 Z" fill="url(#twHullWhite)" stroke="#DDD0C3" strokeWidth="0.9" />
+      <path d="M44 78 L516 78 L538 94 L32 94 Z" fill="url(#twHullWhite)" stroke="#D4C7BA" strokeWidth="0.9" />
+      {/* Cantilevered Navigation Bridge Wing */}
+      <path d="M342 42 L456 42 L486 58 L342 58 Z" fill="url(#twHullWhite)" />
+      <path d="M446 56 L494 56 L490 65 L450 65 Z" fill="#1C252B" stroke="#FFB27A" strokeWidth="0.8" />
+      {/* Radar Dome */}
+      <circle cx="436" cy="40" r="3" fill="#F6EFE8" />
     </g>
-    {/* Lit Windows */}
-    <g id="ship-windows" fill="#FFB27A">
-      {Array.from({ length: 14 }, (_, i) => (
-        <rect key={`u-${i}`} x={82 + i * 11} y="41" width="6" height="4" rx="1" fillOpacity="0.9" />
-      ))}
-      {Array.from({ length: 17 }, (_, i) => (
-        <rect key={`m-${i}`} x={62 + i * 11} y="54" width="6" height="4.5" rx="1" fillOpacity="0.92" />
-      ))}
+
+    {/* Promenade Ribbon Windows & Lit Cabin Portholes */}
+    <g id="ship-windows">
+      <path d="M90 67 L478 67 L482 72 L86 72 Z" fill="#1B2A32" />
+      <path d="M74 81 L508 81 L512 87 L70 87 Z" fill="#16232A" />
+      {/* Warm Illuminated Cabin Portholes */}
+      <g fill="#FFB27A">
+        {Array.from({ length: 24 }, (_, i) => (
+          <rect key={`u-${i}`} x={94 + i * 16} y="68" width="9" height="3" rx="1" fillOpacity="0.92" />
+        ))}
+        {Array.from({ length: 27 }, (_, i) => (
+          <rect key={`m-${i}`} x={78 + i * 16} y="82.5" width="9" height="3.2" rx="1" fillOpacity="0.9" />
+        ))}
+      </g>
     </g>
-    {/* Main Hull + Copper Stripe + Deep Teal Waterline */}
+
+    {/* Sleek Main Hull, Anchor Pocket, Copper Stripe & Teal Waterline */}
     <g id="ship-hull">
-      <path d="M22 64 L318 64 C308 82 292 94 276 96 L38 96 C26 90 22 76 22 64 Z" fill="url(#chHullWhite)" />
-      <path d="M24 74 L312 74 L309 78 L25 78 Z" fill="#E8743B" />
-      <path d="M28 88 L300 88 C293 93 284 96 276 96 L38 96 C33 94 30 91 28 88 Z" fill="#0E3A44" />
-      <path d="M22 64 L318 64" stroke="#FFB27A" strokeWidth="1.5" />
+      <path
+        d="M28 94 L616 94 C598 118 574 139 558 150 L54 150 C34 142 22 120 28 94 Z"
+        fill="url(#twHullWhite)"
+      />
+      {/* Bow Shadow Crease */}
+      <path d="M532 94 L616 94 C598 118 574 139 558 150 L542 150 Z" fill="url(#twHullShade)" fillOpacity="0.45" />
+      {/* Hull Portholes */}
+      <g fill="#26353D">
+        {Array.from({ length: 28 }, (_, i) => (
+          <rect key={`h1-${i}`} x={68 + i * 16} y="102" width="6" height="4.5" rx="1" />
+        ))}
+        {Array.from({ length: 25 }, (_, i) => (
+          <rect key={`h2-${i}`} x={82 + i * 16} y="120" width="5" height="3.8" rx="1" fillOpacity="0.82" />
+        ))}
+      </g>
+      {/* Signature Copper Stripe */}
+      <path d="M26 111 L596 111 L591 115.5 L26 115.5 Z" fill="url(#twCopperBelt)" />
+      {/* Deep Teal Waterline Boot-Top */}
+      <path d="M40 140 L566 140 C562 145 559 148 558 150 L54 150 C46 147 42 144 40 140 Z" fill="#0E3A44" />
+      <path d="M48 146 L561 146 L558 150 L54 150 Z" fill="#07161C" />
+      {/* Bow Anchor Pocket */}
+      <path d="M544 121 L556 121 L553 130 L542 130 Z" fill="#1C252B" />
+      {/* Rim Highlight along Sheer Line */}
+      <path d="M28 94 L616 94" stroke="#FFB27A" strokeWidth="1.4" strokeOpacity="0.85" />
     </g>
-    {/* Two Copper Lifeboats */}
+
+    {/* Twin Copper-Orange Lifeboats on Davits */}
     <g id="ship-lifeboats">
-      <rect x="116" y="65" width="22" height="7" rx="3.5" fill="#E8743B" stroke="#1A0D06" strokeWidth="1" />
-      <rect x="150" y="65" width="22" height="7" rx="3.5" fill="#E8743B" stroke="#1A0D06" strokeWidth="1" />
+      <rect x="200" y="61" width="38" height="10" rx="5" fill="#E8743B" stroke="#1A0D06" strokeWidth="1" />
+      <path d="M204 68 L234 68" stroke="#F6EFE8" strokeWidth="2.2" strokeLinecap="round" />
+      <rect x="248" y="61" width="38" height="10" rx="5" fill="#E8743B" stroke="#1A0D06" strokeWidth="1" />
+      <path d="M252 68 L282 68" stroke="#F6EFE8" strokeWidth="2.2" strokeLinecap="round" />
     </g>
   </svg>
 );
@@ -359,6 +408,7 @@ export const SiteLoader: React.FC<{
   speedMultiplier?: number;
   forcedReducedMotion?: boolean;
   variant?: 'full' | 'mini';
+  headline?: string;
 }> = ({
   readySignal,
   onComplete,
@@ -366,6 +416,7 @@ export const SiteLoader: React.FC<{
   speedMultiplier = 1,
   forcedReducedMotion,
   variant = 'full',
+  headline = 'Loading your journey',
 }) => {
   const [systemReduced, setSystemReduced] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -478,7 +529,7 @@ export const SiteLoader: React.FC<{
   }
 
   const pct = Math.round(progress * 100);
-  const shipTranslateVw = -18 + progress * 134;
+  const shipTranslateVw = reducedMotion ? 14 : -78 + progress * 195;
 
   return (
     <div
@@ -491,34 +542,34 @@ export const SiteLoader: React.FC<{
         revealing ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{
-        background: 'linear-gradient(180deg, #0B0807 0%, #241008 42%, #8A2F0E 64%, #07161C 65%, #07161C 100%)',
+        background: 'linear-gradient(180deg, #0B0807 0%, #241008 40%, #8A2F0E 60%, #07161C 61%, #07161C 100%)',
       }}
     >
-      {/* Sky region (top 62%) */}
-      <div className="relative flex-1 flex flex-col items-center justify-center px-6 pt-10 text-center">
+      {/* Sky region (top 58%) */}
+      <div className="relative flex-1 flex flex-col items-center justify-center px-6 pt-8 text-center">
         <DotField reducedMotion={reducedMotion} />
         <div
-          className="pointer-events-none absolute -bottom-10 left-1/2 -translate-x-1/2 w-[120%] h-40 rounded-[100%]"
+          className="pointer-events-none absolute -bottom-10 left-1/2 -translate-x-1/2 w-[125%] h-44 rounded-[100%]"
           style={{ background: 'var(--ember-radial)' }}
           aria-hidden="true"
         />
-        <div className="relative z-10 space-y-2 max-w-md">
+        <div className="relative z-10 space-y-2 max-w-lg">
           <p className="font-mono text-xs uppercase tracking-[0.22em] text-[var(--text-secondary)]">
-            Malabar &amp; Backwaters · {pct}%
+            TideWatch · {pct}%
           </p>
-          <h2 className="font-display-italic text-2xl sm:text-4xl font-bold text-[var(--text-primary)] tracking-tight">
-            Loading your journey
+          <h2 className="font-display-italic text-3xl sm:text-5xl font-bold text-[var(--text-primary)] tracking-tight">
+            {headline}
           </h2>
           <p className="text-xs sm:text-sm text-[var(--text-secondary)]">{LOADER_TIPS[tipIdx]}</p>
         </div>
       </div>
 
-      {/* Ship sailing along the 62% horizon waterline */}
-      <div className="relative h-[38vh] min-h-[200px] w-full">
+      {/* Whole-viewport ocean crossing with dominant luxury cruise ship */}
+      <div className="relative h-[42vh] min-h-[230px] w-full">
         {/* Moving Ship container */}
         <div
           data-testid="site-loader-ship"
-          className={`absolute -top-14 sm:-top-20 left-0 w-44 sm:w-64 pointer-events-none ${reducedMotion ? '' : 'ke-boat-bob'}`}
+          className={`absolute -top-24 sm:-top-32 left-0 w-[84vw] sm:w-[62vw] max-w-[780px] pointer-events-none ${reducedMotion ? '' : 'ke-boat-bob'}`}
           style={{
             transform: `translate3d(${shipTranslateVw}vw, 0, 0)`,
             willChange: 'transform',
@@ -527,13 +578,13 @@ export const SiteLoader: React.FC<{
           {/* Foam wake behind stern */}
           {!reducedMotion && (
             <div
-              className="absolute bottom-2 -left-16 w-20 h-2 rounded-full opacity-75"
+              className="absolute bottom-3 -left-28 w-36 h-3 rounded-full opacity-80"
               style={{
                 background: 'linear-gradient(90deg, transparent 0%, var(--water-foam) 100%)',
               }}
             />
           )}
-          <ShipSvg className="w-full h-auto drop-shadow-[0_6px_18px_rgba(232,116,59,0.35)]" />
+          <ShipSvg className="w-full h-auto drop-shadow-[0_10px_28px_rgba(232,116,59,0.38)]" />
           {/* Soft 25% blurred reflection on water */}
           {!reducedMotion && (
             <div className="opacity-25 blur-[2px] -mt-2 pointer-events-none">

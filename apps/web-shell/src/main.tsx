@@ -13,7 +13,7 @@ if ('serviceWorker' in navigator) {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>
-      <Suspense fallback={<div className="p-8 text-center text-sm text-[var(--text-secondary)]">Loading Kerala Horizons...</div>}>
+      <Suspense fallback={<div className="p-8 text-center text-sm text-[var(--text-secondary)]">Loading TideWatch...</div>}>
         <App />
       </Suspense>
     </BrowserRouter>

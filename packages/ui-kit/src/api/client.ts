@@ -52,7 +52,15 @@ export function getApiMode(): ApiMode {
 export function getBffBaseUrl(override?: string): string {
   if (override) return override;
   const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-  return metaEnv?.VITE_BFF_URL ?? 'http://localhost:3000/api/v1';
+  const configured = metaEnv?.VITE_BFF_URL;
+  if (configured && configured !== 'auto') return configured;
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const host = window.location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') {
+      return `${window.location.protocol}//${host}:3000/api/v1`;
+    }
+  }
+  return 'http://localhost:3000/api/v1';
 }
 
 export class ApiClientError extends Error {

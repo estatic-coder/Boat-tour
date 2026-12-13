@@ -29,6 +29,7 @@ import {
   type ToastItem,
   createApiClient,
   getApiMode,
+  getBffBaseUrl,
   useAppEvent,
   validateE164Phone,
 } from '@excursions/ui-kit';
@@ -187,7 +188,7 @@ function isUsableToken(tok: string | null, mode: 'mock' | 'real'): boolean {
 export const App: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const bffUrl = import.meta.env.VITE_BFF_URL ?? 'http://localhost:3000/api/v1';
+  const bffUrl = getBffBaseUrl();
   const apiMode = getApiMode();
 
   const [pickupDepId, setPickupDepId] = useState<string>(DEMO_IDS.departures.alleppeyMorning);
@@ -235,6 +236,7 @@ export const App: React.FC = () => {
     return sessionStorage.getItem(LOADER_SESSION_KEY) !== '1';
   });
   const [loaderReady, setLoaderReady] = useState(false);
+  const [showCrossingTransition, setShowCrossingTransition] = useState(false);
   const [showMiniLoader, setShowMiniLoader] = useState(false);
   const [initialTours, setInitialTours] = useState<TourSummary[]>([]);
   const [toursFetchError, setToursFetchError] = useState<string | null>(null);
@@ -267,13 +269,19 @@ export const App: React.FC = () => {
     };
   }, [loadInitialTours]);
 
-  // Repeat route navigation: quick 600ms mini waterline ship strip
+  // Whole-page Cruise Ship Crossing when navigating Landing ('/') -> Main Page ('/tours'),
+  // and crisp 600ms waterline mini strip on other intra-app transitions.
   const prevPathRef = React.useRef(location.pathname);
   useEffect(() => {
-    if (prevPathRef.current !== location.pathname) {
+    const prev = prevPathRef.current;
+    if (prev !== location.pathname) {
       prevPathRef.current = location.pathname;
       if (!showFullLoader && !location.pathname.startsWith('/dev/loader')) {
-        setShowMiniLoader(true);
+        if (prev === '/' && location.pathname.startsWith('/tours')) {
+          setShowCrossingTransition(true);
+        } else {
+          setShowMiniLoader(true);
+        }
       }
     }
   }, [location.pathname, showFullLoader]);
@@ -482,6 +490,10 @@ export const App: React.FC = () => {
     setShowMiniLoader(false);
   }, []);
 
+  const handleCrossingTransitionComplete = useCallback(() => {
+    setShowCrossingTransition(false);
+  }, []);
+
   const jumpToLandingSection = (id: string) => {
     setMobileMenuOpen(false);
     if (location.pathname !== '/') {
@@ -495,15 +507,28 @@ export const App: React.FC = () => {
   return (
     <>
       {showFullLoader && (
-        <SiteLoader variant="full" readySignal={loaderReady} onComplete={handleFullLoaderComplete} />
+        <SiteLoader
+          variant="full"
+          readySignal={loaderReady}
+          headline="Loading your journey"
+          onComplete={handleFullLoaderComplete}
+        />
       )}
-      {!showFullLoader && showMiniLoader && (
+      {!showFullLoader && showCrossingTransition && (
+        <SiteLoader
+          variant="full"
+          readySignal={true}
+          headline="Setting sail to TideWatch"
+          onComplete={handleCrossingTransitionComplete}
+        />
+      )}
+      {!showFullLoader && !showCrossingTransition && showMiniLoader && (
         <SiteLoader variant="mini" readySignal={true} onComplete={handleMiniLoaderComplete} />
       )}
 
       <div
         id="app-shell-content"
-        aria-hidden={showFullLoader ? true : undefined}
+        aria-hidden={showFullLoader || showCrossingTransition ? true : undefined}
         className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[var(--bg-base)] text-[var(--text-primary)]"
       >
         <ToastStack items={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
@@ -520,7 +545,7 @@ export const App: React.FC = () => {
 
         {installPromptEvent && !installDismissed && (
           <div className="bg-[var(--bg-raised)] border-b border-[var(--accent)]/40 text-[var(--text-primary)] px-4 py-2 text-xs font-semibold flex flex-wrap items-center justify-center gap-3">
-            <span>Install Kerala Horizons for offline QR tickets &amp; instant pickup updates.</span>
+            <span>Install TideWatch for offline QR tickets &amp; instant pickup updates.</span>
             <CopperButton size="sm" onClick={() => void triggerPwaInstall()}>
               Install App
             </CopperButton>
@@ -552,7 +577,7 @@ export const App: React.FC = () => {
               </div>
               <div className="min-w-0">
                 <span className="block font-display-italic text-sm sm:text-base font-bold text-[var(--text-primary)] tracking-tight leading-none truncate">
-                  Malabar &amp; Backwaters
+                  TideWatch
                 </span>
                 <span className="block text-[10px] sm:text-[11px] font-mono font-medium text-[var(--text-muted)] mt-1 truncate">
                   Copper Horizon · {apiMode === 'mock' ? 'MOCK' : 'LIVE BFF'}
@@ -700,7 +725,7 @@ export const App: React.FC = () => {
         </header>
 
         {/* Main Route Outlet */}
-        <main className={isLanding ? 'flex-1 w-full pb-20 md:pb-0' : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-32 md:pb-28'}>
+        <main className={isLanding ? 'flex-1 w-full pb-24 md:pb-0' : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-32 md:pb-28'}>
           <Routes>
             <Route
               path="/"
@@ -1159,7 +1184,7 @@ export const App: React.FC = () => {
         {/* Demo Sign-In Modal */}
         <Modal
           open={loginModal}
-          title="Sign in to Kerala Horizons"
+          title="Sign in to TideWatch"
           subtitle={`Mode: ${apiMode.toUpperCase()} — issues role-scoped session & redirects to your workspace`}
           onClose={() => {
             setLoginModal(false);

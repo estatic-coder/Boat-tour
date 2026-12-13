@@ -1,11 +1,11 @@
 {
-  "name": "Malabar & Backwaters — Kerala Excursions",
-  "short_name": "KeralaTours",
-  "description": "Book verified Kerala boat tours, hikes & walks with instant QR passes, live pickup tracking & weather protection.",
+  "name": "TideWatch — Book, Track & Sail Protected",
+  "short_name": "TideWatch",
+  "description": "Book verified excursions & coastal boat tours with instant offline QR passes, live pickup tracking & one-tap weather protection.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FAF8F5",
-  "theme_color": "#0B3B36",
+  "background_color": "#0B0807",
+  "theme_color": "#0B0807",
   "icons": [
     {
       "src": "/icon.svg",

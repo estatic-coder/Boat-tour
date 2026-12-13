@@ -56,7 +56,7 @@ const COPY: Record<
   }
 > = {
   en: {
-    eyebrow: 'KERALA EXCURSIONS · LIVE V3 HORIZON',
+    eyebrow: 'TIDEWATCH · COPPER HORIZON V3',
     h1Line1: 'One pass for every',
     h1Line2: 'Kerala excursion.',
     subhead:
@@ -336,25 +336,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       )}
 
       {/* 1. HERO (Full Viewport) */}
-      <section className="relative min-h-[calc(100svh-64px)] flex flex-col justify-between pt-8 pb-10 sm:pt-12 sm:pb-14 ch-vertical-grid">
+      <section className="relative min-h-[calc(100svh-64px)] flex flex-col justify-between pt-4 pb-6 sm:pt-6 sm:pb-10 ch-vertical-grid">
         <div className="ch-film-grain" />
         <DotField reducedMotion={reducedMotion} />
 
         {/* Tilted Perspective Card Strip */}
-        <div className="relative z-10 w-full opacity-85">
+        <div className="relative z-10 w-full opacity-90">
           <PerspectiveCarousel pointerOffset={pointer} reducedMotion={reducedMotion} />
         </div>
 
         {/* Hero Copy + CTAs + Concierge */}
-        <div className="relative z-20 max-w-4xl mx-auto px-4 sm:px-6 text-center -mt-4 sm:-mt-6">
-          <div className="inline-flex flex-wrap items-center justify-center gap-2 mb-4">
+        <div className="relative z-20 max-w-4xl mx-auto px-4 sm:px-6 text-center mt-2 sm:mt-3">
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 mb-3">
             <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
               {t.eyebrow}
             </span>
             <SimulationBadge mode="SIMULATION" label="SIMULATION · DEMO DATA" />
           </div>
 
-          <h1 className="font-display-italic font-bold text-4xl sm:text-6xl lg:text-[4.25rem] leading-[1.04] tracking-tight text-[var(--text-primary)] drop-shadow-[0_10px_30px_rgba(11,8,7,0.85)]">
+          <h1 className="font-display-italic font-bold text-4xl sm:text-6xl lg:text-[4.25rem] leading-[1.03] tracking-tight text-[var(--text-primary)] drop-shadow-[0_10px_30px_rgba(11,8,7,0.85)]">
             <span className="block">{t.h1Line1}</span>
             <span className="block text-[var(--accent-hover)]">{t.h1Line2}</span>
           </h1>
@@ -716,7 +716,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
       <footer className="border-t border-[var(--border-soft)] bg-[var(--bg-raised)] py-6 px-4 text-center">
         <p className="text-xs text-[var(--text-muted)]">
-          Kerala Horizons · Copper Horizon V3 · Seeded demo data · SIMULATION labelled where active
+          TideWatch · Copper Horizon V3 · Seeded demo data · SIMULATION labelled where active
         </p>
       </footer>
 

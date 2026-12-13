@@ -225,6 +225,7 @@ services:
         APP_DIR: apps/mfe-tour-search
         PORT: 5174
         VITE_API_MODE: ${VITE_API_MODE:-mock}
+        VITE_BFF_URL: ${VITE_BFF_URL:-http://localhost:3000/api/v1}
     ports:
       - "5174:5174"
 
@@ -236,6 +237,7 @@ services:
         APP_DIR: apps/mfe-live-pickup
         PORT: 5175
         VITE_API_MODE: ${VITE_API_MODE:-mock}
+        VITE_BFF_URL: ${VITE_BFF_URL:-http://localhost:3000/api/v1}
     ports:
       - "5175:5175"
 
@@ -247,6 +249,7 @@ services:
         APP_DIR: apps/mfe-guide-checkin
         PORT: 5176
         VITE_API_MODE: ${VITE_API_MODE:-mock}
+        VITE_BFF_URL: ${VITE_BFF_URL:-http://localhost:3000/api/v1}
     ports:
       - "5176:5176"
 
@@ -258,6 +261,10 @@ services:
         APP_DIR: apps/web-shell
         PORT: 5173
         VITE_API_MODE: ${VITE_API_MODE:-mock}
+        VITE_BFF_URL: ${VITE_BFF_URL:-http://localhost:3000/api/v1}
+        VITE_MFE_TOUR_SEARCH_URL: ${VITE_MFE_TOUR_SEARCH_URL:-http://localhost:5174/assets/remoteEntry.js}
+        VITE_MFE_LIVE_PICKUP_URL: ${VITE_MFE_LIVE_PICKUP_URL:-http://localhost:5175/assets/remoteEntry.js}
+        VITE_MFE_GUIDE_CHECKIN_URL: ${VITE_MFE_GUIDE_CHECKIN_URL:-http://localhost:5176/assets/remoteEntry.js}
     ports:
       - "5173:5173"
     depends_on:

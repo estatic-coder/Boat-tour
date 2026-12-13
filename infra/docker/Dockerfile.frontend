@@ -6,6 +6,14 @@ ARG APP_DIR
 # "real" = live BFF, "mock" = in-browser fixtures. Compose defaults to real.
 ARG VITE_API_MODE=mock
 ENV VITE_API_MODE=${VITE_API_MODE}
+ARG VITE_BFF_URL=http://localhost:3000/api/v1
+ENV VITE_BFF_URL=${VITE_BFF_URL}
+ARG VITE_MFE_TOUR_SEARCH_URL=http://localhost:5174/assets/remoteEntry.js
+ENV VITE_MFE_TOUR_SEARCH_URL=${VITE_MFE_TOUR_SEARCH_URL}
+ARG VITE_MFE_LIVE_PICKUP_URL=http://localhost:5175/assets/remoteEntry.js
+ENV VITE_MFE_LIVE_PICKUP_URL=${VITE_MFE_LIVE_PICKUP_URL}
+ARG VITE_MFE_GUIDE_CHECKIN_URL=http://localhost:5176/assets/remoteEntry.js
+ENV VITE_MFE_GUIDE_CHECKIN_URL=${VITE_MFE_GUIDE_CHECKIN_URL}
 
 COPY package.json pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages ./packages
@@ -23,4 +31,5 @@ ENV PORT=${PORT}
 COPY --from=builder /app/${APP_DIR}/dist ./dist
 RUN npm install -g serve@14
 EXPOSE ${PORT}
+HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||5173)).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
 CMD ["sh", "-c", "serve -s dist -l ${PORT} --cors"]

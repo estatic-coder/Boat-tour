@@ -14,7 +14,7 @@ export const DevLoaderPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-widest text-[var(--accent-hover)]">
-              Copper Horizon · Dev / Admin Verification
+              TideWatch · Dev / Admin Verification
             </p>
             <h2 className="font-display-italic text-2xl font-bold text-[var(--text-primary)]">
               SiteLoader Scrub &amp; Animation Controls
@@ -120,7 +120,7 @@ export const DevLoaderPage: React.FC = () => {
           >
             <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
               <p className="font-mono text-xs uppercase tracking-[0.2em] text-[var(--text-secondary)]">
-                Malabar &amp; Backwaters · {progressPct}%
+                TideWatch · {progressPct}%
               </p>
               <h3 className="font-display-italic text-3xl font-bold text-[var(--text-primary)] mt-1">
                 Loading your journey

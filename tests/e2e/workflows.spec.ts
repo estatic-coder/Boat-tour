@@ -392,6 +392,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     const focusedTag = await page.evaluate(() => document.activeElement?.tagName ?? '');
     expect(['BUTTON', 'A', 'INPUT']).toContain(focusedTag);
 
+    await expect(page).toHaveTitle(/TideWatch/i);
     await expect(page.getByRole('heading', { level: 1 })).toContainText(/One pass for every/i);
     const axeLanding = await new AxeBuilder({ page }).analyze();
     expect(axeLanding.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
@@ -401,6 +402,16 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(page.getByTestId('site-loader')).toHaveCount(0);
+
+    // Navigating Landing ('/') -> Main Page ('/tours') covers whole screen with moving TideWatch cruise ship
+    await page.getByRole('button', { name: 'Book a tour' }).first().click();
+    const crossing = page.getByTestId('site-loader');
+    await expect(crossing).toBeVisible();
+    await expect(crossing).toContainText(/Setting sail to TideWatch/i);
+    await expect(page.getByTestId('site-loader-ship')).toBeVisible();
+    await expect(crossing).toBeHidden({ timeout: 5000 });
+    await expect(page.getByLabel('Search destination or tour')).toBeVisible();
+    await page.goto('/');
 
     // Mobile 390px Landing check (no horizontal overflow)
     await page.setViewportSize({ width: 390, height: 844 });
