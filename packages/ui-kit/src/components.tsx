@@ -1070,66 +1070,165 @@ export const DecisionReceipt: React.FC<{
   </Card>
 );
 
-export const MapFallback: React.FC<{ snapshot: PickupSnapshot }> = ({ snapshot }) => (
-  <div
-    data-testid="pickup-fallback-card"
-    className="rounded-3xl border-2 border-dashed border-[var(--watch-fill)] bg-[var(--bg-surface-card)] p-6 space-y-4 h-full"
-  >
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h3 className="font-display text-base font-bold text-[var(--text-primary)]">Coordinate Fallback Pickup View</h3>
-        <p className="text-xs text-[var(--text-muted)]">
-          Map tiles unavailable — live coordinates &amp; arrival status remain active.
-        </p>
-      </div>
-      <StatusChip label="MapFallback Active" tone="amber" />
-    </div>
+export const MapFallback: React.FC<{
+  snapshot: PickupSnapshot;
+  routeCoords?: Array<[number, number]>;
+  travelledCoords?: Array<[number, number]>;
+  boatPos?: { lat: number; lng: number; bearingDeg?: number } | null;
+  progressPct?: number;
+  stops?: Array<{ id: string; label: string; lat: number; lng: number; completed?: boolean }>;
+  reducedMotion?: boolean;
+}> = ({ snapshot, routeCoords, travelledCoords, boatPos, progressPct, stops, reducedMotion = false }) => {
+  const allPts: Array<[number, number]> =
+    routeCoords && routeCoords.length >= 2
+      ? routeCoords
+      : snapshot.routeWaypoints.length >= 2
+        ? snapshot.routeWaypoints.map((w) => [w.lng, w.lat] as [number, number])
+        : [[snapshot.pickupPoint.lng - 0.006, snapshot.pickupPoint.lat - 0.005], [snapshot.pickupPoint.lng, snapshot.pickupPoint.lat]];
 
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-      <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 p-3.5">
-        <p className="font-bold text-[var(--go-ink-on-surface)] uppercase text-[10px]">Pickup Address &amp; Pin</p>
-        <p className="font-bold text-[var(--text-primary)] mt-1">{snapshot.pickupPoint.label}</p>
-        <p className="font-mono text-[var(--text-muted)] mt-0.5">
-          {snapshot.pickupPoint.lat.toFixed(4)}, {snapshot.pickupPoint.lng.toFixed(4)}
-        </p>
-      </div>
-      <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/35 p-3.5">
-        <p className="font-bold text-[var(--watch-ink-on-surface)] uppercase text-[10px]">Last Reported Position</p>
-        {snapshot.lastReportedLocation ? (
-          <>
-            <p className="font-bold text-[var(--text-primary)] mt-1">
-              {snapshot.lastReportedLocation.speedKmh} km/h · ETA {snapshot.etaMinutes ?? 0} min
-            </p>
-            <p className="font-mono text-[var(--text-muted)] mt-0.5">
-              {snapshot.lastReportedLocation.lat.toFixed(4)}, {snapshot.lastReportedLocation.lng.toFixed(4)}
-            </p>
-          </>
-        ) : (
-          <p className="text-[var(--text-muted)] mt-1">Awaiting first GPS report</p>
-        )}
-      </div>
-    </div>
+  const lons = allPts.map((p) => p[0]);
+  const lats = allPts.map((p) => p[1]);
+  if (boatPos) {
+    lons.push(boatPos.lng);
+    lats.push(boatPos.lat);
+  }
+  const minLng = Math.min(...lons) - 0.0015;
+  const maxLng = Math.max(...lons) + 0.0015;
+  const minLat = Math.min(...lats) - 0.0015;
+  const maxLat = Math.max(...lats) + 0.0015;
+  const spanLng = Math.max(0.001, maxLng - minLng);
+  const spanLat = Math.max(0.001, maxLat - minLat);
 
-    <ol className="space-y-2">
-      {snapshot.routeWaypoints.map((wp, idx) => (
-        <li
-          key={wp.label}
-          className="flex items-center justify-between rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] px-4 py-2.5 text-xs"
+  const project = (lng: number, lat: number) => ({
+    x: 24 + ((lng - minLng) / spanLng) * 352,
+    y: 196 - ((lat - minLat) / spanLat) * 172,
+  });
+
+  const fullPathStr = allPts
+    .map((p, i) => {
+      const pt = project(p[0], p[1]);
+      return `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+    })
+    .join(' ');
+
+  const travelledPts = travelledCoords && travelledCoords.length >= 2 ? travelledCoords : [allPts[0]];
+  const travelledPathStr = travelledPts
+    .map((p, i) => {
+      const pt = project(p[0], p[1]);
+      return `${i === 0 ? 'M' : 'L'}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`;
+    })
+    .join(' ');
+
+  const activeBoatPt = boatPos
+    ? project(boatPos.lng, boatPos.lat)
+    : snapshot.lastReportedLocation
+      ? project(snapshot.lastReportedLocation.lng, snapshot.lastReportedLocation.lat)
+      : project(allPts[0][0], allPts[0][1]);
+
+  return (
+    <div
+      data-testid="pickup-fallback-card"
+      className="rounded-3xl border-2 border-dashed border-[var(--watch-fill)] bg-[var(--bg-surface-card)] p-6 space-y-4 h-full"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
+            Coordinate &amp; Waterway Fallback View
+          </h3>
+          <p className="text-xs text-[var(--text-muted)]">
+            Map tiles unavailable — curved route SVG, coordinates &amp; live status remain active.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {typeof progressPct === 'number' && <StatusChip label={`${progressPct}% Complete`} tone="sky" />}
+          <StatusChip label="MapFallback Active" tone="amber" />
+        </div>
+      </div>
+
+      {/* Water-toned SVG route & boat replay (F10 offline tile parity) */}
+      <div className="rounded-2xl overflow-hidden border border-[#1B8A8F]/40 bg-gradient-to-br from-[#073640] to-[#0B4F5C] p-3">
+        <svg
+          data-testid="map-fallback-svg"
+          viewBox="0 0 400 220"
+          role="img"
+          aria-label="Fallback waterway route map"
+          className="w-full h-48"
         >
-          <div className="flex items-center gap-2.5">
-            <span className="w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] font-bold flex items-center justify-center">
-              {idx + 1}
+          <path d={fullPathStr} fill="none" stroke="#99D3D6" strokeOpacity="0.45" strokeWidth="5" strokeDasharray="6 6" />
+          <path d={travelledPathStr} fill="none" stroke="#F2A93B" strokeWidth="5" strokeLinecap="round" />
+          {(stops ?? []).map((stop, idx) => {
+            const p = project(stop.lng, stop.lat);
+            return (
+              <g key={stop.id} transform={`translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`}>
+                <circle r="7" fill={stop.completed ? '#2E7D4F' : '#FBF7F0'} stroke="#0B4F5C" strokeWidth="2.5" />
+                <text
+                  x="0"
+                  y="3"
+                  textAnchor="middle"
+                  fontSize="8"
+                  fontWeight="bold"
+                  fill={stop.completed ? '#FFFFFF' : '#12202B'}
+                >
+                  {stop.completed ? '✓' : idx + 1}
+                </text>
+              </g>
+            );
+          })}
+          <g transform={`translate(${activeBoatPt.x.toFixed(1)}, ${activeBoatPt.y.toFixed(1)})`}>
+            {!reducedMotion && <circle r="16" fill="#F2A93B" fillOpacity="0.25" className="ke-boat-ripple" />}
+            <g transform={`rotate(${(boatPos?.bearingDeg ?? 45).toFixed(0)})`}>
+              <path d="M0,-12 L7,6 L0,3 L-7,6 Z" fill="#F2A93B" stroke="#12202B" strokeWidth="1.5" />
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 p-3.5">
+          <p className="font-bold text-[var(--go-ink-on-surface)] uppercase text-[10px]">Pickup Address &amp; Pin</p>
+          <p className="font-bold text-[var(--text-primary)] mt-1">{snapshot.pickupPoint.label}</p>
+          <p className="font-mono text-[var(--text-muted)] mt-0.5">
+            {snapshot.pickupPoint.lat.toFixed(4)}, {snapshot.pickupPoint.lng.toFixed(4)}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/35 p-3.5">
+          <p className="font-bold text-[var(--watch-ink-on-surface)] uppercase text-[10px]">Last Reported Position</p>
+          {snapshot.lastReportedLocation ? (
+            <>
+              <p className="font-bold text-[var(--text-primary)] mt-1">
+                {snapshot.lastReportedLocation.speedKmh} km/h · ETA {snapshot.etaMinutes ?? 0} min
+              </p>
+              <p className="font-mono text-[var(--text-muted)] mt-0.5">
+                {snapshot.lastReportedLocation.lat.toFixed(4)}, {snapshot.lastReportedLocation.lng.toFixed(4)}
+              </p>
+            </>
+          ) : (
+            <p className="text-[var(--text-muted)] mt-1">Awaiting first GPS report</p>
+          )}
+        </div>
+      </div>
+
+      <ol className="space-y-2">
+        {snapshot.routeWaypoints.map((wp, idx) => (
+          <li
+            key={wp.label}
+            className="flex items-center justify-between rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] px-4 py-2.5 text-xs"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] font-bold flex items-center justify-center">
+                {idx + 1}
+              </span>
+              <span className="font-semibold text-[var(--text-primary)]">{wp.label}</span>
+            </div>
+            <span className="font-mono text-[var(--text-muted)]">
+              {wp.lat.toFixed(4)}, {wp.lng.toFixed(4)}
             </span>
-            <span className="font-semibold text-[var(--text-primary)]">{wp.label}</span>
-          </div>
-          <span className="font-mono text-[var(--text-muted)]">
-            {wp.lat.toFixed(4)}, {wp.lng.toFixed(4)}
-          </span>
-        </li>
-      ))}
-    </ol>
-  </div>
-);
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+};
 
 export const EmptyState: React.FC<{ title: string; subtitle: string; action?: React.ReactNode }> = ({
   title,

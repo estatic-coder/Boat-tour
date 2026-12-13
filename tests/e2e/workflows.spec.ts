@@ -115,6 +115,8 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await page.getByRole('button', { name: 'Minimize' }).click();
     await page.getByRole('button', { name: 'Live Pickup', exact: true }).click();
     await expect(page.getByTestId('leaflet-map')).toBeVisible();
+    await expect(page.getByTestId('f10-voyage-line')).toBeVisible();
+    await expect(page.getByTestId('f10-boat-marker')).toBeVisible();
 
     // F4 On-Device "Can I Make It?" check
     await expect(page.getByTestId('f4-can-i-make-it')).toBeVisible();
@@ -122,6 +124,12 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await expect(page.getByText(/Leave Now|Leave in|Tight Timing/i).first()).toBeVisible();
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf2-pickup-map.png'), fullPage: true });
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-live-pickup-f4.png'), fullPage: true });
+
+    // Reduced-motion check disables boat ripple / bobbing classes cleanly
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(page.getByText('Reduced Motion Active')).toBeVisible();
+    await expect(page.locator('.ke-boat-ripple')).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
 
     // Dark Mode toggle + Axe check 3: Live Pickup
     await page.getByRole('button', { name: /Switch to dark mode/i }).click();
@@ -133,6 +141,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
 
     await page.getByRole('button', { name: 'Simulate Tile Failure' }).click();
     await expect(page.getByTestId('pickup-fallback-card')).toBeVisible();
+    await expect(page.getByTestId('map-fallback-svg')).toBeVisible();
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf2-map-fallback.png'), fullPage: true });
 
     // Mobile 390px Live Pickup sheet check

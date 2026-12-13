@@ -147,3 +147,25 @@ Basis: the owner was presented CR-001…CR-008 with recommendations and replied
 - **Proposal**: `openapi-typescript` (`@redocly/openapi-core`) rejects unquoted `: ` inside `PickupShareStatus` line 584 (`description: Read-only, zero PII: ...`, also indented at 8 spaces instead of 6) and line 1459 (`summary: F8 — Offline bundle for guide device: ...`). Please quote both YAML scalar strings.
 - **Assumption until fixed upstream**: Antigravity pre-quotes those two lines in `/tmp/contracts-v2-openapi.yaml` before invoking `openapi-typescript` without touching `/packages/contracts`.
 - **Stage 0b delivered (OpenCode, 2026-12-12)**: `packages/contracts` extended to v2.0.0-proposal.0 — OpenAPI additions for F1–F9 (prompt Stage 0b paths canonical; CR-shaped variants accommodated where compatible: F2 also as booking field expectation noted, F3 receipt/verify-chain superset covers verify intent, F5 response includes `reply`+`recommendedTours`+`explanation`, F8 adds `/tickets/public-key` alias), 6 new event schemas, data-model additions (hash chain canonicalisation, 6 tables, Ed25519 handling), 21 new fixtures incl. real computed hash chain (verified + tampered), expired share link (410), mixed sync batch (accepted/invalid/duplicate). Validator + strict tsc green. **Awaiting owner approval → tag `contracts-v2`.**
+
+---
+
+### CR-011: Stage 0c (`contracts-v2.1`) Contract Request for F10 Boat Journey Animation & F11 Arrival Call Blast
+- **Status**: OPEN (awaiting OpenCode Stage 0c & `contracts-v2.1` tag)
+- **Requested by**: Antigravity · 2026-12-13
+- **Area**: OpenAPI / Events / Fixtures (`F10`, `F11`)
+- **Proposal**: Antigravity has built V2.1 Track A (pure GeoJSON `LineString` route-interpolation engine + 60fps boat marker/wake/voyage UI + `PhoneConsentField` + `IncomingCallModal` + `TripCompleteScreen`) on top of `contracts-v2` without modifying `/packages/contracts/`. Remaining API-wired V2.1 screens (`/admin/calls`, live `/demo/sail`, `/demo/trigger-arrival-calls`, E.164 booking/settings consent persistence, guide `"Guests alerted"`, and incoming call SSE flow) are gated on Stage 0c (`contracts-v2.1`) adding:
+  - **Enums**: `TripPhase = BOARDING | CRUISING | APPROACHING | ARRIVED | COMPLETED`, `CallStatus = QUEUED | RINGING | ANSWERED | NO_ANSWER | BUSY | FAILED | OPTED_OUT | SKIPPED_NO_CONSENT | SKIPPED_QUIET_HOURS`, `CallResponse = COMING | NEED_MORE_TIME | NONE`, `VoiceProviderMode = MOCK | LIVE`.
+  - **F10 Pickup Extension**: `PickupSnapshot` optional `routeGeometry?: { type: 'LineString'; coordinates: [number, number][] }`, `stops?: Array<{ id: string; label: string; kind: 'pickup' | 'waypoint' | 'dock'; lat: number; lng: number; distanceAlongRouteMeters: number }>`, `tripPhase?: TripPhase`, `progressPct?: number`, `distanceRemainingMeters?: number`, `totalDistanceMeters?: number`, `durationSeconds?: number`.
+  - **F11 Booking, Consent, Call & Admin Endpoints**:
+    - `POST /api/v1/bookings`: optional `{ phoneE164?: string; preferredLanguage?: 'en'|'ml'|'hi'|'fr'; voiceCallConsent?: boolean }` (default `false`; bookings succeed with no phone)
+    - `GET/PATCH /api/v1/users/me/voice-preferences`
+    - `POST /api/v1/voice/calls/:callId/respond` (`{ response: 'COMING' | 'NEED_MORE_TIME' }`)
+    - `GET /api/v1/admin/voice-campaigns`, `GET /api/v1/admin/voice-campaigns/:campaignId`, `POST /api/v1/admin/voice-campaigns/:campaignId/retry-failed` (masked phones `+91*****1234` only, `mode: 'MOCK' | 'LIVE'`, localized template previews)
+    - `GET /api/v1/guide/departures/:departureId/alerts-summary` & `POST /api/v1/guide/departures/:departureId/wait-grace`
+  - **Demo Control Endpoints**:
+    - `POST /api/v1/demo/sail` (`{ departureId: string; speed: 1 | 5 | 10 }`)
+    - `POST /api/v1/demo/trigger-arrival-calls` (`{ departureId: string; stopId?: string }`)
+  - **Events**: `boat.approaching`, `voice.campaign.started`, `voice.call.status.changed`, `voice.call.response.received`, `voice.campaign.completed`, `trip.phase.changed`.
+  - **Fixtures**: Seeded `contracts-v2.1` fixtures for sail snapshots across all 5 phases, GeoJSON `LineString` route, incoming call transcript (`MOCK/SIMULATION`), guide alerts summary (`+91*****1234`), and Admin call campaign detail table covering `QUEUED`..`SKIPPED_QUIET_HOURS`.
+- **Assumption until tagged**: UI primitives and F10 curved waterway animation run cleanly over `contracts-v2`; `/admin/calls` and F11 API flows remain cleanly deferred until `contracts-v2.1` lands.
