@@ -20,11 +20,15 @@ import {
 } from '@excursions/ui-kit';
 import { computeOnDeviceWalkEstimate, type GeoPoint } from './pickup-assistant';
 import {
+  ALLEPPEY_OSM_WATERWAY_COORDS,
+  ALLEPPEY_OSM_WATERWAY_STOPS,
   buildRouteProfile,
   deriveTripPhase,
   interpolateRouteAtProgress,
+  isSyntheticAlleppeyRoute,
   projectLatLngOntoRoute,
   resolveRouteProfileForSnapshot,
+  type RouteProfile,
   type RouteSample,
 } from './route-geometry';
 
@@ -64,6 +68,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   const [pickupSheetOpen, setPickupSheetOpen] = useState(false);
   const [followBoat, setFollowBoat] = useState(true);
   const [tripCompletedManual, setTripCompletedManual] = useState(false);
+  const [dismissCompletedOverlay, setDismissCompletedOverlay] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -88,6 +93,9 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   const followBoatRef = useRef<boolean>(true);
   const vibratedArrivalRef = useRef<boolean>(false);
   const prevReducedRef = useRef<boolean>(prefersReducedMotion);
+  const loadedTilesRef = useRef<number>(0);
+  const tileErrorCountRef = useRef<number>(0);
+  const fittedRouteRef = useRef<string | null>(null);
 
   useEffect(() => {
     followBoatRef.current = followBoat;
@@ -103,9 +111,13 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
 
   useEffect(() => {
     setTripCompletedManual(false);
+    setDismissCompletedOverlay(false);
     currentProgressRef.current = 0;
     autoZoomedApproachingRef.current = false;
     vibratedArrivalRef.current = false;
+    loadedTilesRef.current = 0;
+    tileErrorCountRef.current = 0;
+    fittedRouteRef.current = null;
   }, [departureId]);
 
   useEffect(() => {
@@ -167,7 +179,31 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
     };
   }, [api, departureId, refreshNonce]);
 
+  const rawSyntheticProfile = useMemo<RouteProfile | null>(() => {
+    if (apiRoute?.geojson?.coordinates && isSyntheticAlleppeyRoute(apiRoute.geojson.coordinates)) {
+      return buildRouteProfile(
+        departureId,
+        apiRoute.geojson.coordinates.map(([lng, lat]) => [lng, lat] as [number, number]),
+        (apiRoute.stops ?? []).map((s) => ({
+          id: s.id,
+          label: s.label,
+          kind: s.kind.toLowerCase() as 'pickup' | 'waypoint' | 'dock',
+          lat: s.lat,
+          lng: s.lng,
+        })),
+      );
+    }
+    return null;
+  }, [apiRoute, departureId]);
+
   const routeProfile = useMemo(() => {
+    if (
+      departureId === DEMO_IDS.departures.alleppeyMorning ||
+      departureId === DEMO_IDS.departures.alleppeyCoveredAlt ||
+      isSyntheticAlleppeyRoute(apiRoute?.geojson?.coordinates)
+    ) {
+      return buildRouteProfile(departureId, ALLEPPEY_OSM_WATERWAY_COORDS, ALLEPPEY_OSM_WATERWAY_STOPS);
+    }
     if (apiRoute?.geojson?.coordinates && apiRoute.geojson.coordinates.length >= 2) {
       return buildRouteProfile(
         departureId,
@@ -183,6 +219,16 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
     }
     return snapshot ? resolveRouteProfileForSnapshot(snapshot) : null;
   }, [apiRoute, departureId, snapshot]);
+
+  const mapLatLngToProgressMeters = (profile: RouteProfile, lat: number, lng: number): number => {
+    const direct = projectLatLngOntoRoute(profile, lat, lng);
+    if (rawSyntheticProfile && direct.deviationMeters > 350) {
+      const rawProj = projectLatLngOntoRoute(rawSyntheticProfile, lat, lng);
+      const frac = rawProj.progressMeters / Math.max(1, rawSyntheticProfile.totalMeters);
+      return Math.max(0, Math.min(profile.totalMeters, frac * profile.totalMeters));
+    }
+    return direct.progressMeters;
+  };
 
   // Helper to build top-down SVG boat hull with optional ripple & bobbing
   const buildBoatHtml = (bearingDeg: number, reduced: boolean) => `
@@ -204,14 +250,23 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
 
     if (!mapRef.current) {
       const map = L.map(mapContainerRef.current).setView(
-        [snapshot.pickupPoint.lat, snapshot.pickupPoint.lng],
+        [routeProfile.coordinates[0][1], routeProfile.coordinates[0][0]],
         14,
       );
       const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 18,
       });
-      tiles.on('tileerror', () => setTilesFailed(true));
+      tiles.on('tileload', () => {
+        loadedTilesRef.current += 1;
+        tileErrorCountRef.current = 0;
+      });
+      tiles.on('tileerror', () => {
+        tileErrorCountRef.current += 1;
+        if (loadedTilesRef.current === 0 && tileErrorCountRef.current >= 3) {
+          setTilesFailed(true);
+        }
+      });
       tiles.addTo(map);
       map.on('dragstart', () => setFollowBoat(false));
       mapRef.current = map;
@@ -223,8 +278,12 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
     fullRouteLayerRef.current?.remove();
     fullRouteLayerRef.current = L.polyline(
       routeProfile.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
-      { color: '#65A3A6', opacity: 0.45, dashArray: '6, 8', weight: 4 },
+      { color: '#65A3A6', opacity: 0.55, dashArray: '6, 8', weight: 4 },
     ).addTo(map);
+    if (fittedRouteRef.current !== departureId) {
+      fittedRouteRef.current = departureId;
+      map.fitBounds(fullRouteLayerRef.current.getBounds(), { padding: [28, 28], maxZoom: 14 });
+    }
 
     if (!travelledRouteLayerRef.current) {
       travelledRouteLayerRef.current = L.polyline([], { color: '#0B4F5C', opacity: 0.95, weight: 5 }).addTo(map);
@@ -241,13 +300,13 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
     // Stop nodes (pickup + waypoints + dock)
     stopLayersRef.current.forEach((m) => m.remove());
     const targetProgress = snapshot.lastReportedLocation
-      ? projectLatLngOntoRoute(
+      ? mapLatLngToProgressMeters(
           routeProfile,
           snapshot.lastReportedLocation.lat,
           snapshot.lastReportedLocation.lng,
-        ).progressMeters
+        )
       : snapshot.confirmedArrivalAt
-        ? projectLatLngOntoRoute(routeProfile, snapshot.pickupPoint.lat, snapshot.pickupPoint.lng).progressMeters
+        ? mapLatLngToProgressMeters(routeProfile, snapshot.pickupPoint.lat, snapshot.pickupPoint.lng)
         : 0;
 
     const targetSample = interpolateRouteAtProgress(routeProfile, targetProgress);
@@ -264,18 +323,22 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
         .addTo(map);
     });
 
+    const pickupStop = routeProfile.stops.find((s) => s.kind === 'pickup') ?? routeProfile.stops[0];
+    const pickupLat = pickupStop?.lat ?? snapshot.pickupPoint.lat;
+    const pickupLng = pickupStop?.lng ?? snapshot.pickupPoint.lng;
+    const pickupLabel = pickupStop?.label ?? snapshot.pickupPoint.label;
     if (!pickupMarkerRef.current) {
-      pickupMarkerRef.current = L.circleMarker([snapshot.pickupPoint.lat, snapshot.pickupPoint.lng], {
+      pickupMarkerRef.current = L.circleMarker([pickupLat, pickupLng], {
         radius: 12,
         color: '#065f46',
         weight: 2.5,
         fillColor: '#10b981',
         fillOpacity: 0.35,
       })
-        .bindPopup(`<strong>Fixed Pickup Point</strong><br/>${snapshot.pickupPoint.label}`)
+        .bindPopup(`<strong>Fixed Pickup Point</strong><br/>${pickupLabel}`)
         .addTo(map);
     } else {
-      pickupMarkerRef.current.setLatLng([snapshot.pickupPoint.lat, snapshot.pickupPoint.lng]);
+      pickupMarkerRef.current.setLatLng([pickupLat, pickupLng]);
     }
 
     if (snapshot.confirmedArrivalAt && !vibratedArrivalRef.current) {
@@ -399,14 +462,31 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   useEffect(() => {
     if (!snapshot || !routeProfile || !tilesFailed) return;
     const progress = snapshot.lastReportedLocation
-      ? projectLatLngOntoRoute(
+      ? mapLatLngToProgressMeters(
           routeProfile,
           snapshot.lastReportedLocation.lat,
           snapshot.lastReportedLocation.lng,
-        ).progressMeters
+        )
       : 0;
     setVoyageSample(interpolateRouteAtProgress(routeProfile, progress));
-  }, [snapshot, routeProfile, tilesFailed]);
+  }, [snapshot, routeProfile, tilesFailed, rawSyntheticProfile]);
+
+  useEffect(() => {
+    const el = mapContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      mapRef.current?.invalidateSize({ pan: false });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [tilesFailed]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      mapRef.current?.invalidateSize({ pan: false });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [tripCompletedManual, dismissCompletedOverlay, tilesFailed]);
 
   useEffect(() => {
     return () => {
@@ -455,11 +535,11 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
       ? interpolateRouteAtProgress(
           routeProfile,
           snapshot?.lastReportedLocation
-            ? projectLatLngOntoRoute(
+            ? mapLatLngToProgressMeters(
                 routeProfile,
                 snapshot.lastReportedLocation.lat,
                 snapshot.lastReportedLocation.lng,
-              ).progressMeters
+              )
             : 0,
         )
       : voyageSample;
@@ -656,7 +736,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
         </div>
       )}
 
-      {activePhase === 'COMPLETED' && snapshot ? (
+      {activePhase === 'COMPLETED' && snapshot && !dismissCompletedOverlay ? (
         <div className="space-y-4">
           <TripCompleteScreen
             tourTitle={snapshot.pickupPoint.label.replace(' (Pickup)', '')}
@@ -670,8 +750,25 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
               if (typeof window !== 'undefined') window.location.assign('/account');
             }}
           />
-          <Button size="sm" variant="outline" onClick={() => setTripCompletedManual(false)}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setDismissCompletedOverlay(true);
+              setTripCompletedManual(false);
+              setTimeout(() => mapRef.current?.invalidateSize({ pan: false }), 50);
+            }}
+          >
             Return to Live Route Map
+          </Button>
+        </div>
+      ) : activePhase === 'COMPLETED' && snapshot && dismissCompletedOverlay ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--go)]/40 bg-[var(--go-surface)] px-4 py-2.5 text-xs">
+          <span className="font-bold text-[var(--go-ink-on-surface)]">
+            Voyage completed along {mappedStops[0]?.label} → {mappedStops[mappedStops.length - 1]?.label}.
+          </span>
+          <Button size="sm" variant="primary" onClick={() => setDismissCompletedOverlay(false)}>
+            View Voyage Summary
           </Button>
         </div>
       ) : null}
@@ -694,8 +791,13 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-8">
           {!tilesFailed ? (
-            <div className="relative rounded-3xl border border-slate-200 shadow-md overflow-hidden bg-slate-100 h-[28rem]">
-              <div ref={mapContainerRef} data-testid="leaflet-map" className="w-full h-full z-0" />
+            <div className="relative rounded-3xl border border-slate-200 shadow-md overflow-hidden bg-[#DCECEF] h-[28rem]">
+              <div
+                ref={mapContainerRef}
+                data-testid="leaflet-map"
+                style={{ backgroundColor: '#DCECEF' }}
+                className="w-full h-full z-0"
+              />
               {snapshot && (
                 <div className="absolute top-4 right-4 z-[400] flex items-center gap-2">
                   <Button
@@ -809,7 +911,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
                 {snapshot.confirmedArrivalAt ? (
                   <>
                     <p className="text-sm font-extrabold">Guide &amp; Shuttle Arrived</p>
-                    <p className="text-xs opacity-90">
+                    <p className="text-xs">
                       Confirmed at {new Date(snapshot.confirmedArrivalAt).toLocaleTimeString()}
                     </p>
                   </>

@@ -35,6 +35,52 @@ export interface RouteSample {
 }
 
 /**
+ * Accurate OpenStreetMap Alappuzha Finishing Point -> Punnamada Lake -> National Waterway 3 (NW3)
+ * -> Kuttanad Kayal waterway LineString (avoids land/paddy crossings).
+ */
+export const ALLEPPEY_OSM_WATERWAY_COORDS: Array<[number, number]> = [
+  [76.348338, 9.500068], [76.348398, 9.50017], [76.349115, 9.500061], [76.349195, 9.499967],
+  [76.349324, 9.50003], [76.350342, 9.49988], [76.352426, 9.500074], [76.35281, 9.50022],
+  [76.352803, 9.500461], [76.352996, 9.501328], [76.353249, 9.502803], [76.353368, 9.503534],
+  [76.353304, 9.504407], [76.353392, 9.504965], [76.35354, 9.505729], [76.353623, 9.50623],
+  [76.35371, 9.506952], [76.353735, 9.507158], [76.353902, 9.508266], [76.354006, 9.508698],
+  [76.35399, 9.509162], [76.354019, 9.50983], [76.354054, 9.510491], [76.354157, 9.511402],
+  [76.354329, 9.511962], [76.3545, 9.512644], [76.354791, 9.513643], [76.355153, 9.514656],
+  [76.355504, 9.515568], [76.35595, 9.517486], [76.356293, 9.518948], [76.356931, 9.521534],
+  [76.357146, 9.52228], [76.357241, 9.522768], [76.357355, 9.523686], [76.357618, 9.524879],
+  [76.357668, 9.525104], [76.357998, 9.526037], [76.358206, 9.52643], [76.358429, 9.52654],
+  [76.358795, 9.526666], [76.35929, 9.526737], [76.363163, 9.526729], [76.375353, 9.531878],
+  [76.37782, 9.532718], [76.380493, 9.533874], [76.381819, 9.534028], [76.383067, 9.534469],
+  [76.388052, 9.53621], [76.392228, 9.537705], [76.392934, 9.53793], [76.396176, 9.539123],
+  [76.401134, 9.540907], [76.402726, 9.541517], [76.403316, 9.541731], [76.406156, 9.543038],
+  [76.406429, 9.543626], [76.417768, 9.546966], [76.418432, 9.54642],
+];
+
+export const ALLEPPEY_OSM_WATERWAY_STOPS: Array<{
+  id: string;
+  label: string;
+  kind: RouteStopNode['kind'];
+  lat: number;
+  lng: number;
+}> = [
+  { id: '13131313-1313-4131-8131-131313131301', label: 'Alappuzha Finishing Point Jetty', kind: 'pickup', lat: 9.500068, lng: 76.348338 },
+  { id: '13131313-1313-4131-8131-131313131302', label: 'Punnamada Lake · Nehru Pavilion', kind: 'waypoint', lat: 9.500461, lng: 76.352803 },
+  { id: '13131313-1313-4131-8131-131313131304', label: 'Vembanad Backwater Channel (NW3)', kind: 'waypoint', lat: 9.531878, lng: 76.375353 },
+  { id: '13131313-1313-4131-8131-131313131303', label: 'Kuttanad Kayal Dock', kind: 'dock', lat: 9.54642, lng: 76.418432 },
+];
+
+export function isSyntheticAlleppeyRoute(coordinates: number[][] | undefined): boolean {
+  if (!coordinates || coordinates.length < 2) return false;
+  const first = coordinates[0];
+  const last = coordinates[coordinates.length - 1];
+  if (first.length < 2 || last.length < 2) return false;
+  return (
+    Math.hypot(first[0] - 76.3388, first[1] - 9.495) < 0.0025 &&
+    Math.hypot(last[0] - 76.415, last[1] - 9.562) < 0.0025
+  );
+}
+
+/**
  * Curved Kerala waterway/corridor GeoJSON LineString routes keyed by departureId.
  * Falls back cleanly to snapshot waypoints when no explicit GeoJSON curve is present.
  */
@@ -43,36 +89,12 @@ const SEEDED_KERALA_ROUTES: Record<
   { coordinates: Array<[number, number]>; stops: Array<{ id: string; label: string; kind: RouteStopNode['kind']; lat: number; lng: number }> }
 > = {
   [DEMO_IDS.departures.alleppeyMorning]: {
-    coordinates: [
-      [76.3308, 9.4932],
-      [76.3334, 9.4951],
-      [76.3369, 9.4964],
-      [76.3396, 9.4987],
-      [76.3418, 9.5001],
-      [76.3435, 9.5009],
-      [76.3468, 9.5028],
-      [76.3504, 9.5042],
-    ],
-    stops: [
-      { id: 'stop-1', label: 'Mullakkal Canal Landing', kind: 'waypoint', lat: 9.4932, lng: 76.3308 },
-      { id: 'stop-2', label: 'Punnamada Bend', kind: 'waypoint', lat: 9.4964, lng: 76.3369 },
-      { id: 'stop-3', label: 'Finishing Point Jetty (Pickup)', kind: 'pickup', lat: 9.5009, lng: 76.3435 },
-      { id: 'stop-4', label: 'Vembanad North Mooring', kind: 'dock', lat: 9.5042, lng: 76.3504 },
-    ],
+    coordinates: ALLEPPEY_OSM_WATERWAY_COORDS,
+    stops: ALLEPPEY_OSM_WATERWAY_STOPS,
   },
   [DEMO_IDS.departures.alleppeyCoveredAlt]: {
-    coordinates: [
-      [76.3315, 9.4945],
-      [76.3352, 9.4969],
-      [76.3394, 9.4992],
-      [76.3435, 9.5009],
-      [76.3481, 9.5034],
-    ],
-    stops: [
-      { id: 'stop-1', label: 'Nehru Pavilion Canal', kind: 'waypoint', lat: 9.4945, lng: 76.3315 },
-      { id: 'stop-2', label: 'Finishing Point Jetty (Pickup)', kind: 'pickup', lat: 9.5009, lng: 76.3435 },
-      { id: 'stop-3', label: 'Backwater Anchorage', kind: 'dock', lat: 9.5034, lng: 76.3481 },
-    ],
+    coordinates: ALLEPPEY_OSM_WATERWAY_COORDS,
+    stops: ALLEPPEY_OSM_WATERWAY_STOPS,
   },
   [DEMO_IDS.departures.munnarSunrise]: {
     coordinates: [

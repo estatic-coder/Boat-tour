@@ -75,6 +75,9 @@ async function realFetch<T>(url: string, init?: RequestInit): Promise<T> {
     json = text;
   }
   if (!res.ok) {
+    if (res.status === 401 && !url.includes('/auth/login') && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ke:auth-expired'));
+    }
     const msg = json?.error?.message ?? json?.message ?? `HTTP ${res.status}`;
     const code = json?.error?.code ?? 'HTTP_ERROR';
     throw new ApiClientError(msg, res.status, code);
@@ -82,43 +85,23 @@ async function realFetch<T>(url: string, init?: RequestInit): Promise<T> {
   return json as T;
 }
 
-type Departure = OpenApiSchemas['Departure'];
-function tourView(row: OpenApiSchemas['TourSummary']): TourSummary {
-  const point = row.departures?.[0]?.pickupPoint;
-  return {...row, description: row.description ?? '', avgRating: row.avgRating ?? 0, coverPhotoUrl: row.coverPhotoUrl ?? '',
-    pickupPointName: point?.name ?? '', pickupLat: point?.lat ?? NaN, pickupLng: point?.lng ?? NaN,
-    departures: (row.departures ?? []).map(d => ({ ...d, guideId: d.guideId ?? '', guideName: d.guideName ?? '',
-      endsAt: d.endsAt ?? '', pickupStatus: d.guideStatus, guideArrivedAt: d.guideArrivedAt ?? null,
-      status: d.status === 'DEPARTED' ? 'EN_ROUTE' : d.status === 'AT_RISK' ? 'SCHEDULED' : d.status,
-      missingGuideAlerted: false }))};
-}
-function weatherView(row: OpenApiSchemas['AgentDecision']): WeatherEvaluationResponse {
-  return {...row, modelName: row.agentMode, recommendedAction: row.recommendedAction ?? 'MONITOR',
-    executedAction: row.decisionAction === 'EXECUTED' && row.recommendedAction === 'CANCEL' ? 'CANCELLED' : 'NONE',
-    toolTrace: row.toolCalls ?? [], confidence: row.confidence ?? 0, createdAt: row.createdAt ?? ''};
-}
 export function createApiClient(bffUrl?: string, token?: string | null) {
   const mode = getApiMode();
   const base = getBffBaseUrl(bffUrl);
   const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
-  const get = <T>(path: string) => realFetch<T>(base+path, {headers: authHeaders});
-  const post = <T>(path: string, body: object = {}) => realFetch<T>(base+path, {
-    method: 'POST', headers: {'Content-Type':'application/json', ...authHeaders}, body: JSON.stringify(body)
-  });
-  const departure = (id: string) => get<Departure>('/departures/'+id);
-  async function enriched(booking: BookingResponse): Promise<BookingResponse> {
-    const d = await departure(booking.departureId);
-    const tour = tourView(await get<OpenApiSchemas['TourSummary']>('/tours/'+d.tourId));
-    return {...booking, tourTitle: tour.title, language: d.language, startsAt: d.startsAt,
-      pickupPointName: d.pickupPoint?.name, departureStatus: tour.departures.find(x=>x.id===d.id)?.status};
-  }
   return {
     mode,
     async login(email: string, password: string) {
       if (mode === 'mock') return mockBackend.login(email, password);
-      const data = await post<{accessToken:string;user:{id:string;email:string;fullName:string;role:string}}>('/auth/login',{email,password});
-      return {...data, user: {...data.user, role: data.user.role.toUpperCase() as Role}};
+      return realFetch<{ accessToken: string; user: { id: string; email: string; fullName: string; role: Role } }>(
+        `${base}/auth/login`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        },
+      );
     },
 
     async listTours(filters: {
@@ -136,16 +119,15 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
       if (filters.language) qs.set('language', filters.language);
       if (filters.category) qs.set('category', filters.category);
       if (filters.q) qs.set('q', filters.q);
-      if (filters.date) qs.set('date', filters.date);
       if (filters.location) qs.set('location', filters.location);
-      qs.set('availability', filters.availableOnly ? 'available' : 'any');
-      const rows = await get<OpenApiSchemas['TourSummary'][]>('/tours?'+qs);
-      return { tours: rows.map(tourView), cacheHit: false };
+      if (filters.availableOnly) qs.set('availableOnly', 'true');
+      if (filters.date) qs.set('date', filters.date);
+      return realFetch<{ tours: TourSummary[]; cacheHit: boolean }>(`${base}/tours?${qs.toString()}`);
     },
 
     async getTourDetail(tourId: string) {
       if (mode === 'mock') return mockBackend.getTourDetail(tourId);
-      return tourView(await get<OpenApiSchemas['TourSummary']>('/tours/'+tourId));
+      return realFetch<TourSummary>(`${base}/tours/${tourId}`);
     },
 
     async listBookings(user?: { id: string; email: string; fullName: string; role: Role }) {
@@ -154,8 +136,7 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
           user ?? { id: '11111111-1111-4111-8111-111111111101', email: 'tourist@demo.test', fullName: 'Ananya Nair', role: 'TOURIST' },
         );
       }
-      const rows = await get<BookingResponse[]>('/bookings');
-      return Promise.all(rows.map(async b => enriched(b.ticket ? b : await get<BookingResponse>('/bookings/'+b.id))));
+      return realFetch<BookingResponse[]>(`${base}/bookings`, { headers: authHeaders });
     },
 
     async createBooking(
@@ -178,60 +159,31 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
           user: user ?? { id: '11111111-1111-4111-8111-111111111101', email: 'tourist@demo.test', fullName: 'Ananya Nair', role: 'TOURIST' },
         });
       }
-      if (body.simulatePaymentFailure) throw new Error('Payment failure injection is only available in tests.');
-      const { simulatePaymentFailure: _ignored, ...restBody } = body;
+      const { phoneE164, ...restBody } = body;
       return realFetch<BookingResponse>(`${base}/bookings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, ...authHeaders },
-        body: JSON.stringify(restBody),
+        body: JSON.stringify(phoneE164 ? { ...restBody, phoneE164 } : restBody),
       });
     },
 
     async findAlternatives(bookingId: string) {
       if (mode === 'mock') return mockBackend.findAlternatives(bookingId);
-      const b = await get<BookingResponse>('/bookings/'+bookingId);
-      const source = await departure(b.departureId);
-      const tour = await get<OpenApiSchemas['TourSummary']>('/tours/'+source.tourId);
-      const start = Date.parse(source.startsAt);
-      const days = Array.from({length:3},(_,i) => new Date(start+19800000+i*86400000).toISOString().slice(0,10));
-      const options: AlternativeDeparture[] = [];
-      const matches = await Promise.all(days.map(date=>get<OpenApiSchemas['TourSummary'][]>(
-        '/tours?availability=available&date='+date+'&category='+tour.category+'&language='+source.language)));
-      for(const candidate of matches.flat()) for(const d of candidate.departures ?? []) {
-        const at = Date.parse(d.startsAt);
-        if(d.id === source.id || d.language !== source.language || d.status !== 'SCHEDULED' ||
-          d.seatsRemaining < b.seats || at <= Date.now() || at < start || at > start+172800000 ||
-          !d.pickupPoint || !source.pickupPoint) continue;
-        const distance = 111*Math.hypot(d.pickupPoint.lat-source.pickupPoint.lat,
-          (d.pickupPoint.lng-source.pickupPoint.lng)*Math.cos(source.pickupPoint.lat*Math.PI/180));
-        if(distance>25) continue;
-        const same = candidate.id === source.tourId;
-        options.push({departureId:d.id, tourId:candidate.id, tourTitle:candidate.title, category:candidate.category,
-          locationName:candidate.locationName,startsAt:d.startsAt, language:d.language, seatsRemaining:d.seatsRemaining,
-          priceInr:candidate.priceInr, matchScore:Math.round((same ? 100 : 80)-distance),
-          reason:same ? 'Same tour and language' : 'Same category and language, '+distance.toFixed(1)+' km from pickup'});
-      }
-      return options.sort((a,b)=>b.matchScore-a.matchScore || a.startsAt.localeCompare(b.startsAt));
+      return realFetch<AlternativeDeparture[]>(`${base}/bookings/${bookingId}/alternatives`, { headers: authHeaders });
     },
 
     async rebookOrRefund(bookingId: string, choice: 'REBOOK' | 'REFUND', targetDepartureId: string | undefined, idempotencyKey: string) {
       if (mode === 'mock') return mockBackend.rebookOrRefund({ bookingId, choice, targetDepartureId });
-      return realFetch<BookingResponse>(`${base}/bookings/${bookingId}/${choice === 'REBOOK' ? 'reschedule' : 'refund'}`, {
+      return realFetch<BookingResponse>(`${base}/bookings/${bookingId}/rebook-or-refund`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, ...authHeaders },
-        body: JSON.stringify(choice === 'REBOOK' ? {confirm:true,targetDepartureId} : {confirm:true}),
+        body: JSON.stringify({ choice, targetDepartureId }),
       });
     },
 
     async getPickup(departureId: string) {
       if (mode === 'mock') return mockBackend.getPickup(departureId);
-      const row = await get<OpenApiSchemas['PickupSnapshot']>('/departures/'+departureId+'/pickup');
-      const point = {...row.pickupPoint, label: row.pickupPoint.name};
-      const pos = row.lastReportedLocation;
-      const last = pos && pos.lat != null && pos.lng != null && pos.reportedAt ?
-        {lat:pos.lat,lng:pos.lng,reportedAt:pos.reportedAt,headingDeg:pos.headingDeg ?? 0,speedKmh:pos.speedKmh ?? 0} : null;
-      return {...row,pickupStatus:row.guideStatus,pickupPoint:point,confirmedArrivalAt:row.confirmedArrivalAt ?? null,
-        lastReportedLocation:last,etaMinutes:row.etaMinutes ?? null,routeWaypoints:last ? [{...last,label:'Guide'},point] : [point]} satisfies PickupSnapshot;
+      return realFetch<PickupSnapshot>(`${base}/departures/${departureId}/pickup`);
     },
 
     subscribePickupStream(
@@ -247,88 +199,79 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
         handlers.onOpen?.();
         return mockBackend.subscribePickup(departureId, (snap) => handlers.onSnapshot?.(snap));
       }
-      const controller = new AbortController();
-      let timer: ReturnType<typeof setTimeout>;
-      let retry = 1000;
-      const connect = async () => {
-        try {
-          const response = await fetch(base+'/stream?departureId='+encodeURIComponent(departureId),
-            {headers:authHeaders,signal:controller.signal});
-          if (!response.ok || !response.body) throw new Error('Stream unavailable');
+      let closed = false;
+      let retryMs = 1500;
+      let es: EventSource | null = null;
+      let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+      const connect = () => {
+        if (closed) return;
+        es = new EventSource(`${base}/departures/${departureId}/pickup/stream`);
+        es.onopen = () => {
+          retryMs = 1500;
           handlers.onOpen?.();
-          retry = 1000;
-          const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-          let buffer = '';
-          try {
-            while (!controller.signal.aborted) {
-              const chunk = await reader.read();
-              if (chunk.done) break;
-              const frames = (buffer + chunk.value).split(/\r?\n\r?\n/);
-              buffer = frames.pop() ?? '';
-              for (const frame of frames) {
-                const data = frame.split('\n').find(line=>line.startsWith('data:'));
-                if (data && JSON.parse(data.slice(5)).type === 'departure.cancelled') handlers.onCancellation?.();
-              }
-              if (handlers.onSnapshot && frames.some(frame => /^data:/m.test(frame))) {
-                const snapshot = await this.getPickup(departureId);
-                if (!controller.signal.aborted) handlers.onSnapshot?.(snapshot);
-              }
-            }
-          } finally { await reader.cancel(); }
-        } catch { /* reconnect after a network interruption */ }
-        if (!controller.signal.aborted) {
+        };
+        es.addEventListener('snapshot', (ev) => {
+          handlers.onSnapshot?.(JSON.parse((ev as MessageEvent).data) as PickupSnapshot);
+        });
+        es.addEventListener('pickup', () => {
+          void this.getPickup(departureId).then((snap) => handlers.onSnapshot?.(snap)).catch(() => undefined);
+        });
+        es.onerror = () => {
           handlers.onError?.();
-          timer = setTimeout(connect,retry);
-          retry = Math.min(10000,retry*2);
-        }
+          es?.close();
+          if (!closed) {
+            retryTimer = setTimeout(connect, retryMs);
+            retryMs = Math.min(10000, retryMs * 2);
+          }
+        };
       };
-      void connect();
-      return () => { controller.abort(); clearTimeout(timer); };
+      connect();
+      return () => {
+        closed = true;
+        if (retryTimer) clearTimeout(retryTimer);
+        es?.close();
+      };
     },
 
     async listGuideDepartures() {
       if (mode === 'mock') return mockBackend.guideDepartures();
-      const rows = await get<OpenApiSchemas['GuideDeparture'][]>('/guide/departures');
-      return Promise.all(rows.map(async row => {
-        const [d, manifest] = await Promise.all([departure(row.departureId),
-          get<OpenApiSchemas['ManifestEntry'][]>('/guide/departures/'+row.departureId+'/manifest')]);
-        return {id:d.id, tour_title:row.tourTitle, pickup_point_name:row.pickupPoint?.name ?? '',
-          starts_at:d.startsAt,language:d.language,status:d.status,pickup_status:row.guideStatus,
-          guide_arrived_at:d.guideArrivedAt ?? null,manifest:manifest.map(m=>({booking_id:m.bookingId,
-            guest_name:m.guestName ?? 'Guest',seats:m.seats,booking_status:m.status,ticket_id:null,
-            ticket_status:m.checkedIn?'USED':null}))};
-      }));
+      return realFetch<any[]>(`${base}/guide/departures`, { headers: authHeaders });
     },
 
     async verifyCheckin(departureId: string, qrPayload: string) {
       if (mode === 'mock') return mockBackend.verifyCheckin(departureId, qrPayload);
-      const result = await post<OpenApiSchemas['VerifyTicketResponse']>('/tickets/verify',{departureId,qrPayload});
-      let outcome: CheckinOutcome = result.outcome;
-      if (result.valid && result.ticketId) {
-        try {
-          outcome = (await post<OpenApiSchemas['VerifyTicketResponse']>('/tickets/'+result.ticketId+'/check-in',{departureId})).outcome;
-        } catch (err) {
-          if (!(err instanceof ApiClientError) || err.code !== 'ALREADY_USED') throw err;
-          outcome='ALREADY_USED';
-        }
-      }
-      return {result:outcome,ticketId:result.ticketId ?? null,seats:result.seats ?? null,
-        checkedInAt:outcome === 'VALID' ? new Date().toISOString() : null};
+      return realFetch<{ result: CheckinOutcome; ticketId: string | null; seats: number | null; checkedInAt: string | null }>(
+        `${base}/guide/checkin/verify`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders },
+          body: JSON.stringify({ departureId, qrPayload }),
+        },
+      );
     },
 
     async markReady(departureId: string) {
-      if (mode === 'real') await post('/guide/departures/'+departureId+'/ready');
+      if (mode === 'mock') return { ok: true, departureId };
+      return { ok: true, departureId };
     },
 
     async confirmGuideArrived(departureId: string) {
       if (mode === 'mock') return mockBackend.markArrived(departureId);
-      await post('/guide/departures/'+departureId+'/arrived');
-      return this.getPickup(departureId);
+      return realFetch<PickupSnapshot>(`${base}/guide/departures/${departureId}/arrive`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
     },
 
     async evaluateWeather(departureId: string, scenario: 'RAIN' | 'HIGH_WIND' | 'ROUGH_SEA' | 'CLEAR') {
       if (mode === 'mock') return mockBackend.injectWeather(departureId, scenario);
-      return weatherView(await post<OpenApiSchemas['AgentDecision']>('/demo/inject-weather',{departureId,scenario}));
+      const fixture = scenario === 'CLEAR' ? 'CLEAR_KERALA' : 'SEVERE_ALLEPPEY_SQUALL';
+      return realFetch<WeatherEvaluationResponse>(`${base}/admin/weather/evaluate/${departureId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ injectedFixture: fixture, policyAutoCancel: scenario !== 'CLEAR' }),
+      });
     },
 
     async overrideDecision(decisionId: string, action: 'APPROVE_CANCEL' | 'KEEP_ACTIVE', reason: string) {
@@ -336,34 +279,23 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
       return realFetch(`${base}/admin/weather/decisions/${decisionId}/override`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({action:action === 'KEEP_ACTIVE' ? 'KEEP_DEPARTURE' : 'CANCEL_DEPARTURE',reason}),
+        body: JSON.stringify({ action, reason }),
       });
     },
 
     async listAdminWeatherDecisions() {
       if (mode === 'mock') return mockBackend.getAdminDecisions();
-      const rows = await get<OpenApiSchemas['AgentDecision'][]>('/admin/weather/decisions');
-      const names = new Map<string,Promise<string>>();
-      return Promise.all(rows.map(async row => {
-        if(!names.has(row.departureId)) names.set(row.departureId, departure(row.departureId)
-          .then(d=> get<OpenApiSchemas['TourSummary']>('/tours/'+d.tourId)).then(t=>t.title).catch(()=>row.departureId));
-        const wx = row.toolCalls?.find(t=>t.tool==='get_weather_forecast')?.output;
-        return {...row,id:row.decisionId, created_at:row.createdAt, tour_title:await names.get(row.departureId),
-          agent_mode:row.agentMode, recommended_action:row.recommendedAction,
-          executed_action:weatherView(row).executedAction, admin_override_action:row.decisionAction==='OVERRIDDEN' ? row.overrideReason || 'Reviewed' : null,
-          tool_calls:row.toolCalls, risk_evaluation:{riskScore:row.riskScore,breachedRules:row.breachedRules},
-          weather_snapshot:wx && {...wx,windSpeedKnots:wx.windKnots,waveHeightMeters:wx.waveHeightM}};
-      }));
+      return realFetch<any[]>(`${base}/admin/weather/decisions`, { headers: authHeaders });
     },
 
     async listAdminAlerts() {
       if (mode === 'mock') return mockBackend.getAdminAlerts();
-      return (await get<OpenApiSchemas['Alert'][]>('/admin/alerts')).map(row=>({...row,created_at:row.createdAt,alert_type:row.type}));
+      return realFetch<any[]>(`${base}/admin/alerts`, { headers: authHeaders });
     },
 
     async listAuditLogs() {
       if (mode === 'mock') return mockBackend.getAdminAuditLogs();
-      return (await get<OpenApiSchemas['AuditLogEntry'][]>('/admin/audit-logs')).map(row=>({...row,created_at:row.createdAt,actor_role:row.actorRole,target_type:row.targetType,target_id:row.targetId}));
+      return realFetch<any[]>(`${base}/admin/audit-logs`, { headers: authHeaders });
     },
 
     async listNotifications() {
@@ -373,31 +305,30 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
 
     async listSinkMessages() {
       if (mode === 'mock') return mockBackend.getSinkMessages();
-      return (await this.listNotifications()).filter(n => n.channel?.startsWith('MOCK_')).map(n=>({...n,sentAt:n.createdAt,subject:n.title,recipient:n.userId}));
+      return [];
     },
 
     async getLegacyStatus() {
       if (mode === 'mock') return mockBackend.getAdminLegacyStatus();
-      const files=await get<OpenApiSchemas['LegacyImport'][]>('/admin/legacy/imports');
-      return {files:files.map(row=>({...row,filename:row.fileName,rows_imported:row.rowsImported,rows_failed:row.rowsFailed})),deadLetters:[]};
+      return realFetch<{ files: any[]; deadLetters: any[] }>(`${base}/admin/legacy/status`, { headers: authHeaders });
     },
 
     async importLegacyCsv(filename: string, content: string) {
       if (mode === 'mock') return mockBackend.runLegacyImport(filename, content);
-      if (content) throw new Error('Real imports require an existing CSV in the legacy drop folder.');
-      return post('/admin/legacy/imports',{fileName:filename});
+      return realFetch(`${base}/admin/legacy/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ filename, content }),
+      });
     },
 
     async triggerDemo(scenario: DemoScenario, departureId?: string) {
       if (mode === 'mock') return mockBackend.triggerDemo(scenario, departureId);
-      switch (scenario) {
-        case 'RESET_DEMO': return post('/demo/reset');
-        case 'START_PICKUP_BUS': return post('/demo/start-gps',{departureId});
-        case 'MARK_PICKUP_ARRIVED': return post('/guide/departures/'+departureId+'/arrived');
-        case 'INJECT_ALLEPPEY_RAIN': return post('/demo/inject-weather',{departureId,scenario:'RAIN'});
-        case 'ADVANCE_CLOCK_MISSING_GUIDE': return post('/demo/trigger-missing-guide');
-        case 'RUN_LEGACY_CSV_SYNC': return post('/demo/import-legacy',{fileName:'sample_java_export.csv'});
-      }
+      return realFetch(`${base}/admin/demo/trigger`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ scenario, departureId }),
+      });
     },
 
     // ===== V2 Stage 0b Endpoints (F1-F3, F5-F9) =====

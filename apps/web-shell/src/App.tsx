@@ -152,6 +152,24 @@ const SharePickupRoute: React.FC<{ bffUrl: string }> = ({ bffUrl }) => {
   );
 };
 
+function isUsableToken(tok: string | null, mode: 'mock' | 'real'): boolean {
+  if (!tok) return false;
+  if (mode === 'real' && tok.startsWith('mock-jwt-')) return false;
+  if (tok.startsWith('mock-jwt-')) return true;
+  const parts = tok.split('.');
+  if (parts.length < 2) return mode === 'mock';
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(b64)) as { exp?: number };
+    if (typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now() + 15_000) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const App: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -159,8 +177,16 @@ export const App: React.FC = () => {
   const apiMode = getApiMode();
 
   const [pickupDepId, setPickupDepId] = useState<string>(DEMO_IDS.departures.alleppeyMorning);
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('ke_token'));
+  const [token, setToken] = useState<string | null>(() => {
+    const saved = localStorage.getItem('ke_token');
+    if (isUsableToken(saved, apiMode)) return saved;
+    localStorage.removeItem('ke_token');
+    localStorage.removeItem('ke_user');
+    return null;
+  });
   const [user, setUser] = useState<{ id: string; email: string; fullName: string; role: Role } | null>(() => {
+    const saved = localStorage.getItem('ke_token');
+    if (!isUsableToken(saved, apiMode)) return null;
     const raw = localStorage.getItem('ke_user');
     return raw ? JSON.parse(raw) : null;
   });
@@ -189,6 +215,27 @@ export const App: React.FC = () => {
   const [isOnline, setIsOnline] = useState(true);
 
   const api = useMemo(() => createApiClient(bffUrl, token), [bffUrl, token]);
+
+  useEffect(() => {
+    const onAuthExpired = () => {
+      setToken(null);
+      setUser(null);
+      localStorage.removeItem('ke_token');
+      localStorage.removeItem('ke_user');
+      setLoginModal(true);
+      setToasts((prev) => [
+        {
+          id: crypto.randomUUID(),
+          title: 'Session Expired',
+          body: 'Previous session token expired or was invalidated. Please sign in again.',
+          tone: 'info',
+        },
+        ...prev.slice(0, 3),
+      ]);
+    };
+    window.addEventListener('ke:auth-expired', onAuthExpired);
+    return () => window.removeEventListener('ke:auth-expired', onAuthExpired);
+  }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -269,7 +316,7 @@ export const App: React.FC = () => {
     const creds = DEMO_CREDENTIALS[roleKey];
     try {
       const data = apiMode === 'real'
-        ? await api.login(roleKey + '@demo.test', demoPassword)
+        ? await api.login(roleKey + '@demo.test', demoPassword.trim() || creds.password)
         : await api.login(creds.email, creds.password);
       setDemoPassword('');
       setToken(data.accessToken);

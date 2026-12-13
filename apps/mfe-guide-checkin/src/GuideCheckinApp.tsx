@@ -108,7 +108,7 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   const [soundFeedback, setSoundFeedback] = useState(false);
 
   // F8 Offline Ed25519 bundle + queue + sync state
-  const [offlineMode, setOfflineMode] = useState(() => !navigator.onLine);
+  const [offlineMode, setOfflineMode] = useState(() => (api.mode === 'mock' ? false : !navigator.onLine));
   const scope = useMemo(() => {
     try {
       return JSON.parse(atob((token ?? '').split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))).sub;
@@ -545,13 +545,18 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
             aria-label="Select assigned departure"
             value={selectedDepId}
             onChange={(e) => setSelectedDepId(e.target.value)}
-            className="md:col-span-5 min-h-[44px] rounded-2xl border border-[var(--border-strong)] px-3.5 py-2.5 text-sm font-medium bg-[var(--bg-surface-subtle)] text-[var(--text-primary)]"
+            disabled={departures.length === 0}
+            className="md:col-span-5 min-h-[44px] rounded-2xl border border-[var(--border-strong)] px-3.5 py-2.5 text-sm font-medium bg-[var(--bg-surface-subtle)] text-[var(--text-primary)] disabled:opacity-70"
           >
-            {departures.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.tour_title} ({new Date(d.starts_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
-              </option>
-            ))}
+            {departures.length === 0 ? (
+              <option value="">Sign in as Guide or Admin to load departures</option>
+            ) : (
+              departures.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.tour_title} ({new Date(d.starts_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                </option>
+              ))
+            )}
           </select>
           <input
             aria-label="QR payload token"
@@ -579,6 +584,40 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
           >
             Load Invalid Sample
           </Button>
+          {api.mode === 'mock' && selectedDep && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={async () => {
+                const kp = (await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify'])) as CryptoKeyPair;
+                const spki = new Uint8Array(await crypto.subtle.exportKey('spki', kp.publicKey));
+                let bin = '';
+                for (const b of spki) bin += String.fromCharCode(b);
+                const pem = `-----BEGIN PUBLIC KEY-----\n${btoa(bin)}\n-----END PUBLIC KEY-----\n`;
+                const fp = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pem)));
+                const kid = Array.from(fp.slice(0, 8), (x) => x.toString(16).padStart(2, '0')).join('');
+                const ticketId = selectedDep.manifest[0]?.ticket_id ?? '55555555-5555-4555-8555-555555555501';
+                const exp = Math.floor(Date.now() / 1000) + 7200;
+                const nonce = crypto.randomUUID();
+                const sigBuf = new Uint8Array(
+                  await crypto.subtle.sign('Ed25519', kp.privateKey, new TextEncoder().encode([ticketId, selectedDep.id, exp, nonce, kid].join('.'))),
+                );
+                let sBin = '';
+                for (const b of sigBuf) sBin += String.fromCharCode(b);
+                const storedBundle = JSON.parse(localStorage.getItem(bundleKey) ?? 'null');
+                if (storedBundle) {
+                  storedBundle.publicKeyPem = pem;
+                  storedBundle.keyId = kid;
+                  localStorage.setItem(bundleKey, JSON.stringify(storedBundle));
+                  setBundleKeyId(kid);
+                }
+                const payload = { v: 2, t: ticketId, d: selectedDep.id, exp, n: nonce, kid, s: btoa(sBin) };
+                setQrInput(btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+              }}
+            >
+              Load Valid Demo Pass
+            </Button>
+          )}
           <label className="inline-flex items-center gap-2 min-h-[44px] text-xs font-semibold text-[var(--text-muted)] ml-auto cursor-pointer">
             <input
               type="checkbox"

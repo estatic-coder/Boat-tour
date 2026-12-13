@@ -510,15 +510,40 @@ function buildInitialState(): MockState {
   };
 }
 
+const ALLEPPEY_OSM_WATERWAY_COORDS: Array<[number, number]> = [
+  [76.348338, 9.500068], [76.348398, 9.50017], [76.349115, 9.500061], [76.349195, 9.499967],
+  [76.349324, 9.50003], [76.350342, 9.49988], [76.352426, 9.500074], [76.35281, 9.50022],
+  [76.352803, 9.500461], [76.352996, 9.501328], [76.353249, 9.502803], [76.353368, 9.503534],
+  [76.353304, 9.504407], [76.353392, 9.504965], [76.35354, 9.505729], [76.353623, 9.50623],
+  [76.35371, 9.506952], [76.353735, 9.507158], [76.353902, 9.508266], [76.354006, 9.508698],
+  [76.35399, 9.509162], [76.354019, 9.50983], [76.354054, 9.510491], [76.354157, 9.511402],
+  [76.354329, 9.511962], [76.3545, 9.512644], [76.354791, 9.513643], [76.355153, 9.514656],
+  [76.355504, 9.515568], [76.35595, 9.517486], [76.356293, 9.518948], [76.356931, 9.521534],
+  [76.357146, 9.52228], [76.357241, 9.522768], [76.357355, 9.523686], [76.357618, 9.524879],
+  [76.357668, 9.525104], [76.357998, 9.526037], [76.358206, 9.52643], [76.358429, 9.52654],
+  [76.358795, 9.526666], [76.35929, 9.526737], [76.363163, 9.526729], [76.375353, 9.531878],
+  [76.37782, 9.532718], [76.380493, 9.533874], [76.381819, 9.534028], [76.383067, 9.534469],
+  [76.388052, 9.53621], [76.392228, 9.537705], [76.392934, 9.53793], [76.396176, 9.539123],
+  [76.401134, 9.540907], [76.402726, 9.541517], [76.403316, 9.541731], [76.406156, 9.543038],
+  [76.406429, 9.543626], [76.417768, 9.546966], [76.418432, 9.54642],
+];
+
+const ALLEPPEY_OSM_STOPS = [
+  { id: '13131313-1313-4131-8131-131313131301', label: 'Alappuzha Finishing Point Jetty', kind: 'PICKUP' as const, lat: 9.500068, lng: 76.348338, distanceAlongM: 0 },
+  { id: '13131313-1313-4131-8131-131313131302', label: 'Punnamada Lake · Nehru Pavilion', kind: 'WAYPOINT' as const, lat: 9.500461, lng: 76.352803, distanceAlongM: 530 },
+  { id: '13131313-1313-4131-8131-131313131304', label: 'Vembanad Backwater Channel (NW3)', kind: 'WAYPOINT' as const, lat: 9.531878, lng: 76.375353, distanceAlongM: 4920 },
+  { id: '13131313-1313-4131-8131-131313131303', label: 'Kuttanad Kayal Dock', kind: 'DOCK' as const, lat: 9.54642, lng: 76.418432, distanceAlongM: 10360 },
+];
+
 function getSampledAlleppeySailPoints(): Array<{ lat: number; lng: number; etaMinutes: number; stopId?: string }> {
-  const coords = CONTRACT_FIXTURES.departureRoute.geojson.coordinates;
-  const stops = CONTRACT_FIXTURES.departureRoute.stops;
-  const pickIndices = [0, 8, 16, 24, 32, 38, 42, 45, 48].filter((i) => i < coords.length);
+  const coords = ALLEPPEY_OSM_WATERWAY_COORDS;
+  const stops = ALLEPPEY_OSM_STOPS;
+  const pickIndices = [0, 8, 17, 27, 37, 43, 49, 54, 58].filter((i) => i < coords.length);
   return pickIndices.map((idx, pos) => {
     const [lng, lat] = coords[idx];
     const progress = idx / Math.max(1, coords.length - 1);
     const etaMinutes = Math.max(0, Math.round((1 - progress) * 14));
-    const stopId = pos === 0 ? stops[0]?.id : pos === 3 ? stops[1]?.id : pos === pickIndices.length - 1 ? stops[2]?.id : stops[2]?.id;
+    const stopId = pos === 0 ? stops[0]?.id : pos === 1 ? stops[1]?.id : pos === 5 ? stops[2]?.id : stops[3]?.id;
     return { lat, lng, etaMinutes, stopId };
   });
 }
@@ -1472,8 +1497,14 @@ export const mockBackend = {
 
   // ===== V2.1 Stage 0c Contract Mock Implementations (F10 + F11) =====
   getDepartureRoute(departureId: string) {
-    if (departureId === DEMO_IDS.departures.alleppeyMorning) {
-      return { ...CONTRACT_FIXTURES.departureRoute, departureId };
+    if (departureId === DEMO_IDS.departures.alleppeyMorning || departureId === DEMO_IDS.departures.alleppeyCoveredAlt) {
+      return {
+        ...CONTRACT_FIXTURES.departureRoute,
+        departureId,
+        geojson: { type: 'LineString' as const, coordinates: ALLEPPEY_OSM_WATERWAY_COORDS },
+        totalDistanceM: 10360,
+        stops: ALLEPPEY_OSM_STOPS,
+      };
     }
     const snap = STATE.pickups[departureId];
     const wps = snap?.routeWaypoints?.length

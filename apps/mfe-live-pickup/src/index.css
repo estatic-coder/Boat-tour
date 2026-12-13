@@ -2,3 +2,14 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+.leaflet-container .leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.92);
+  color: #12202b;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: #0b4f5c;
+  text-decoration: underline;
+  font-weight: 600;
+}
