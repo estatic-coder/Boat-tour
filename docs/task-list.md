@@ -85,3 +85,23 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] V2.1 cut order respected (nothing cut: LIVE provider path built gated+allowlisted — stub-verified; retries/DTMF/wake all shipped)
 - [x] Switch `VITE_API_MODE=real` in Docker (`web-shell`, `mfe-tour-search`, `mfe-live-pickup`, `mfe-guide-checkin`) and verify live end-to-end flows against BFF `:3000/api/v1` (**11/11** live Playwright checks passed, 7 `real-live-*.png` screenshots verified; noted backend `reset-cli` clearing `departure_routes` in live DB) — [antigravity-v2-1-real-mode.md](docs/walkthroughs/antigravity-v2-1-real-mode.md)
 - [ ] Manual human-voiced 3-minute screen recording (mock silent WebM + TTS MP4 exist; live mic narration optional/manual)
+
+## Codex — Backend and AI
+
+- [x] Compare the tagged v1 resolution, split-service proposal and booking migrations. Proposal structural validation passed.
+- [x] Verify booking mutations, concurrent reservations, check-in and HTTP replay using isolated Compose with OpenCode SQL fixtures.
+- [x] Booking reads and payout recording verified against isolated SQL fixtures. Production migration verification pending.
+- [x] Stage 0b tag contracts-v2 verified at 4dcad63 with owner approval annotation.
+- [x] Exercise the five split services with a real Redpanda broker, Redis, Postgres, Mongo and OpenCode CSV importer on the Codex branch.
+- [ ] Root Compose cutover, missing admin write contracts and full release checks remain with the platform team.
+- [x] Codex booking image and isolated Postgres/Redis suite on OpenCode migrations 001–003. The default booking layout now matches those migrations.
+- [x] F1 fallback, TTL, level transitions and warm BFF p95 under 150 ms on seeded data.
+- [x] F2 preview, missing confirmation rejection and explicitly confirmed refund tested. Formal schema update remains in CR-CODEX-012.
+- [x] F3 tagged seven-field hash chain, admin review and owner receipt tested. Wider hash coverage pending CR-CODEX-011.
+- [x] F5 read-only tool allowlist, returned ID checks and three language fixtures in SIMULATION.
+- [x] F6 FIFO holds, expiry, acceptance replay and SQL recovery metrics tested.
+- [x] F7 language filtering and approval replay tested. Distance uses scheduled pickups.
+- [x] F8 Chromium at 390px verified tampering, replay and queued sync against the real API.
+- [x] F9 expiry, rotation and privacy tested. Dedicated revoke operation pending CR-CODEX-013.
+- [x] CSV import with two accepted rows, one rejection, checksum replay and cache invalidation.
+- [ ] Confirm the remaining contract requests, live providers and full three-minute rehearsal. See docs/walkthroughs/codex-integration.md.

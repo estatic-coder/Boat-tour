@@ -196,7 +196,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       for (const b of list) {
         const g = api.getWeatherGuardMockPref(b.id);
         if (g) guardMap[b.id] = { fallback: g.fallback, preferredDepartureId: g.preferredDepartureId };
-        if (b.status === 'CANCELLED') {
+        if ((b.status === 'CANCELLED' || (b.status === 'CONFIRMED' && b.departureStatus === 'CANCELLED'))) {
           const alts = await api.findAlternatives(b.id).catch(() => []);
           setAlternativesByBooking((prev) => ({ ...prev, [b.id]: alts }));
         }
@@ -215,6 +215,16 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   useEffect(() => {
     void fetchBookings();
   }, [fetchBookings, refreshNonce]);
+
+  const watchedDepartures = [...new Set(bookings.filter(b => b.status === 'CONFIRMED' &&
+    b.departureStatus !== 'CANCELLED').map(b => b.departureId))].sort().join(',');
+  useEffect(() => {
+    if (api.mode !== 'real' || !token || !watchedDepartures) return;
+    const stop = watchedDepartures.split(',').map(id => api.subscribePickupStream(id, {
+      onCancellation: () => { void fetchBookings(); void fetchTours(); },
+    }));
+    return () => stop.forEach(close => close());
+  }, [api, token, watchedDepartures, fetchBookings, fetchTours]);
 
   const openDetail = async (tourId: string) => {
     try {
@@ -275,12 +285,12 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
         user ?? undefined,
       );
       // F2: persist Weather Guard backup choice (requires explicit confirm tap on cancellation)
-      const preferredAltId = selectedTour?.departures.find((d) => d.id !== selectedDep.id && d.seatsRemaining > 0)?.id;
-      await api.setWeatherGuard(created.id, weatherGuardChoice, preferredAltId, user?.id).catch(() => undefined);
-      setGuardByBooking((prev) => ({
-        ...prev,
-        [created.id]: { fallback: weatherGuardChoice, preferredDepartureId: preferredAltId },
-      }));
+      const preferredAltId = weatherGuardChoice === 'RESCHEDULE' ? selectedTour?.departures.find(
+        d => d.id !== selectedDep.id && d.language === selectedDep.language && d.status === 'SCHEDULED' &&
+          d.seatsRemaining >= created.seats && Date.parse(d.startsAt) > Date.now()
+      )?.id : undefined;
+      const savedGuard = await api.setWeatherGuard(created.id, weatherGuardChoice, preferredAltId, user?.id).catch(() => null);
+      if (savedGuard) setGuardByBooking(prev => ({...prev, [created.id]:savedGuard}));
 
       setActiveBooking(created);
       setSelectedDep(null);
@@ -289,7 +299,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       emitAppEvent('notification:received', {
         id: crypto.randomUUID(),
         title: 'Boarding Pass Ready',
-        body: `${created.tourTitle ?? 'Tour'} (${created.seats} seat) confirmed · Weather Guard (${weatherGuardChoice}) saved.`,
+        body: `${created.tourTitle ?? 'Tour'} (${created.seats} seat) confirmed · ${savedGuard ? 'Weather Guard saved' : 'Weather Guard could not be saved'}`,
         tone: 'success',
       });
       await fetchTours();
@@ -356,11 +366,9 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
     }
   };
 
-  const openDecisionReceipt = async () => {
+  const openDecisionReceipt = async (bookingId: string) => {
     try {
-      const decisions = await api.listAdminWeatherDecisions().catch(() => []);
-      const firstId = decisions[0]?.id ?? '88888888-8888-4888-8888-888888888903';
-      const receipt = await api.getDecisionReceipt(firstId);
+      const receipt = await api.receiptForBooking(bookingId);
       setReceiptModal(receipt);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load decision receipt.');
@@ -380,7 +388,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       const updated = await api.rebookOrRefund(bookingId, choice, targetDepartureId, crypto.randomUUID());
       setSwapMsg(
         choice === 'REBOOK'
-          ? 'Rescheduled in one tap! Your replacement HMAC QR pass is ready.'
+          ? 'Rescheduled in one tap! Your replacement signed QR pass is ready.'
           : 'Full refund issued immediately.',
       );
       if (choice === 'REBOOK') {
@@ -477,7 +485,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           </div>
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full bg-[#12202B]/40 border border-white/15 text-[#FBF7F0]">
             <span className={`w-2 h-2 rounded-full ${cacheHit ? 'bg-[#5FD18C]' : 'bg-[#F2A93B]'}`} />
-            {api.mode === 'mock' ? 'Mock BFF Fixtures' : cacheHit ? 'Redis Cache HIT' : 'Postgres Live'}
+            {api.mode === 'mock' ? 'Mock BFF Fixtures' : cacheHit ? 'Redis Cache HIT' : 'Connected to booking service'}
           </span>
         </div>
 
@@ -713,7 +721,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
 
       {/* Workflow 3: Weather Cancellation Notice + F2 Pre-filled Weather Guard + F3 Decision Receipt */}
       {bookings
-        .filter((b) => b.status === 'CANCELLED')
+        .filter((b) => (b.status === 'CANCELLED' || (b.status === 'CONFIRMED' && b.departureStatus === 'CANCELLED')))
         .map((cancelled) => {
           const alts = alternativesByBooking[cancelled.id] ?? [];
           const guardPref = guardByBooking[cancelled.id];
@@ -730,7 +738,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusChip label="WEATHER CANCELLATION" tone="rose" pulse />
-                    <SimulationBadge mode="SIMULATION" label="AI SAFETY AGENT · SIMULATION" />
+                    {api.mode === 'mock' && <SimulationBadge mode="SIMULATION" label="AI SAFETY AGENT · SIMULATION" />}
                     {guardPref && (
                       <StatusChip
                         label={`Weather Guard pre-selected: ${guardPref.fallback}`}
@@ -739,13 +747,13 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                     )}
                   </div>
                   <h3 className="font-display text-xl font-bold text-[var(--text-primary)]">
-                    Your {cancelled.tourTitle} departure is paused for safety
+                    Your {cancelled.tourTitle} departure was cancelled
                   </h3>
                   <p className="text-sm text-[var(--text-primary)] max-w-2xl">
-                    Reason: Rain &amp; wind exceeded verified safety limits. We never move your booking automatically—confirm your preferred option below:
+                    Your departure was cancelled. Choose a replacement or confirm your refund below.
                   </p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => void openDecisionReceipt()}>
+                <Button variant="outline" size="sm" onClick={() => void openDecisionReceipt(cancelled.id)}>
                   View Decision Receipt
                 </Button>
               </div>
@@ -916,8 +924,8 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                   <div className="flex items-center gap-2 text-xs text-slate-600">
                     <span>{b.seats} seat(s) · ₹{b.totalInr}</span>
                     <StatusChip
-                      label={b.status}
-                      tone={b.status === 'CONFIRMED' ? 'emerald' : b.status === 'CANCELLED' ? 'rose' : 'sky'}
+                      label={b.status === 'CONFIRMED' && b.departureStatus === 'CANCELLED' ? 'Departure cancelled' : b.status}
+                      tone={b.departureStatus === 'CANCELLED' || b.status === 'CANCELLED' ? 'rose' : b.status === 'CONFIRMED' ? 'emerald' : 'sky'}
                     />
                   </div>
                 </div>
@@ -925,7 +933,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                   <Button variant="outline" size="sm" onClick={() => onOpenPickup?.(b.departureId)}>
                     Map
                   </Button>
-                  {b.ticket && b.status === 'CONFIRMED' && (
+                  {b.ticket && b.status === 'CONFIRMED' && b.departureStatus !== 'CANCELLED' && (
                     <Button size="sm" onClick={() => setActiveBooking(b)}>
                       QR Pass
                     </Button>

@@ -1,0 +1,39 @@
+x-web: &web
+  image: ${COMPOSE_PROJECT_NAME:-bff}-web:local
+  pull_policy: never
+  healthcheck:
+    test: ["CMD-SHELL","wget -q -O /dev/null http://127.0.0.1:$$PORT/"]
+    interval: 3s
+    retries: 20
+services:
+  web-shell:
+    <<: *web
+    build:
+      context: ../..
+      dockerfile: services/bff/Dockerfile.web
+      args:
+        VITE_BFF_URL: http://localhost:${BFF_PORT:-3000}/api/v1
+        VITE_MFE_TOUR_SEARCH_URL: http://localhost:${SEARCH_PORT:-5174}/assets/remoteEntry.js
+        VITE_MFE_LIVE_PICKUP_URL: http://localhost:${PICKUP_PORT:-5175}/assets/remoteEntry.js
+        VITE_MFE_GUIDE_CHECKIN_URL: http://localhost:${GUIDE_PORT:-5176}/assets/remoteEntry.js
+    environment:
+      PORT: 5173
+    ports: ["127.0.0.1:${SHELL_PORT:-5173}:5173"]
+  mfe-tour-search:
+    <<: *web
+    environment:
+      PORT: 5174
+    command: ["serve","-s","search","-l","5174","--cors","--no-clipboard"]
+    ports: ["127.0.0.1:${SEARCH_PORT:-5174}:5174"]
+  mfe-live-pickup:
+    <<: *web
+    environment:
+      PORT: 5175
+    command: ["serve","-s","pickup","-l","5175","--cors","--no-clipboard"]
+    ports: ["127.0.0.1:${PICKUP_PORT:-5175}:5175"]
+  mfe-guide-checkin:
+    <<: *web
+    environment:
+      PORT: 5176
+    command: ["serve","-s","guide","-l","5176","--cors","--no-clipboard"]
+    ports: ["127.0.0.1:${GUIDE_PORT:-5176}:5176"]

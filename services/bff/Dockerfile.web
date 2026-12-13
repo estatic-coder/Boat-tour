@@ -1,0 +1,27 @@
+FROM node:22-alpine AS builder
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@12.25.1 --activate
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages ./packages
+COPY apps/web-shell ./apps/web-shell
+COPY apps/mfe-guide-checkin ./apps/mfe-guide-checkin
+COPY apps/mfe-tour-search ./apps/mfe-tour-search
+COPY apps/mfe-live-pickup ./apps/mfe-live-pickup
+RUN pnpm install --frozen-lockfile --filter './apps/*...'
+RUN pnpm --filter ./packages/shared-types build && pnpm --filter ./packages/ui-kit build
+ARG VITE_BFF_URL
+ARG VITE_MFE_TOUR_SEARCH_URL
+ARG VITE_MFE_LIVE_PICKUP_URL
+ARG VITE_MFE_GUIDE_CHECKIN_URL
+ENV VITE_API_MODE=real
+RUN pnpm --filter './apps/*' --workspace-concurrency=2 run build
+
+FROM node:22-alpine
+RUN npm install -g serve@14
+WORKDIR /web
+COPY --from=builder /app/apps/web-shell/dist ./shell
+COPY --from=builder /app/apps/mfe-tour-search/dist ./search
+COPY --from=builder /app/apps/mfe-live-pickup/dist ./pickup
+COPY --from=builder /app/apps/mfe-guide-checkin/dist ./guide
+USER node
+CMD ["serve","-s","shell","-l","5173","--cors","--no-clipboard"]

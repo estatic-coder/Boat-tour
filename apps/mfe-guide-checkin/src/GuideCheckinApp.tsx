@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { verifyOffline } from './offline-verify';
 import jsQR from 'jsqr';
 import type { CheckinOutcome } from '@excursions/shared-types';
 import {
@@ -11,6 +12,7 @@ import {
   createApiClient,
   emitAppEvent,
   type GuideAlertsSummaryDto,
+  type OfflineBundleDto,
 } from '@excursions/ui-kit';
 
 export interface GuideCheckinProps {
@@ -48,7 +50,7 @@ function normalizeOutcomeLabel(outcome: CheckinOutcome): {
 } {
   switch (outcome) {
     case 'VALID':
-      return { title: 'VALID — Board Guest', code: 'VALID', tone: 'emerald', detail: 'Ticket accepted and marked used.' };
+      return { title: 'VALID — Board Guest', code: 'VALID', tone: 'emerald', detail: 'Ticket accepted on this device.' };
     case 'ALREADY_USED':
       return {
         title: 'ALREADY_CHECKED_IN — Replay Blocked',
@@ -77,7 +79,7 @@ function normalizeOutcomeLabel(outcome: CheckinOutcome): {
         title: 'INVALID — Signature Rejected',
         code: 'INVALID',
         tone: 'rose',
-        detail: 'HMAC signature verification failed.',
+        detail: 'The signature or manifest could not be verified.',
       };
   }
 }
@@ -106,7 +108,14 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   const [soundFeedback, setSoundFeedback] = useState(false);
 
   // F8 Offline Ed25519 bundle + queue + sync state
-  const [offlineMode, setOfflineMode] = useState(false);
+  const [offlineMode, setOfflineMode] = useState(() => !navigator.onLine);
+  const scope = useMemo(() => {
+    try {
+      return JSON.parse(atob((token ?? '').split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))).sub;
+    } catch { return 'mock'; }
+  }, [token]);
+  const bundleKey = 'ke_guide_offline_bundle_' + scope;
+  const queueKey = 'ke_guide_checkin_queue_' + scope;
 
   useEffect(() => {
     const onOffline = () => setOfflineMode(true);
@@ -120,17 +129,17 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   }, []);
   const [bundleKeyId, setBundleKeyId] = useState<string | null>(() => {
     try {
-      const saved = localStorage.getItem('ke_guide_offline_bundle');
+      const saved = localStorage.getItem(bundleKey);
       return saved ? (JSON.parse(saved).keyId as string) : null;
     } catch {
       return null;
     }
   });
   const [offlineQueue, setOfflineQueue] = useState<
-    Array<{ ticketId: string; departureId: string; checkedInAt: string; kid: string; signature: string; qrPayload: string }>
+    Array<{ ticketId: string; departureId: string; checkedInAt: string; kid: string; signature: string }>
   >(() => {
     try {
-      const raw = localStorage.getItem('ke_guide_checkin_queue');
+      const raw = localStorage.getItem(queueKey);
       return raw ? JSON.parse(raw) : [];
     } catch {
       return [];
@@ -159,21 +168,32 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
       const bundle = await api.getGuideOfflineBundle().catch(() => null);
       if (bundle) {
         setBundleKeyId(bundle.keyId);
-        localStorage.setItem('ke_guide_offline_bundle', JSON.stringify(bundle));
+        localStorage.setItem(bundleKey, JSON.stringify(bundle));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load guide manifest');
+      const cached: OfflineBundleDto | null = JSON.parse(localStorage.getItem(bundleKey) ?? 'null');
+      if (!navigator.onLine && cached && Date.parse(cached.expiresAt) > Date.now()) {
+        setOfflineMode(true);
+        setDepartures(cached.manifest.map(d => ({
+          id: d.departureId, tour_title: d.tourTitle, starts_at: d.startsAt,
+          pickup_point_name: d.pickupPoint?.name ?? '', language: '', status: 'OFFLINE',
+          pickup_status: 'OFFLINE', guide_arrived_at: null,
+          manifest: d.tickets.map(t => ({ booking_id: t.bookingId, guest_name: t.guestName ?? 'Guest',
+            seats: t.seats, booking_status: 'CONFIRMED', ticket_id: t.ticketId, ticket_status: 'ACTIVE' }))
+        })));
+        if (!selectedDepId) setSelectedDepId(cached.manifest[0]?.departureId ?? '');
+      } else setError(err instanceof Error ? err.message : 'Failed to load guide manifest');
     } finally {
       setLoading(false);
     }
-  }, [api, token, userRole, selectedDepId]);
+  }, [api, token, userRole, selectedDepId, bundleKey]);
 
   useEffect(() => {
     void loadDepartures();
   }, [loadDepartures, refreshNonce]);
 
   useEffect(() => {
-    if (!token || (userRole !== 'GUIDE' && userRole !== 'ADMIN')) return;
+    if (api.mode === 'real' || !token || (userRole !== 'GUIDE' && userRole !== 'ADMIN')) return;
     const targetDep = selectedDepId || departures[0]?.id;
     if (!targetDep) return;
     const refreshAlerts = () => {
@@ -217,46 +237,26 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
 
     if (offlineMode) {
       try {
-        const normalized = trimmed.replace(/-/g, '+').replace(/_/g, '/');
-        const parsed = JSON.parse(atob(normalized)) as {
-          t?: string;
-          ticketId?: string;
-          d?: string;
-          departureId?: string;
-          exp?: number;
-          s?: string;
-          sig?: string;
-        };
-        const tId = parsed.t ?? parsed.ticketId ?? crypto.randomUUID();
-        const dId = parsed.d ?? parsed.departureId ?? selectedDepId;
-        const sig = parsed.s ?? parsed.sig ?? '';
-        if (!sig || sig.startsWith('00')) {
-          setVerifyResult({ result: 'INVALID_SIGNATURE', ticketId: tId, seats: null, checkedInAt: null });
+        const bundle = JSON.parse(localStorage.getItem(bundleKey) ?? 'null');
+        if (!bundle || !(Date.parse(bundle.expiresAt) > Date.now())) {
+          setVerifyResult(null);
+          setError('Reconnect to download a current guide bundle before scanning.');
           playChime(false);
           return;
         }
-        if (parsed.exp && parsed.exp * 1000 < Date.now()) {
-          setVerifyResult({ result: 'EXPIRED', ticketId: tId, seats: null, checkedInAt: null });
+        const checked = await verifyOffline(trimmed, selectedDepId, bundle);
+        const pending: typeof offlineQueue = JSON.parse(localStorage.getItem(queueKey) ?? '[]');
+        if (checked.result !== 'VALID' || pending.some(item => item.ticketId === checked.ticketId)) {
+          setVerifyResult({result: checked.result === 'VALID' ? 'ALREADY_USED' : checked.result,
+            ticketId: checked.ticketId, seats: null, checkedInAt: null});
           playChime(false);
           return;
         }
-        if (dId !== selectedDepId) {
-          setVerifyResult({ result: 'WRONG_DEPARTURE', ticketId: tId, seats: null, checkedInAt: null });
-          playChime(false);
-          return;
-        }
-        const entry = {
-          ticketId: tId,
-          departureId: dId,
-          checkedInAt: new Date().toISOString(),
-          kid: bundleKeyId ?? 'a8faa55fdef1f10c',
-          signature: sig,
-          qrPayload: trimmed,
-        };
-        const nextQueue = [...offlineQueue, entry];
+        const entry = checked.entry;
+        const nextQueue = [...pending, entry];
+        localStorage.setItem(queueKey, JSON.stringify(nextQueue));
         setOfflineQueue(nextQueue);
-        localStorage.setItem('ke_guide_checkin_queue', JSON.stringify(nextQueue));
-        setVerifyResult({ result: 'VALID', ticketId: tId, seats: 1, checkedInAt: entry.checkedInAt });
+        setVerifyResult({result: 'VALID', ticketId: entry.ticketId, seats: checked.seats, checkedInAt: entry.checkedInAt});
         playChime(true);
         setSyncSummary(`Verified offline with Ed25519 key ${entry.kid}; queued (${nextQueue.length} pending sync).`);
       } catch {
@@ -282,16 +282,21 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
     setSyncBusy(true);
     setError(null);
     try {
+      const deviceId = localStorage.getItem('ke_scan_device') ?? crypto.randomUUID();
+      localStorage.setItem('ke_scan_device', deviceId);
+      const batch = offlineQueue.slice(0, 500);
       const res = await api.syncOfflineCheckins({
-        deviceId: 'guide-handheld-web-1',
-        entries: offlineQueue,
+        deviceId, entries: batch,
       });
       const accepted = res.results.filter((r) => r.outcome === 'ACCEPTED').length;
       const dupes = res.results.filter((r) => r.outcome === 'DUPLICATE').length;
       const rejected = res.results.filter((r) => r.outcome !== 'ACCEPTED' && r.outcome !== 'DUPLICATE').length;
       setSyncSummary(`Synced ${res.results.length} offline scan(s): ${accepted} accepted, ${dupes} duplicate, ${rejected} rejected.`);
-      setOfflineQueue([]);
-      localStorage.removeItem('ke_guide_checkin_queue');
+      const done = new Set(res.results.filter(r => ['ACCEPTED','DUPLICATE'].includes(r.outcome)).map(r => r.ticketId));
+      const pending: typeof offlineQueue = JSON.parse(localStorage.getItem(queueKey) ?? '[]');
+      const remaining = pending.filter(item => !done.has(item.ticketId));
+      localStorage.setItem(queueKey, JSON.stringify(remaining));
+      setOfflineQueue(remaining);
       setOfflineMode(false);
       await loadDepartures();
     } catch (err) {
@@ -371,12 +376,18 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
     }
   };
 
-  const handleReadyToDepart = (depId: string) => {
+  const handleReadyToDepart = async (depId: string) => {
+    try {
+      await api.markReady(depId);
+    } catch {
+      setError('Could not mark departure ready. Reconnect and try again.');
+      return;
+    }
     setReadyDepartedIds((prev) => ({ ...prev, [depId]: true }));
     emitAppEvent('notification:received', {
       id: crypto.randomUUID(),
       title: 'Departure Ready',
-      body: 'Manifest locked and guide marked Ready to Depart.',
+      body: 'Guide marked ready to depart.',
       tone: 'success',
     });
   };
@@ -399,8 +410,8 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
         }`}
       >
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-          <StatusChip label={offlineMode ? 'OFFLINE SCAN MODE' : 'ONLINE · SYNCED'} tone={offlineMode ? 'amber' : 'emerald'} pulse={offlineMode} />
-          <StatusChip label={`Ed25519 Key: ${bundleKeyId ?? 'cached'}`} tone="sky" />
+          <StatusChip label={offlineMode ? 'OFFLINE SCAN MODE' : offlineQueue.length ? 'SYNC PENDING' : 'ONLINE'} tone={offlineMode ? 'amber' : 'emerald'} pulse={offlineMode} />
+          <StatusChip label={`Ed25519 Key: ${bundleKeyId ?? 'unavailable'}`} tone="sky" />
           <StatusChip label={`Queued: ${offlineQueue.length}`} tone={offlineQueue.length > 0 ? 'amber' : 'slate'} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -423,15 +434,6 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
       {syncSummary && (
         <div data-testid="f8-sync-summary" className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/40 px-4 py-3 text-xs font-bold text-[var(--go-ink-on-surface)]">
           {syncSummary}
-        </div>
-      )}
-
-      {/* F7 Replacement Guide Handoff Notice when Admin approved a substitute guide */}
-      {selectedDep && departures.some((d) => d.id === selectedDep.id && d.pickup_status === 'ARRIVED') === false && (
-        <div className="rounded-2xl bg-[var(--bg-surface-warm)] border border-[var(--border-soft)] px-4 py-2.5 text-xs text-[var(--text-muted)] flex flex-wrap items-center justify-between gap-2">
-          <span>
-            F7 Roster Guard active: Replacement guide notices &amp; offline manifest cached automatically for emergencies.
-          </span>
         </div>
       )}
 
@@ -577,24 +579,6 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
           >
             Load Invalid Sample
           </Button>
-          {selectedDep && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                const payload = {
-                  t: '55555555-5555-4555-8555-555555555501',
-                  d: selectedDep.id,
-                  exp: Math.floor(Date.now() / 1000) + 7200,
-                  n: 'demo1234',
-                  s: 'ed25519_demo_valid_sig',
-                };
-                setQrInput(btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
-              }}
-            >
-              Load Valid Demo Pass
-            </Button>
-          )}
           <label className="inline-flex items-center gap-2 min-h-[44px] text-xs font-semibold text-[var(--text-muted)] ml-auto cursor-pointer">
             <input
               type="checkbox"
