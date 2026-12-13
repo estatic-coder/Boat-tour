@@ -77,11 +77,12 @@ const RoleRouteGuard: React.FC<{
 
 const PickupRouteWrapper: React.FC<{
   bffUrl: string;
+  token: string | null;
   defaultDepId: string;
   refreshNonce: number;
-}> = ({ bffUrl, defaultDepId, refreshNonce }) => {
+}> = ({ bffUrl, defaultDepId, refreshNonce, token }) => {
   const { departureId } = useParams();
-  return <LivePickupMfe bffUrl={bffUrl} departureId={departureId ?? defaultDepId} refreshNonce={refreshNonce} />;
+  return <LivePickupMfe token={token} bffUrl={bffUrl} departureId={departureId ?? defaultDepId} refreshNonce={refreshNonce} />;
 };
 
 const SharePickupRoute: React.FC<{ bffUrl: string }> = ({ bffUrl }) => {
@@ -163,6 +164,7 @@ export const App: React.FC = () => {
     const raw = localStorage.getItem('ke_user');
     return raw ? JSON.parse(raw) : null;
   });
+  const [demoPassword, setDemoPassword] = useState('');
   const [loginModal, setLoginModal] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -219,7 +221,7 @@ export const App: React.FC = () => {
   }, [api, token, refreshNonce]);
 
   useEffect(() => {
-    if (!token || !user) {
+    if (api.mode === 'real' || !token || !user) {
       setIncomingCall(null);
       return;
     }
@@ -261,7 +263,10 @@ export const App: React.FC = () => {
   const loginAs = async (roleKey: 'tourist' | 'guide' | 'admin') => {
     const creds = DEMO_CREDENTIALS[roleKey];
     try {
-      const data = await api.login(creds.email, creds.password);
+      const data = apiMode === 'real'
+        ? await api.login(roleKey + '@demo.test', demoPassword)
+        : await api.login(creds.email, creds.password);
+      setDemoPassword('');
       setToken(data.accessToken);
       setUser(data.user);
       localStorage.setItem('ke_token', data.accessToken);
@@ -279,6 +284,7 @@ export const App: React.FC = () => {
   const logout = () => {
     setToken(null);
     setUser(null);
+    localStorage.removeItem('ke_offline_bookings');
     localStorage.removeItem('ke_token');
     localStorage.removeItem('ke_user');
     navigate('/tours');
@@ -500,6 +506,7 @@ export const App: React.FC = () => {
       {/* Main Route Outlet */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-32 md:pb-28">
         <Routes>
+          <Route path="/bookings/:bookingId/reschedule" element={<Navigate to="/tours" replace />} />
           <Route path="/" element={<Navigate to="/tours" replace />} />
           <Route
             path="/tours"
@@ -528,7 +535,7 @@ export const App: React.FC = () => {
             element={
               <MfeBoundary name="mfe-live-pickup">
                 <Suspense fallback={<div className="p-8 text-center text-sm text-slate-600">Loading Live Pickup MFE...</div>}>
-                  <LivePickupMfe bffUrl={bffUrl} departureId={pickupDepId} refreshNonce={refreshNonce} />
+                  <LivePickupMfe token={token} bffUrl={bffUrl} departureId={pickupDepId} refreshNonce={refreshNonce} />
                 </Suspense>
               </MfeBoundary>
             }
@@ -538,7 +545,7 @@ export const App: React.FC = () => {
             element={
               <MfeBoundary name="mfe-live-pickup">
                 <Suspense fallback={<div className="p-8 text-center text-sm text-slate-600">Loading Live Pickup MFE...</div>}>
-                  <PickupRouteWrapper bffUrl={bffUrl} defaultDepId={pickupDepId} refreshNonce={refreshNonce} />
+                  <PickupRouteWrapper token={token} bffUrl={bffUrl} defaultDepId={pickupDepId} refreshNonce={refreshNonce} />
                 </Suspense>
               </MfeBoundary>
             }
@@ -925,9 +932,13 @@ export const App: React.FC = () => {
         open={loginModal}
         title="Sign in to Kerala Excursions"
         subtitle={`Mode: ${apiMode.toUpperCase()} — issues role-scoped session & redirects to your workspace`}
-        onClose={() => setLoginModal(false)}
+        onClose={() => { setLoginModal(false); setDemoPassword(''); }}
       >
         <div className="space-y-2.5">
+          {apiMode === 'real' && <label className="block text-sm font-medium">Demo password
+            <input type="password" autoComplete="current-password" className="block w-full rounded-xl border p-3"
+              value={demoPassword} onChange={event => setDemoPassword(event.target.value)} />
+          </label>}
           <button
             type="button"
             onClick={() => void loginAs('tourist')}

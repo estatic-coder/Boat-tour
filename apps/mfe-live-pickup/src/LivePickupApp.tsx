@@ -28,6 +28,7 @@ import {
 
 export interface LivePickupProps {
   bffUrl: string;
+  token?: string | null;
   departureId?: string;
   refreshNonce?: number;
 }
@@ -43,10 +44,11 @@ const STATUS_LABELS: Record<
 
 export const LivePickupApp: React.FC<LivePickupProps> = ({
   bffUrl,
+  token,
   departureId: propDepId,
   refreshNonce = 0,
 }) => {
-  const api = useMemo(() => createApiClient(bffUrl), [bffUrl]);
+  const api = useMemo(() => createApiClient(bffUrl, token), [bffUrl, token]);
   const [departureId, setDepartureId] = useState(propDepId || DEMO_IDS.departures.alleppeyMorning);
   const [snapshot, setSnapshot] = useState<PickupSnapshot | null>(null);
   const [tilesFailed, setTilesFailed] = useState(false);

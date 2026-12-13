@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT PUSH_SUBSCRIPTIONS QR_PREVIOUS_PUBLIC_KEYS
 cd "$(dirname "$0")"
 export DB_PASSWORD="$(openssl rand -hex 24)" JWT_SECRET="$(openssl rand -hex 32)" QR_HMAC_SECRET="$(openssl rand -hex 32)" DEMO_PASSWORD="$(openssl rand -hex 16)"
 export QR_ED25519_PRIVATE_KEY_PEM="$(openssl genpkey -algorithm ED25519 | awk '{printf "%s\\n",$0}')"
@@ -10,3 +11,4 @@ trap 'docker compose down -v --remove-orphans >/dev/null 2>&1' EXIT
 docker compose up -d --build --wait --wait-timeout 140
 export API_BASE="http://$(docker compose port gateway 3000)/api/v1"
 node --test verify.mjs
+if [[ "${VERIFY_BROWSER:-false}" == true ]]; then node --test browser.mjs; fi
