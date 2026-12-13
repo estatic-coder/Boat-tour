@@ -1,3 +1,4 @@
+import { Waitlist, consumeHold } from './waitlist.js';
 import { saveGuard } from './guard.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
@@ -18,13 +19,16 @@ export const commands = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('create'),
+      offerId: id.optional(),
       departureId: id,
       seats: z.number().int().min(1).max(8),
       paymentMethod: z.enum(['MOCK_UPI', 'MOCK_CARD']).default('MOCK_UPI'),
     })
     .strict(),
-  z.object({ kind: z.literal('move'), bookingId: id, targetDepartureId: id, reason }).strict(),
-  z.object({ kind: z.literal('refund'), bookingId: id, reason }).strict(),
+  z
+    .object({ kind: z.literal('move'), bookingId: id, targetDepartureId: id, reason, confirm: z.literal(true) })
+    .strict(),
+  z.object({ kind: z.literal('refund'), bookingId: id, reason, confirm: z.literal(true) }).strict(),
 ]);
 type Command = z.infer<typeof commands>;
 interface Booking {
@@ -69,11 +73,14 @@ export class Bookings {
     private codec: TicketCodec,
     private provider: PaymentProvider,
     private layout = applied,
-  ) {}
+  ) {
+    this.waitlist = new Waitlist(pool, seats);
+  }
 
   guard(actor: Actor, bookingId: string, input: unknown) {
     return saveGuard(this.pool, actor, bookingId, input);
   }
+  readonly waitlist: Waitlist;
   async list(actor: Actor, query: unknown) {
     if (actor.role === 'guide') throw new Error('FORBIDDEN');
     const { status, page, pageSize } = z
@@ -200,6 +207,11 @@ export class Bookings {
 
   async mutate(actor: Actor, header: string, input: unknown) {
     if (actor.role !== 'tourist') throw new Error('FORBIDDEN');
+    if (
+      z.object({ kind: z.enum(['move', 'refund']) }).safeParse(input).success &&
+      !z.object({ confirm: z.literal(true) }).safeParse(input).success
+    )
+      throw new Error('CONFIRMATION_REQUIRED');
     const cmd = commands.parse(input);
     const db = await this.pool.connect();
     const state: State = { days: [] };
@@ -272,11 +284,6 @@ export class Bookings {
             )
           ).rows[0];
     if (cmd.kind !== 'create' && !old) throw new Error('BOOKING_UNAVAILABLE');
-    // CR-CODEX-012: fail closed on guarded bookings until the explicit
-    // confirmation request is published. Never infer consent from a preference.
-    if (old && (await db.query('SELECT 1 FROM weather_guard_preferences WHERE booking_id=$1', [old.id])).rowCount) {
-      throw new Error('CONFIRMATION_REQUIRED');
-    }
     const target = cmd.kind === 'create' ? cmd.departureId : cmd.kind === 'move' ? cmd.targetDepartureId : undefined;
     if (target && old?.departure_id === target) throw new Error('SAME_DEPARTURE');
     const ids = [target, old?.departure_id].filter(Boolean);
@@ -297,7 +304,9 @@ export class Bookings {
     const difference = total - (old?.total_inr ?? 0);
     const now = new Date().toISOString();
     state.days = rows.map((r) => r.day);
-    if (next) {
+    const held = cmd.kind === 'create' ? cmd.offerId : undefined;
+    if (next && held) await consumeHold(db, actor.id, held, next.id, seats);
+    else if (next) {
       await this.seats.sync(next.id, next.remaining);
       if ((await this.seats.reserve(next.id, seats, next.remaining)) < 0) throw new SoldOut();
       state.reserved = { id: next.id, qty: seats };
@@ -365,7 +374,7 @@ export class Bookings {
       bookingId,
       departureId,
       seatsReserved: seats,
-      seatsRemaining: next.remaining - seats,
+      seatsRemaining: held ? next.remaining : next.remaining - seats,
       source: 'WEB',
     });
     await enqueue(db, this.layout, 'booking.confirmed', departureId, bookingId, {

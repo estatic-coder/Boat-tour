@@ -1,4 +1,4 @@
-import { Put } from '@nestjs/common';
+import { Put, Delete } from '@nestjs/common';
 import { Bookings } from './bookings.js';
 import { SoldOut } from './seats.js';
 import { Body, Controller, Get, Headers, HttpCode, HttpException, Param, Post, Query } from '@nestjs/common';
@@ -51,6 +51,8 @@ async function request<T>(run: () => Promise<T>) {
       if (error.message === 'BOOKING_UNAVAILABLE') fail('BOOKING_UNAVAILABLE', 404);
       if (
         [
+          'SEATS_AVAILABLE',
+          'OFFER_UNAVAILABLE',
           'PAYMENT_FAILED',
           'IDEMPOTENCY_CONFLICT',
           'SAME_DEPARTURE',
@@ -81,6 +83,24 @@ export class Api {
   detail(@Headers('authorization') auth: string, @Param('bookingId') bookingId: string) {
     return request(() => this.bookings.detail(authenticate(auth, process.env.JWT_SECRET!, false), bookingId));
   }
+  @Get('api/v1/tickets/public-key') publicKey(@Headers('authorization') auth: string) {
+    return request(async () => {
+      authenticate(auth, process.env.JWT_SECRET!);
+      return this.tickets.publicKey();
+    });
+  }
+  @Get('api/v1/guide/offline-bundle') bundle(
+    @Headers('authorization') auth: string,
+    @Query('departureId') dep?: string,
+  ) {
+    return request(() => this.tickets.bundle(authenticate(auth, process.env.JWT_SECRET!), dep));
+  }
+  @Post('api/v1/guide/checkins/sync') @HttpCode(200) sync(
+    @Headers('authorization') auth: string,
+    @Body() input: unknown,
+  ) {
+    return request(() => this.tickets.sync(authenticate(auth, process.env.JWT_SECRET!), input));
+  }
   @Get('api/v1/tickets/:ticketId')
   ticket(@Headers('authorization') auth: string, @Param('ticketId') ticketId: string) {
     return request(() => this.bookings.ticket(authenticate(auth, process.env.JWT_SECRET!, false), ticketId));
@@ -94,11 +114,41 @@ export class Api {
   updateGuard(@Headers('authorization') auth: string, @Param('bookingId') bookingId: string, @Body() input: unknown) {
     return this.guard(auth, bookingId, input);
   }
+  @Post('api/v1/waitlist') join(@Headers('authorization') auth: string, @Body() input: unknown) {
+    return request(() => this.bookings.waitlist.join(authenticate(auth, process.env.JWT_SECRET!, false), input));
+  }
+  @Delete('api/v1/waitlist/:id') leave(@Headers('authorization') auth: string, @Param('id') key: string) {
+    return request(() => this.bookings.waitlist.leave(authenticate(auth, process.env.JWT_SECRET!, false), key));
+  }
+  @Get('api/v1/waitlist/offers') offers(@Headers('authorization') auth: string) {
+    return request(() => this.bookings.waitlist.offers(authenticate(auth, process.env.JWT_SECRET!, false)));
+  }
+  @Post('api/v1/waitlist/offers/:id/accept') @HttpCode(200) accept(
+    @Headers('authorization') auth: string,
+    @Param('id') key: string,
+    @Headers('idempotency-key') header: string,
+  ) {
+    return request(() =>
+      this.bookings.waitlist.respond(authenticate(auth, process.env.JWT_SECRET!, false), key, {
+        bookings: this.bookings,
+        key: header,
+      }),
+    );
+  }
+  @Post('api/v1/waitlist/offers/:id/decline') @HttpCode(200) decline(
+    @Headers('authorization') auth: string,
+    @Param('id') key: string,
+  ) {
+    return request(() => this.bookings.waitlist.respond(authenticate(auth, process.env.JWT_SECRET!, false), key));
+  }
+  @Get('api/v1/admin/recovery-metrics') metrics(@Headers('authorization') auth: string) {
+    return request(() => this.bookings.waitlist.metrics(authenticate(auth, process.env.JWT_SECRET!, false)));
+  }
   private mutate(auth: string, key: string, body: unknown, command: object) {
     return request(async () => {
       const actor = authenticate(auth, process.env.JWT_SECRET!, false);
       const data = z.record(z.unknown()).parse(body);
-      if ('kind' in data || 'bookingId' in data) fail('INVALID_REQUEST', 400);
+      if ('offerId' in data || 'kind' in data || 'bookingId' in data) fail('INVALID_REQUEST', 400);
       return this.bookings.mutate(actor, key, { ...data, ...command });
     });
   }

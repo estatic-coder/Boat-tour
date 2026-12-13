@@ -179,3 +179,20 @@ test('payment retries return the original receipt and reject a changed body or a
   await assert.rejects(create(randomUUID(), 1), /IDEMPOTENCY_CONFLICT/);
   assert.equal(captures, 1);
 });
+import { generateKeyPairSync } from 'node:crypto';
+test('Ed25519 compact claims, tamper, expiry, departure and key overlap', () => {
+  const key = () => generateKeyPairSync('ed25519').privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
+  const secret = randomBytes(32).toString('hex');
+  const first = new TicketCodec(secret, key());
+  const encoded = first.encode(first.issue(dep, new Date(end)));
+  const value = JSON.parse(Buffer.from(encoded, 'base64url').toString());
+  assert.deepEqual(Object.keys(value), ['v', 't', 'd', 'exp', 'n', 'kid', 's']);
+  const next = key();
+  const overlap = new TicketCodec(secret, next, [first.publicKey().publicKeyPem]);
+  assert.equal(typeof overlap.verify(encoded, dep, end - 1), 'object');
+  assert.equal(overlap.verify(encoded, dep, end), 'EXPIRED');
+  assert.equal(overlap.verify(encoded, randomUUID(), end - 1), 'WRONG_DEPARTURE');
+  assert.equal(new TicketCodec(secret, next).verify(encoded, dep, end - 1), 'INVALID');
+  value.exp += 3600;
+  assert.equal(overlap.verify(Buffer.from(JSON.stringify(value)).toString('base64url'), dep, end - 1), 'INVALID');
+});

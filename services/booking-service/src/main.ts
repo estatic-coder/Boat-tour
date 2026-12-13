@@ -18,7 +18,10 @@ const config = z
     QR_HMAC_SECRET: z.string().min(32),
     DATABASE_URL: z.string().url(),
     REDIS_URL: z.string().url(),
-    GUIDE_PAYOUT_INR: z.coerce.number().int().positive().max(2147483647).optional(),
+    GUIDE_PAYOUT_INR: z.preprocess(
+      (x) => (x === '' ? undefined : x),
+      z.coerce.number().int().positive().max(2147483647).optional(),
+    ),
     PORT: z.coerce.number().int().positive().default(3002),
   })
   .parse(process.env);
@@ -26,22 +29,34 @@ const db = new Pool({ connectionString: config.DATABASE_URL });
 const redis = new Redis(config.REDIS_URL, { maxRetriesPerRequest: 1 });
 redis.on('error', () => console.warn('Redis unavailable'));
 db.on('error', () => console.warn('Postgres unavailable'));
+const codec = new TicketCodec(
+  config.QR_HMAC_SECRET,
+  process.env.QR_ED25519_PRIVATE_KEY_PEM,
+  z.array(z.string()).parse(JSON.parse(process.env.QR_PREVIOUS_PUBLIC_KEYS ?? '[]')),
+);
+const bookings = new Bookings(db, new Seats(redis), codec, new MockProvider());
 @Module({
   controllers: [Api],
   providers: [
     {
       provide: Bookings,
-      useValue: new Bookings(db, new Seats(redis), new TicketCodec(config.QR_HMAC_SECRET), new MockProvider()),
+      useValue: bookings,
     },
-    { provide: TicketService, useValue: new TicketService(db, redis, new TicketCodec(config.QR_HMAC_SECRET)) },
+    { provide: TicketService, useValue: new TicketService(db, redis, codec) },
   ],
 })
 class BookingModule {
+  private worker?: NodeJS.Timeout;
   private stopPayouts?: () => void;
   onApplicationBootstrap() {
+    this.worker = setInterval(
+      () => void bookings.waitlist.poll().catch(() => console.warn('Waitlist retry scheduled')),
+      3000,
+    );
     this.stopPayouts = startPayouts(db, config.GUIDE_PAYOUT_INR);
   }
   async onApplicationShutdown() {
+    clearInterval(this.worker);
     this.stopPayouts?.();
     redis.disconnect();
     await db.end();

@@ -16,7 +16,7 @@ export async function once<T>(
   header: string,
   actorId: string,
   operation: string,
-  body: Record<string, string | number>,
+  body: Record<string, string | number | boolean>,
   run: (key: string) => Promise<T>,
 ) {
   const key = z.string().uuid().parse(header).toLowerCase();

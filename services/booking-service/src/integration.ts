@@ -83,14 +83,15 @@ test('OpenCode SQL fixtures in isolated Compose', async (t) => {
     const b = await create(1, randomUUID(), 2);
     await db.query("UPDATE departures SET status='CANCELLED' WHERE id=$1", [dep(1)]);
     const key = randomUUID();
-    const move = () => service.mutate(actor, key, { kind: 'move', bookingId: b.id, targetDepartureId: dep(6) });
+    const move = () =>
+      service.mutate(actor, key, { kind: 'move', bookingId: b.id, targetDepartureId: dep(6), confirm: true });
     const [first, second] = await Promise.all([move(), move()]);
     assert.deepEqual(first, second);
     await check(1, 8);
     await check(6, 8);
     assert.equal(await count('refunds WHERE amount_inr=800'), 1);
     const refundKey = randomUUID();
-    const refund = () => service.mutate(actor, refundKey, { kind: 'refund', bookingId: first.id });
+    const refund = () => service.mutate(actor, refundKey, { kind: 'refund', bookingId: first.id, confirm: true });
     await assert.rejects(refund(), /NOT_CANCELLED/);
     await db.query("UPDATE departures SET status='CANCELLED' WHERE id=$1", [dep(6)]);
     const r = await refund();
@@ -194,10 +195,13 @@ test('OpenCode SQL fixtures in isolated Compose', async (t) => {
     assert.equal((await service.detail(actor, b.id)).status, 'CONFIRMED');
     assert.equal(await count('payments'), before);
     await check(3, 5);
+    const explicit = await service.mutate(actor, randomUUID(), { kind: 'refund', bookingId: b.id, confirm: true });
+    assert.equal(explicit.status, 'REFUNDED');
+    await check(3, 6);
   });
   await t.test('completed departures get one payout record and missing rates stay held', async () => {
     assert.equal(await recordPayouts(db, 350), 0);
-    await db.query("UPDATE departures SET status='COMPLETED' WHERE id=$1", [dep(3)]);
+    await db.query("UPDATE departures SET status='COMPLETED' WHERE id=$1", [dep(2)]);
     await Promise.all(Array.from({ length: 10 }, () => recordPayouts(db, 350)));
     assert.equal(await count("guide_payouts WHERE status='PENDING' AND amount_inr=350"), 1);
     await db.query("UPDATE departures SET status='COMPLETED' WHERE id=$1", [dep(4)]);
@@ -205,5 +209,33 @@ test('OpenCode SQL fixtures in isolated Compose', async (t) => {
     assert.equal(await recordPayouts(db, 450), 0);
     assert.equal(await count("guide_payouts WHERE status='HELD' AND amount_inr=0"), 1);
     assert.equal(await count('guide_payouts'), 2);
+  });
+  await t.test('FIFO holds, expiry, idempotent acceptance and recovery metrics', async () => {
+    const second = { ...actor, id: '11111111-1111-4111-8111-111111111102' };
+    const w = service.waitlist;
+    const join = { departureId: dep(5), seats: 1 };
+    const first = await w.join(actor, join);
+    const last = await w.join(second, join);
+    assert.ok(first.position < last.position);
+    await db.query('UPDATE departures SET seats_remaining=1 WHERE id=$1', [dep(5)]);
+    await Promise.all([w.offer(dep(5)), w.offer(dep(5))]);
+    await check(5, 0);
+    const offer = (await w.offers(actor)).find((o) => o.entryId === first.id);
+    assert.ok(offer);
+    assert.ok(!(await w.offers(second)).some((o) => o.entryId === last.id));
+    await db.query("UPDATE waitlist_offers SET expires_at=now()-interval '1 second' WHERE id=$1", [offer.id]);
+    await w.offer(dep(5));
+    const next = (await w.offers(second)).find((o) => o.entryId === last.id);
+    assert.ok(next);
+    await check(5, 0);
+    const intent = { bookings: service, key: randomUUID() };
+    assert.equal((await w.respond(second, next.id, intent)).status, 'ACCEPTED');
+    assert.equal((await w.respond(second, next.id, intent)).status, 'ACCEPTED');
+    await check(5, 0);
+    const summary = await w.metrics(admin);
+    assert.equal(summary.seatsRefilled, 1);
+    assert.equal(summary.refundsAvoidedInr, 3700);
+    assert.equal(summary.refundsIssuedInr, 6200);
+    assert.equal(summary.retainedRevenuePct, 37.37);
   });
 });
