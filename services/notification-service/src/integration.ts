@@ -56,14 +56,30 @@ test('relay retries after failure and concurrent duplicate delivery has one dura
       }),
       1,
     );
+    // A sold-out departure with the right language and an available one in
+    // a different language must both be excluded.
+    const cancellation = { ...e, id: randomUUID(), type: 'departure.cancelled' };
+    await deliver(db, cache, cancellation);
+    const preview = async () =>
+      (
+        await db.query(
+          "SELECT body FROM notifications WHERE channel='IN_APP' AND body LIKE '%/reschedule' ORDER BY created_at DESC LIMIT 1",
+        )
+      ).rows[0].body;
+    assert.match(await preview(), /REFUND INR/);
+    const option = '44444444-4444-4444-8444-444444444407';
+    await db.query('UPDATE departures SET seats_remaining=2 WHERE id=$1', [option]);
+    await deliver(db, cache, { ...cancellation, id: randomUUID() });
+    assert.ok((await preview()).includes('RESCHEDULE ' + option));
+    console.log('SIMULATION alternatives filter capacity and language and preview without moving the guest');
     const sinks = new Channels();
     await sinks.drain(db);
     await sinks.drain(db);
     await sinks.close();
-    assert.equal((await db.query("SELECT count(*)::int n FROM notifications WHERE channel='MOCK_PUSH'")).rows[0].n, 1);
+    assert.equal((await db.query("SELECT count(*)::int n FROM notifications WHERE channel='MOCK_PUSH'")).rows[0].n, 3);
     assert.equal(await cache.exists('departures:' + date.day), 0);
     assert.equal(await flush(db, async () => assert.fail()), 0);
-    assert.equal((await db.query("SELECT count(*)::int n FROM notifications WHERE channel='IN_APP'")).rows[0].n, 1);
+    assert.equal((await db.query("SELECT count(*)::int n FROM notifications WHERE channel='IN_APP'")).rows[0].n, 3);
   } finally {
     cache.disconnect();
     await db.end();

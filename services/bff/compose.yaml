@@ -55,7 +55,8 @@ services:
       <<: *runtime
       PORT: '3002'
       QR_HMAC_SECRET: ${QR_HMAC_SECRET:?required}
-      QR_ED25519_PRIVATE_KEY_PEM: ${QR_ED25519_PRIVATE_KEY_PEM:-}
+      QR_ED25519_PRIVATE_KEY_PEM: ${QR_ED25519_PRIVATE_KEY_PEM:?required for offline tickets}
+      QR_PREVIOUS_PUBLIC_KEYS: ${QR_PREVIOUS_PUBLIC_KEYS:-[]}
       GUIDE_PAYOUT_INR: ${GUIDE_PAYOUT_INR:-}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
   weather:
@@ -67,6 +68,7 @@ services:
       WEATHER_MODE: ${WEATHER_MODE:-fixtures_only}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-}
+      AUTO_CANCEL_CONFIDENCE: ${AUTO_CANCEL_CONFIDENCE:-0.85}
       AUTO_CANCEL: ${AUTO_CANCEL:-false}
   notifications:
     <<: *service
@@ -75,20 +77,52 @@ services:
       <<: *runtime
       PORT: '3004'
       REDPANDA_BROKERS: broker:9092
+      MONGO_URL: mongodb://mongo:27017/kerala
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      PUSH_SUBSCRIPTIONS: ${PUSH_SUBSCRIPTIONS:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+  legacy:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.node
+      args:
+        PKG_DIR: services/legacy-sync
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://postgres:${DB_PASSWORD:?required}@db:5432/kerala
+      REDIS_URL: redis://cache:6379
+      REDPANDA_BROKERS: broker:9092
+      PORT: "3005"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3005/internal/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 3s
+      retries: 40
   gateway:
     <<: *service
     build: .
     ports: ["127.0.0.1:${BFF_PORT:-3000}:3000"]
     volumes:
       - ../../infra/db/seed.sql:/app/seed.sql:ro
+      - ../../legacy-io/samples:/app/drop:ro
       - ../../packages/contracts/openapi.yaml:/app/openapi.yaml:ro
     environment:
       <<: *runtime
       PORT: '3000'
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
       DEMO_RESET_ENABLED: ${DEMO_RESET_ENABLED:-false}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       DEMO_SEED_PATH: /app/seed.sql
+      LEGACY_URL: http://legacy:3005
+      LEGACY_DROP: /app/drop
+      LEGACY_DEFAULT_FILE: sample_java_export.csv
       OPENAPI_PATH: /app/openapi.yaml
       RATE_LIMIT: ${RATE_LIMIT:-240}
 volumes:

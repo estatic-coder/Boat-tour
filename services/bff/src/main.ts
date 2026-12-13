@@ -52,8 +52,8 @@ listener.on('pmessage', (_pattern, _channel, raw) => {
 });
 void listener.psubscribe('events:*');
 const userFields = 'id,email,full_name AS "fullName",lower(role) AS role';
-const legacyFields =
-  'id,filename AS "fileName",sha256,rows_total AS "rowsTotal",rows_imported AS "rowsImported",rows_failed AS "rowsFailed",status,imported_at AS "importedAt"';
+const legacyFields = `id,filename AS "fileName",sha256,rows_total AS "rowsTotal",rows_imported AS "rowsImported",rows_failed AS "rowsFailed",
+   CASE WHEN rows_failed>0 AND rows_imported=0 THEN 'FAILED' ELSE 'COMPLETED' END AS status,imported_at AS "importedAt"`;
 const hash = (s: string) => createHash('sha256').update(s).digest();
 async function login(body: unknown) {
   const { email, password } = z.object({ email: z.string().email(), password: z.string().min(1).max(256) }).parse(body);
@@ -217,7 +217,7 @@ class Gateway {
       }
       if (parts[0] === 'guide' && parts[1] === 'departures') return send(await ops.guide(actor, parts[2], parts[3]));
       if (path === 'admin/alerts') return send(await ops.alerts());
-      if (path === 'admin/legacy/imports')
+      if (path === 'admin/legacy/imports' && method === 'GET')
         return send(
           (await db.query('SELECT ' + legacyFields + ' FROM legacy_import_files ORDER BY imported_at DESC LIMIT 200'))
             .rows,
@@ -238,26 +238,33 @@ class Gateway {
         return send({ demoClockOffsetMinutes: await cache.incrby('demo:minutes', minutes) });
       }
       if (path === 'demo/trigger-missing-guide') return send(await ops.alerts(true));
-      if (path === 'demo/import-legacy') {
-        const { fileName } = z.object({ fileName: z.string().regex(/^[a-zA-Z0-9_-]+\.csv$/) }).parse(req.body);
+      if (path === 'demo/import-legacy' || path === 'admin/legacy/imports') {
+        const { fileName } = z.object({ fileName: z.string().regex(/^[a-zA-Z0-9_-]+\.csv$/) }).parse(
+          path === 'admin/legacy/imports'
+            ? {
+                fileName: process.env.LEGACY_DEFAULT_FILE,
+                ...z.object({ fileName: z.string().optional() }).parse(req.body ?? {}),
+              }
+            : req.body,
+        );
         if (!process.env.LEGACY_URL || !process.env.LEGACY_DROP) fail('LEGACY_UNAVAILABLE', 503);
-        const content = await readFile(join(process.env.LEGACY_DROP, fileName), 'utf8');
+        const content = await readFile(join(process.env.LEGACY_DROP, fileName), 'utf8').catch(() =>
+          fail('FILE_NOT_FOUND', 404),
+        );
         const response = await fetch(process.env.LEGACY_URL + '/internal/legacy/upload', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ filename: fileName, content }),
         });
         if (!response.ok) fail('IMPORT_FAILED', 502);
-        return send(
-          (
-            await db.query(
-              'SELECT ' +
-                legacyFields +
-                ' FROM legacy_import_files WHERE filename=$1 ORDER BY imported_at DESC LIMIT 1',
-              [fileName],
-            )
-          ).rows[0],
-        );
+        const { skippedDuplicate } = z.object({ skippedDuplicate: z.boolean() }).parse(await response.json());
+        const summary = (
+          await db.query('SELECT ' + legacyFields + ' FROM legacy_import_files WHERE sha256=$1', [
+            createHash('sha256').update(content).digest('hex'),
+          ])
+        ).rows[0];
+        if (!summary) fail('IMPORT_FAILED', 502);
+        return send(skippedDuplicate ? { ...summary, status: 'DUPLICATE_SKIPPED' } : summary);
       }
       if (path === 'demo/story-step') {
         const step = await cache.incr('demo:story');

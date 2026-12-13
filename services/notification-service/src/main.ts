@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import { Channels } from './channels.js';
 import 'reflect-metadata';
-import { Controller, Get, Headers, Param, Post, HttpCode, HttpException, Module } from '@nestjs/common';
+import { Controller, Get, Headers, Param, Patch, HttpCode, HttpException, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { Pool } from 'pg';
 import { Redis } from 'ioredis';
@@ -28,6 +28,26 @@ const producer = kafka.producer({ createPartitioner: Partitioners.DefaultPartiti
 const consumer = kafka.consumer({ groupId: 'split-notifications-v2' });
 const channels = new Channels();
 const topic = 'excursions.v2';
+// OpenCode's relay can claim a shared row and publish using its event type as the topic.
+const topics = [
+  topic,
+  'seat.booked',
+  'booking.confirmed',
+  'booking.cancelled',
+  'departure.cancelled',
+  'tour.status.changed',
+  'guide.arrived',
+  'pickup.location.updated',
+  'ticket.checked_in',
+  'alert.missing_guide',
+  'weather.decision.recorded',
+  'departure.health.changed',
+  'waitlist.offer.created',
+  'waitlist.offer.accepted',
+  'guide.replacement.recommended',
+  'guide.replacement.approved',
+  'checkin.synced',
+];
 let ready = false,
   stopped = false;
 async function start() {
@@ -35,22 +55,45 @@ async function start() {
     const admin = kafka.admin();
     await admin.connect();
     try {
-      await admin.createTopics({ topics: [{ topic, numPartitions: 1, replicationFactor: 1 }], waitForLeaders: true });
+      await admin.createTopics({
+        topics: topics.map((topic) => ({ topic, numPartitions: 1, replicationFactor: 1 })),
+        waitForLeaders: true,
+      });
     } finally {
       await admin.disconnect();
     }
     await producer.connect();
     await consumer.connect();
-    await consumer.subscribe({ topic, fromBeginning: true });
+    await consumer.subscribe({ topics, fromBeginning: true });
     await consumer.run({
       eachMessage: async ({ message }) => {
-        const parsed = event.safeParse(JSON.parse(message.value?.toString() ?? 'null'));
+        let raw;
+        try {
+          raw = JSON.parse(message.value?.toString() ?? 'null');
+        } catch {
+          return;
+        }
+        const parsed = event.safeParse(
+          raw?.producer === 'legacy-sync' && raw.eventType === 'seat.booked'
+            ? {
+                id: raw.eventId,
+                type: raw.eventType,
+                key: raw.aggregateId,
+                version: 1,
+                occurredAt: raw.occurredAt,
+                payload: raw.payload,
+              }
+            : raw,
+        );
         if (parsed.success) {
           console.info(
             JSON.stringify({
               service: 'notifications',
               eventId: parsed.data.id,
-              correlationId: message.headers?.correlationId?.toString() ?? parsed.data.id,
+              correlationId:
+                message.headers?.correlationId?.toString() ??
+                (await cache.get('correlation:' + parsed.data.id)) ??
+                parsed.data.id,
             }),
           );
           await deliver(db, cache, parsed.data);
@@ -117,7 +160,7 @@ class Api {
       )
     ).rows;
   }
-  @Post('api/v1/notifications/:id/read') @HttpCode(200) async mark(
+  @Patch('api/v1/notifications/:id/read') @HttpCode(200) async mark(
     @Headers('authorization') auth: string,
     @Param('id') id: string,
   ) {

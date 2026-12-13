@@ -65,12 +65,24 @@ export async function deliver(db: Pool, cache: Redis, e: Event) {
       [dep],
     );
     if (!trip) return false;
+    if (e.type === 'seat.booked' && e.payload.source === 'LEGACY_CSV') {
+      // Invalidate the split counter while holding the departure lock so the next
+      // Lua reservation warms it from committed Postgres state.
+      await cache.del('seats:' + dep);
+    }
     const copy = message(e.type, trip.language);
     if (copy) {
       const { rows } = await c.query(
         `SELECT DISTINCT ON (b.user_id) b.user_id,b.id,b.total_inr,g.fallback,
- (SELECT a.id FROM departures a WHERE a.id<>b.departure_id AND a.status='SCHEDULED' AND a.language=$2 AND a.starts_at>now() AND a.seats_remaining>=b.seats AND a.tour_id=(SELECT tour_id FROM departures WHERE id=$1)
- ORDER BY (a.id=g.preferred_departure_id) DESC NULLS LAST,a.starts_at LIMIT 1) AS alternative
+ (SELECT a.id FROM departures a JOIN tours t ON t.id=a.tour_id
+ JOIN departures original ON original.id=$1 JOIN tours origin ON origin.id=original.tour_id
+ CROSS JOIN LATERAL (SELECT 111*sqrt(power(t.pickup_lat-origin.pickup_lat,2)+
+ power((t.pickup_lng-origin.pickup_lng)*cos(radians(origin.pickup_lat)),2)) km) distance
+ WHERE a.id<>b.departure_id AND a.status='SCHEDULED' AND a.language=$2
+ AND a.starts_at>now() AND a.starts_at BETWEEN original.starts_at AND original.starts_at+interval '48 hours'
+ AND a.seats_remaining>=b.seats AND t.category=origin.category AND distance.km<=25
+ ORDER BY (a.id=g.preferred_departure_id) DESC NULLS LAST,(a.tour_id=original.tour_id) DESC,
+ distance.km,a.starts_at,a.id LIMIT 1) AS alternative
  FROM bookings b LEFT JOIN weather_guard_preferences g ON g.booking_id=b.id WHERE b.departure_id=$1 AND b.status='CONFIRMED' ORDER BY b.user_id,b.created_at`,
         [dep, trip.language],
       );
