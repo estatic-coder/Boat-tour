@@ -28,10 +28,14 @@ export type CheckinOutcome =
 export type DomainEventType =
   | 'seat.booked'
   | 'booking.confirmed'
+  | 'booking.cancelled'
   | 'departure.cancelled'
   | 'tour.status.changed'
   | 'guide.arrived'
-  | 'pickup.location.updated';
+  | 'pickup.location.updated'
+  | 'ticket.checked_in'
+  | 'alert.missing_guide'
+  | 'weather.decision.recorded';
 
 export interface EventEnvelope<T = Record<string, unknown>> {
   eventId: string;

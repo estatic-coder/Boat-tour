@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: Kerala Excursions Platform - BFF API (Stage 0 proposal)
-  version: 1.0.0-proposal.0
+  title: Kerala Excursions Platform - BFF API (Stage 0 + Stage 0b v2 proposal)
+  version: 2.0.0-proposal.0
   description: >
     PROPOSAL pending owner approval (docs/contract-requests.md). Canonical contract
     per prompt shared block: REST under /api/v1 on the BFF, SSE at
@@ -321,6 +321,267 @@ components:
         seededCounts:
           type: object
           additionalProperties: { type: integer }
+    HealthFactor:
+      type: object
+      required: [key, label, contribution]
+      properties:
+        key: { type: string, example: rain }
+        label: { type: string, example: Rain next 6h 12 mm/h (monitor band) }
+        value: { type: number, nullable: true }
+        contribution: { type: number, description: Points added to risk score (0-100 scale). }
+    OutlookPoint:
+      type: object
+      required: [at, riskScore]
+      properties:
+        at: { type: string, format: date-time }
+        rainMmPerHr: { type: number }
+        windKnots: { type: number }
+        waveHeightM: { type: number, nullable: true }
+        riskScore: { type: number, minimum: 0, maximum: 100 }
+    DepartureHealth:
+      type: object
+      required: [departureId, score, level, factors, source, computedAt]
+      properties:
+        departureId: { type: string, format: uuid }
+        tourId: { type: string, format: uuid }
+        score: { type: number, minimum: 0, maximum: 100, description: Deterministic risk score (higher = riskier), same engine as weather agent. }
+        level: { type: string, enum: [GO, WATCH, AT_RISK] }
+        factors:
+          type: array
+          items: { $ref: '#/components/schemas/HealthFactor' }
+        source: { type: string, enum: [LIVE, FIXTURE], description: LIVE = Open-Meteo; FIXTURE = deterministic fallback (labelled in UI). }
+        forecastWindowHours: { type: integer, default: 48 }
+        outlook48h:
+          type: array
+          items: { $ref: '#/components/schemas/OutlookPoint' }
+        computedAt: { type: string, format: date-time }
+    WeatherGuardPreference:
+      type: object
+      required: [bookingId, fallback, updatedAt]
+      properties:
+        bookingId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        fallback: { type: string, enum: [RESCHEDULE, REFUND] }
+        preferredDepartureId: { type: string, format: uuid, nullable: true }
+        updatedAt: { type: string, format: date-time }
+    SetWeatherGuardPreferenceRequest:
+      type: object
+      required: [fallback]
+      properties:
+        fallback: { type: string, enum: [RESCHEDULE, REFUND] }
+        preferredDepartureId: { type: string, format: uuid }
+    DecisionReceipt:
+      type: object
+      required: [decisionId, departureId, prevHash, hash, canonicalRow, agentMode, createdAt, chainValid]
+      properties:
+        decisionId: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        prevHash: { type: string, description: Hex SHA-256 of previous row, or GENESIS for first entry. }
+        hash: { type: string, description: SHA-256(prevHash + canonicalRowJson) hex lowercase. Canonical row = sorted-key JSON of canonicalRow, no whitespace, UTF-8. }
+        canonicalRow:
+          type: object
+          additionalProperties: true
+          description: "{ decisionId, departureId, agentMode, riskScore, recommendedAction, confidence, rationale }"
+        agentMode: { $ref: '#/components/schemas/AgentMode' }
+        decisionAction: { $ref: '#/components/schemas/DecisionAction', nullable: true }
+        riskScore: { type: number, minimum: 0, maximum: 100 }
+        recommendedAction: { type: string, enum: [PROCEED, MONITOR, CANCEL] }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        rationale: { type: string }
+        createdAt: { type: string, format: date-time }
+        chainValid: { type: boolean, description: Server recomputation at read time (stored vs recomputed hash). }
+    VerifyChainResponse:
+      type: object
+      required: [valid, entriesChecked]
+      properties:
+        valid: { type: boolean }
+        entriesChecked: { type: integer, minimum: 0 }
+        brokenAtDecisionId: { type: string, format: uuid, nullable: true }
+        recomputedTipHash: { type: string, nullable: true }
+    ConciergeQueryRequest:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, example: Boat tour tomorrow morning in English under 2000 rupees }
+        language: { $ref: '#/components/schemas/LanguageCode' }
+    ConciergeToolCall:
+      type: object
+      required: [tool, input, output]
+      properties:
+        tool: { type: string, enum: [search_tours, get_health_score], description: READ-ONLY tools only. }
+        input: { type: object, additionalProperties: true }
+        output: { type: object, additionalProperties: true }
+    ConciergeQueryResponse:
+      type: object
+      required: [reply, agentMode, explanation]
+      properties:
+        reply: { type: string }
+        explanation: { type: string, description: Why these results (filters applied, health levels). }
+        agentMode: { $ref: '#/components/schemas/AgentMode' }
+        modelName: { type: string, nullable: true }
+        structuredFilters:
+          type: object
+          additionalProperties: true
+          properties:
+            category: { $ref: '#/components/schemas/TourCategory' }
+            language: { $ref: '#/components/schemas/LanguageCode' }
+            date: { type: string, format: date }
+            sameDay: { type: boolean }
+            maxPriceInr: { type: integer }
+        recommendedTours:
+          type: array
+          items: { $ref: '#/components/schemas/TourSummary' }
+        toolCalls:
+          type: array
+          items: { $ref: '#/components/schemas/ConciergeToolCall' }
+    WaitlistEntry:
+      type: object
+      required: [id, departureId, seats, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        seats: { type: integer, minimum: 1 }
+        status: { type: string, enum: [WAITING, OFFERED, ACCEPTED, EXPIRED, LEFT] }
+        position: { type: integer, nullable: true }
+        createdAt: { type: string, format: date-time }
+    JoinWaitlistRequest:
+      type: object
+      required: [departureId, seats]
+      properties:
+        departureId: { type: string, format: uuid }
+        seats: { type: integer, minimum: 1, maximum: 8 }
+    WaitlistOffer:
+      type: object
+      required: [id, entryId, departureId, seats, status, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        entryId: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        seats: { type: integer }
+        status: { type: string, enum: [PENDING, ACCEPTED, DECLINED, EXPIRED] }
+        expiresAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    RecoveryMetrics:
+      type: object
+      required: [retainedRevenuePct, seatsRefilled, refundsAvoidedInr, computedAt]
+      properties:
+        retainedRevenuePct: { type: number, minimum: 0, maximum: 100 }
+        seatsRefilled: { type: integer, minimum: 0 }
+        refundsAvoidedInr: { type: integer, minimum: 0 }
+        refundsIssuedInr: { type: integer, minimum: 0 }
+        cancellations: { type: integer, minimum: 0 }
+        waitlistEntries:
+          type: array
+          items: { $ref: '#/components/schemas/WaitlistEntry' }
+        computedAt: { type: string, format: date-time }
+    GuideReplacement:
+      type: object
+      required: [recommendationId, departureId, guideId, guideName, languages, matchScore, status]
+      properties:
+        recommendationId: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        guideId: { type: string, format: uuid }
+        guideName: { type: string }
+        languages:
+          type: array
+          items: { $ref: '#/components/schemas/LanguageCode' }
+        matchScore: { type: number, minimum: 0, maximum: 100 }
+        reason: { type: string }
+        status: { type: string, enum: [RECOMMENDED, APPROVED, REJECTED] }
+        createdAt: { type: string, format: date-time }
+    OfflineManifestTicket:
+      type: object
+      required: [ticketId, bookingId, seats]
+      properties:
+        ticketId: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        seats: { type: integer }
+        guestName: { type: string, description: Guide-device manifest only; packed into bundle for assigned departures, never in QR payload. }
+    OfflineManifestDeparture:
+      type: object
+      required: [departureId, tourTitle, startsAt, tickets]
+      properties:
+        departureId: { type: string, format: uuid }
+        tourTitle: { type: string }
+        startsAt: { type: string, format: date-time }
+        pickupPoint: { $ref: '#/components/schemas/PickupPoint' }
+        tickets:
+          type: array
+          items: { $ref: '#/components/schemas/OfflineManifestTicket' }
+    OfflineBundle:
+      type: object
+      required: [guideId, expiresAt, publicKeyPem, keyId, manifest]
+      properties:
+        guideId: { type: string, format: uuid }
+        expiresAt: { type: string, format: date-time }
+        publicKeyPem: { type: string, description: Ed25519 public key PEM (SPKI). Private key never leaves server (env QR_ED25519_PRIVATE_KEY_PEM). }
+        keyId: { type: string, description: kid embedded in v2 QR payloads; first 16 hex of SHA-256(publicKeyPem). }
+        algorithm: { type: string, default: Ed25519 }
+        manifest:
+          type: array
+          items: { $ref: '#/components/schemas/OfflineManifestDeparture' }
+    PublicKeyResponse:
+      type: object
+      required: [publicKeyPem, keyId, algorithm]
+      properties:
+        publicKeyPem: { type: string }
+        keyId: { type: string }
+        algorithm: { type: string, default: Ed25519 }
+    CheckinSyncEntry:
+      type: object
+      required: [ticketId, departureId, checkedInAt, kid, signature]
+      properties:
+        ticketId: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        checkedInAt: { type: string, format: date-time }
+        kid: { type: string }
+        signature: { type: string, description: Ed25519 signature (base64) over canonical v2 QR payload bytes, verified on device; server re-verifies on sync. }
+    CheckinSyncRequest:
+      type: object
+      required: [deviceId, entries]
+      properties:
+        deviceId: { type: string }
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/CheckinSyncEntry' }
+    CheckinSyncResult:
+      type: object
+      required: [ticketId, outcome]
+      properties:
+        ticketId: { type: string, format: uuid }
+        outcome: { type: string, enum: [ACCEPTED, DUPLICATE, INVALID_SIGNATURE, EXPIRED, UNKNOWN_TICKET] }
+        message: { type: string }
+    CheckinSyncResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/CheckinSyncResult' }
+        syncedAt: { type: string, format: date-time }
+    ShareLink:
+      type: object
+      required: [shareToken, bookingId, departureId, expiresAt, url]
+      properties:
+        shareToken: { type: string, description: Opaque expiring token; store only its hash server-side. }
+        bookingId: { type: string, format: uuid }
+        departureId: { type: string, format: uuid }
+        expiresAt: { type: string, format: date-time }
+        url: { type: string, format: uri }
+    PickupShareStatus:
+      type: object
+      required: [departureId, tourTitle, startsAt, guideStatus, pickupPoint, statusLabel, expiresAt]
+      properties:
+        departureId: { type: string, format: uuid }
+        tourTitle: { type: string }
+        startsAt: { type: string, format: date-time }
+        guideStatus: { $ref: '#/components/schemas/GuideStatus' }
+        pickupPoint: { $ref: '#/components/schemas/PickupPoint' }
+        etaMinutes: { type: integer, nullable: true }
+        statusLabel: { type: string, example: Guide en route — pickup in about 12 minutes }
+        expiresAt: { type: string, format: date-time }
+        description: Read-only, zero PII: no names, emails, phones, booking refs beyond departure.
   responses:
     BadRequest:
       description: Validation failed
@@ -975,6 +1236,307 @@ paths:
       responses:
         '200': { description: GPS simulation started }
         '404': { $ref: '#/components/responses/NotFound' }
+  /departures/{departureId}/health:
+    get:
+      tags: [departures]
+      summary: F1 — Tour Health Score with 48h outlook (deterministic risk engine; display-only, never booked/cancelled by score alone)
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Health score, level, contributing factors, 48h outlook
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepartureHealth' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /bookings/{bookingId}/weather-guard:
+    post:
+      tags: [bookings]
+      summary: F2 — Set Weather Guard preference (pre-chosen fallback; execution still requires explicit confirm tap at disruption time)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: bookingId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetWeatherGuardPreferenceRequest' }
+      responses:
+        '200':
+          description: Stored preference
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeatherGuardPreference' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [bookings]
+      summary: F2 — Upsert Weather Guard preference (same semantics as POST)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: bookingId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetWeatherGuardPreferenceRequest' }
+      responses:
+        '200':
+          description: Stored preference
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WeatherGuardPreference' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /decisions/{decisionId}/receipt:
+    get:
+      tags: [admin]
+      summary: F3 — Decision Receipt with hash-chain proof (admin or tourist with booking on the departure)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: decisionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Receipt (recommended vs executed always visible via decisionAction)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DecisionReceipt' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /decisions/verify-chain:
+    get:
+      tags: [admin]
+      summary: F3 — Recompute and verify the whole decision hash chain (admin only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Chain verification result (first broken entry reported)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VerifyChainResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /concierge/query:
+    post:
+      tags: [concierge]
+      summary: F5 — AI Concierge, READ-ONLY tools only (search_tours, get_health_score). Cannot book, cancel, or move a customer. SIMULATION-labelled when no Gemini key.
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConciergeQueryRequest' }
+      responses:
+        '200':
+          description: Structured filters + explanation + recommended tours + tool trace
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConciergeQueryResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /waitlist:
+    post:
+      tags: [waitlist]
+      summary: F6 — Join waitlist for a sold-out departure
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JoinWaitlistRequest' }
+      responses:
+        '201':
+          description: Waitlist entry created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WaitlistEntry' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /waitlist/{entryId}:
+    delete:
+      tags: [waitlist]
+      summary: F6 — Leave waitlist
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: entryId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Entry marked LEFT
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WaitlistEntry' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /waitlist/offers:
+    get:
+      tags: [waitlist]
+      summary: F6 — My pending waitlist offers
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Pending offers for the authenticated user
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WaitlistOffer' }
+  /waitlist/offers/{offerId}/accept:
+    post:
+      tags: [waitlist]
+      summary: F6 — Accept an offer (converts to booking intent; seat hold per booking flow, Idempotency-Key required)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Offer accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WaitlistOffer' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /waitlist/offers/{offerId}/decline:
+    post:
+      tags: [waitlist]
+      summary: F6 — Decline an offer (next in queue is offered)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Offer declined
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WaitlistOffer' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/recovery-metrics:
+    get:
+      tags: [admin]
+      summary: F6 — Recovery Dashboard aggregates (retained revenue %, seats refilled, refunds avoided; seeded demo numbers must be labelled as seeded in UI)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Recovery metrics snapshot
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecoveryMetrics' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/departures/{departureId}/guide-replacements:
+    get:
+      tags: [admin]
+      summary: F7 — Qualified replacement-guide recommendations for a missing-guide departure (admin only; recommendation never auto-assigns)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Ranked replacement candidates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/GuideReplacement' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/departures/{departureId}/guide-replacements/{recommendationId}/approve:
+    post:
+      tags: [admin]
+      summary: F7 — Approve a replacement guide (admin explicit action; emits guide.replacement.approved)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: recommendationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Approved replacement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GuideReplacement' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /guide/offline-bundle:
+    get:
+      tags: [guide]
+      summary: F8 — Offline bundle for guide device: assigned-departure manifest + Ed25519 public key + expiry (guide/admin only)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: departureId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Bundle (public key only; private key server-side env)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfflineBundle' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /tickets/public-key:
+    get:
+      tags: [guide]
+      summary: F8 — Ed25519 public key + kid (guide/admin; CR-009 alias of bundle key material for standalone verification)
+      security: [{ BearerAuth: [] }]
+      responses:
+        '200':
+          description: Current QR signing public key
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicKeyResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /guide/checkins/sync:
+    post:
+      tags: [guide]
+      summary: F8 — Batch-sync offline queued check-ins (idempotent per ticket; per-entry outcomes, mixed valid/invalid allowed)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CheckinSyncRequest' }
+      responses:
+        '200':
+          description: Per-ticket outcomes (ACCEPTED/DUPLICATE/INVALID_SIGNATURE/EXPIRED/UNKNOWN_TICKET)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CheckinSyncResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /bookings/{bookingId}/share-link:
+    post:
+      tags: [bookings]
+      summary: F9 — Create read-only expiring pickup share link (tourist owner/admin; token stored hashed server-side)
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: bookingId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expiresInMinutes: { type: integer, minimum: 5, maximum: 1440, default: 240 }
+      responses:
+        '201':
+          description: Share link created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLink' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /share/{token}:
+    get:
+      tags: [bookings]
+      summary: F9 — Public read-only pickup status by share token (NO auth, NO PII)
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Pickup status snapshot (zero PII)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PickupShareStatus' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410':
+          description: Share link expired
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   /stream:
     get:
       tags: [stream]

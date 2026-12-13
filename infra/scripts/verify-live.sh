@@ -116,6 +116,74 @@ else
   fail "gps-simulator redpanda publish"; cat /tmp/gps-sim.log || true
 fi
 
+echo "== 7. Monitoring profile (Prometheus/Grafana + legacy-sync scrape) =="
+if [ "${VERIFY_PROFILES:-1}" = "1" ]; then
+  docker compose --profile monitoring up -d prometheus grafana >/dev/null 2>&1 || true
+  MON_OK=0
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if curl -sf http://localhost:9090/-/healthy >/dev/null 2>&1 && curl -sf http://localhost:3030/api/health >/dev/null 2>&1; then MON_OK=1; break; fi
+    sleep 5
+  done
+  [ "$MON_OK" = 1 ] && pass "prometheus+grafana healthy" || fail "monitoring profile health"
+  # legacy-sync exposes DB gauges at /internal/metrics; prometheus scrapes it
+  for _ in 1 2 3 4 5 6; do
+    Q=$(curl -s 'http://localhost:9090/api/v1/query?query=excursions_legacy_import_files' 2>/dev/null || true)
+    echo "$Q" | grep -q '"value"' && { pass "prometheus scraped excursions_legacy_import_files from legacy-sync"; break; }
+    sleep 10
+    [ "$_" = 6 ] && fail "prometheus scrape of legacy-sync metrics"
+  done
+else
+  echo "SKIP: monitoring (VERIFY_PROFILES=0)"
+fi
+
+echo "== 8. Debezium CDC profile (real event or honest fail) =="
+if [ "${VERIFY_PROFILES:-1}" = "1" ]; then
+  docker compose --profile cdc up -d kafka-connect >/dev/null 2>&1 || true
+  CONN_OK=0
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do
+    curl -sf http://localhost:8083/connector-plugins >/dev/null 2>&1 && { CONN_OK=1; break; }
+    sleep 5
+  done
+  if [ "$CONN_OK" != 1 ]; then
+    fail "kafka-connect up"
+  else
+    # Fill connector template from .env (values never printed/committed).
+    python3 - <<'PYEOF' || true
+import json
+env={}
+for line in open('.env'):
+    line=line.strip()
+    if '=' in line and not line.startswith('#'):
+        k,v=line.split('=',1); env[k]=v
+cfg=json.load(open('infra/debezium/postgres-connector.json'))
+repl={'${POSTGRES_USER}':env.get('POSTGRES_USER','excursions'),'${POSTGRES_PASSWORD}':env.get('POSTGRES_PASSWORD',''),'${POSTGRES_DB}':env.get('POSTGRES_DB','excursions_db')}
+for k in list(cfg['config']):
+    for a,b in repl.items(): cfg['config'][k]=cfg['config'][k].replace(a,b)
+json.dump(cfg,open('/tmp/connector-verify.json','w'))
+PYEOF
+    curl -s -X POST http://localhost:8083/connectors -H 'Content-Type: application/json' -d @/tmp/connector-verify.json >/dev/null 2>&1 || true
+    CDC_OK=0
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+      S=$(curl -s http://localhost:8083/connectors/excursions-postgres-cdc/status 2>/dev/null || true)
+      echo "$S" | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['connector']['state']=='RUNNING' and d['tasks'] and d['tasks'][0]['state']=='RUNNING'" 2>/dev/null && { CDC_OK=1; break; }
+      sleep 5
+    done
+    if [ "$CDC_OK" != 1 ]; then
+      fail "debezium connector RUNNING"
+    else
+      docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE tours SET title=title WHERE slug='\''alleppey-sunrise-backwater-boat'\''"' >/dev/null 2>&1 || \
+      docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE tours SET title=title WHERE id=(SELECT id FROM tours LIMIT 1)"' >/dev/null 2>&1 || true
+      if timeout 90 docker compose exec -T redpanda rpk topic consume cdc.public.tours -n 1 --offset start 2>/dev/null | grep -q 'cdc.public.tours'; then
+        pass "debezium CDC produced real cdc.public.tours event (consumed via rpk)"
+      else
+        fail "cdc event consume"
+      fi
+    fi
+  fi
+else
+  echo "SKIP: cdc (VERIFY_PROFILES=0)"
+fi
+
 echo "== SUMMARY =="
 if [ "$FAIL" -eq 0 ]; then echo "ALL LIVE CHECKS PASSED"; else echo "SOME CHECKS FAILED (see FAIL lines above)"; fi
 exit "$FAIL"

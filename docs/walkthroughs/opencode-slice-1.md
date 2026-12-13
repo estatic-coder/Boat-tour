@@ -234,3 +234,154 @@ metrics), dark-mode/visual regression.
 Still NOT VERIFIED: GitHub Actions execution itself (first push),
 human-narrated demo video, Grafana panel data (needs `excursions_*`
 emitters), CR-002 v1.1 event additions, demo-credential alignment.
+
+## Addendum 5 — GitHub CI green + monitoring handoff (2026-12-12)
+
+Repo created (public, per owner pattern) and pushed with `contracts-v1` tag:
+`estatic-coder/excursions-platform`.
+
+- **Run 1 (48989140213)**: 5/5 jobs failed — diagnosed: fresh-checkout dist
+  types missing (build-before-typecheck), CodeQL manual-mode unsupported for
+  JS/TS, trivy-action v0.28.0 pin referencing unresolvable setup-trivy.
+- **Run 2 (48989314923)**: verify/integration/security-scans ✅; codeql ❌
+  (post-run pnpm-cache path failure — analyze itself passed), trivy-image ❌
+  (68 CVE lines: lockfile-less image build + devDeps + bundled npm shipped).
+- **Run 3 (48990358521)**: **ALL 5 JOBS SUCCESS** ✅✅✅✅✅
+  Fixes: `Dockerfile.node` now copies `pnpm-lock.yaml` + `--frozen-lockfile`,
+  runtime via `pnpm deploy --prod` closure tree (image Trivy
+  HIGH/CRITICAL exit 0 locally; down to filler-free), CodeQL
+  `build-mode: none` without cache. Local compose smoke on deploy images:
+  BFF aggregate health ok.
+- **Monitoring handoff**: targets show bff/catalog/tracking/weather `down`
+  (no `/metrics` yet); legacy-sync `up` with live query values. Emitter spec
+  for service owners written to `infra/monitoring/README.md` (exact metric
+  names, instrumentation points, acceptance queries). No service code changed.
+
+Still NOT VERIFIED: human-narrated video, booking-domain Grafana panels
+(pending emitters above), CR-002 approval, credential alignment.
+
+## Addendum 6 — Booking-domain emitters live + TTS narrated video (2026-12-12)
+
+Owner-directed continuation into service-owned files for metrics only
+(additive `metricsText()` + route per service, pattern from legacy-sync):
+
+- **catalog-booking** `/internal/metrics`: bookings by outcome (status map +
+  failed payments → `error`), `excursions_seats_available`,
+  `excursions_cancellations_total`. Live: confirmed=7, seats=27.
+- **tracking-ops** `/internal/metrics`: `excursions_gps_updates_total`
+  (Mongo count), `excursions_guide_checkins_total`,
+  `excursions_missing_guide_alerts_total`. Live after demo bus start: gps=4.
+- **weather-ai** `/internal/metrics`:
+  `excursions_weather_decisions_total{mode,action}` (live SIMULATION/MONITOR=1).
+- Prometheus `metrics_path` set for all three jobs; instant queries for every
+  dashboard panel expr return series (targets: catalog/legacy/tracking/
+  weather/prometheus `up`; bff `down` — no panel needs it). Redis hit/miss
+  counters + consumer-lag exporter remain pending (documented).
+- Tests: +1 metrics unit test per service (suite 30/30); typechecks green;
+  containers rebuilt via Compose deploy images and healthy.
+- **TTS narrated video**: `docs/submission/demo-narrated.mp4` (195.9s ≈ 3m16s,
+  3.9MB) — espeak-ng narration of `voice-script.md` (5 segments) over real
+  screenshots (tour-search, live-pickup, admin-weather, admin-alerts, shell;
+  admin captures via token-seeded V2 routes after frontend restructured its
+  dock). Frame-checked at 75s (correct slide). Labelled automated TTS —
+  human voice rendition still manual.
+
+Still NOT VERIFIED: CR-002 approval, credential alignment, Redis/lag panel
+data, human-narrated video. Everything else in platform scope is live-verified.
+
+## Addendum 7 — Redis counters live; lag panel decision (2026-12-12)
+
+- **Redis hit/miss counters** in catalog-booking tour cache (`listTours`):
+  in-memory counters exposed as `excursions_redis_hit_total` /
+  `excursions_redis_miss_total` in the existing `/internal/metrics`.
+  Verified live: two tours requests → miss=1, hit=1; Prometheus query
+  returns the series and the dashboard hit-rate expression evaluates.
+- **Consumer-lag panel: accepted no-data.** Needs a JMX/sidecar exporter
+  deployment decision (new component in the `cdc` profile); documented in
+  `infra/monitoring/README.md`. Not faked with invented values.
+- README "How AI agents were used" refreshed for the platform lane.
+
+Still NOT VERIFIED: human-narrated video, consumer-lag exporter, CR-002
+approval, credential alignment. Platform scope otherwise complete.
+
+## Addendum 8 — Contracts v1.1 implemented (CR-002) (2026-12-12)
+
+Owner-directed continuation implementing the v1.1 proposal additively:
+
+- **Schema/types**: 4 event types added to v1 envelope
+  (`booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`,
+  `weather.decision.recorded`) in `docs/contracts/events.schema.json` +
+  `DomainEventType` union. Found+repaired **2 pre-existing JSON syntax
+  errors** in the v1 schema (missing quotes) — canonical schema had never
+  been parse-validated; now `JSON.parse` clean (10 types/10 oneOf/11 defs).
+- **Emissions** (inside existing transactions): catalog refund →
+  `booking.cancelled`; tracking VALID check-in → `ticket.checked_in`;
+  tracking missing-guide scan → `alert.missing_guide`; weather evaluate +
+  override → `weather.decision.recorded` (RECOMMENDED/EXECUTED/OVERRIDDEN).
+- **Live proof** (fresh demo seed, rebuilt services): outbox counts
+  `alert.missing_guide=1, booking.cancelled=1, ticket.checked_in=1,
+  weather.decision.recorded=2` (payloads spot-checked: RECOMMENDED +
+  OVERRIDDEN). Flows: evaluate→override, book→refund, book→guide verify,
+  demo clock advance.
+- Tests: 2 existing suites needed `pool.connect` mocks for new emission
+  paths (added); suite 30/30, typechecks green.
+- Tagged `contracts-v1.1` at the implementation commit after CI green.
+
+Still NOT VERIFIED: human-narrated video, consumer-lag exporter,
+credential alignment (multi-lane hardcoded emails — evidence in Addendum 8
+investigation; needs coordinated owner-approved change).
+
+## Addendum 9 — Stage 1 V2 additions (2026-12-12)
+
+Owner-directed “proceed with everything” after `contracts-v2` tagging.
+Platform-lane items only (F1–F9 feature builds remain with their owners):
+
+- **Seed pack** (`003_v2_tables.sql` + `seed.sql` v2 section): sold-out
+  departure `…4407` (0 seats), waitlist entry+offer, share link (SHA-256
+  token hash stored), 2 Weather Guard preferences, 2 guide-replacement
+  recommendations (ml/en 92, fr/en 84 for missing-guide departure `…4404`),
+  5-entry hash-chained `ai_decisions` (computed per spec). Applied live
+  twice: run2 all `INSERT 0 0`; counts `5|1|1|1|2|2|0` ✓.
+- **Hash-chain verifier** (`infra/db/verify-hash-chain.mjs`): DB mode +
+  `--selftest`. Live DB: `CHAIN_VALID` 5 entries, tip `715ae0b3…` matches
+  independent Python computation (JS↔Python canonicalisation agreement).
+- **Demo story** (`infra/scripts/demo-story.sh`, `make demo-story`): live
+  run COMPLETED exit 0 — reset/book/bus-arrived/rain-evaluate/missing-guide/
+  legacy sync PASS; Weather Guard + replacement beats SKIP (endpoints not
+  built; seeded data present, labelled in script output).
+- **Grafana**: +4 panels (retained revenue %, seats refilled, health
+  distribution, waitlist conversion) with emitter contract in
+  `infra/monitoring/README.md`; dashboard JSON valid (14 panels).
+- **CI**: validator gained drift checks (schema $refs defined; v2
+  path↔fixture coverage) + fixture secret scan (JWT/private-key/sk-);
+  integration job applies 003 + verifies DB chain; verify job runs
+  `--selftest`. All local executions green before push.
+- **Submission**: Innovation + Impact slides appended to `ppt-outline.md`
+  (impact numbers explicitly SEEDED), `docs/submission/decision-receipt.md`
+  walkthrough, `docs/submission/qa-prep.md` honest Q&A.
+
+Still NOT VERIFIED: F1–F9 feature implementations (backend/frontend lanes;
+contracts tagged + seeded data ready for them), human-narrated video,
+consumer-lag exporter, credential alignment.
+
+## Addendum 4 — Metrics endpoint, verify-live profiles, v1.1 proposal (2026-12-12)
+
+- **legacy-sync `/internal/metrics`** (owned service): DB-derived Prometheus
+  gauges (`excursions_legacy_import_files`, `excursions_legacy_rows_imported`,
+  `excursions_legacy_dead_letters`, `excursions_service_up`). Unit test added
+  (suite 24/24). Live: rebuilt container serves real counts; Prometheus
+  (metrics_path configured) scrapes it — instant query returned
+  `legacy-sync → 2`. Grafana dashboard gained a legacy panel (id 10).
+  Booking-domain panels still await `excursions_*` emitters in the other
+  services (their owners) — pattern now proven end-to-end by legacy-sync.
+- **`verify-live.sh` steps 7–8** (default on, `VERIFY_PROFILES=0` skips):
+  monitoring health + scrape assert; Debezium connector register (env-filled
+  payload, secrets never printed) + RUNNING assert + real-event consume.
+  Clean-slate rerun: **ALL LIVE CHECKS PASSED (8/8 steps, exit 0)**.
+- **CR-002 v1.1 proposal** drafted in `docs/contracts-v1-1-proposal.md`
+  (additive 4 event types on existing envelope; emission points named;
+  approval checklist). No contract files changed.
+
+Still NOT VERIFIED: GitHub Actions execution (first push), human-narrated
+video, booking-domain Grafana panels (other services' emitters), CR-002
+approval, credential alignment, remote push (none configured).

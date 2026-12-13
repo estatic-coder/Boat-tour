@@ -98,7 +98,7 @@ Basis: the owner was presented CR-001…CR-008 with recommendations and replied
 - **CR-001 APPROVED (ratify existing)**: `catalog-booking:3001`,
   `tracking-ops:3002`, `weather-ai:3003`, `legacy-sync:3004`, java office
   `:3005`; Mongo host port 27018, Redpanda external 19092 stay.
-- **CR-002 APPROVED (ratify existing + extend later)**: existing envelope and
+- **CR-002 APPROVED (ratify existing + extend later) — v1.1 IMPLEMENTED 2026-12-12** (additive 4 event types on v1 envelope, live-verified in outbox; tag `contracts-v1.1`): existing envelope and
   6 event types remain v1; the 4 missing types
   (`booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`,
   `weather.decision.recorded`) to be added in a v1.1 proposal, not by silent edit.
@@ -200,3 +200,30 @@ prefixed to avoid colliding with Antigravity's CR-009.
 - F8 needs ticket version, key ID and signature persistence, updated
   Ticket descriptions, and a migration for existing HMAC passes.
 - Please specify the missing demo/story-step contract and seed.
+
+---
+
+### CR-009: Stage 0b (`contracts-v2`) Contract Request for V2 Features F1–F3 & F5–F9
+- **Status**: OPEN (awaiting OpenCode Stage 0b & owner approval)
+- **Requested by**: Antigravity · 2026-12-12
+- **Area**: OpenAPI / Fixtures / Events (`F1`, `F2`, `F3`, `F5`, `F6`, `F7`, `F8`, `F9`)
+- **Proposal**: Antigravity has completed Track A (Monsoon & Backwater WCAG AA design system, `F4` on-device pickup assistant, PWA install prompt, Demo Story Stepper) strictly on `contracts-v1`. Track B features require OpenCode's Stage 0b (`contracts-v2` tag + fixtures) covering:
+  - **F1**: `GET /api/v1/tours/:id/health` (or `healthScore`, `healthSummary`, `outlook48h[]` inside `TourDetail`/`DepartureSummary`)
+  - **F2**: `weatherGuardChoice?: { mode: 'REBOOK' | 'REFUND'; preferredDepartureId?: string }` on `POST /api/v1/bookings` + `BookingResponse`
+  - **F3**: `hash`, `prevHash`, and `POST/GET /api/v1/admin/weather/decisions/:id/verify` returning `{ valid: boolean; recomputedHash: string }`
+  - **F5**: `POST /api/v1/concierge/query` (`{ query, language } -> { reply, agentMode, recommendedTours[] }`) read-only search/health tools
+  - **F6**: `POST /api/v1/waitlist` + `GET /api/v1/admin/recovery-metrics` (`retainedRevenuePct`, `seatsRefilled`, `refundsAvoidedInr`, `waitlistEntries[]`)
+  - **F7**: Replacement-guide recommendation & approval (`POST /api/v1/admin/alerts/:id/assign-replacement`)
+  - **F8**: `GET /api/v1/tickets/public-key` (Ed25519 JWK/PEM) + `POST /api/v1/guide/checkins/sync` (offline queued batch sync)
+  - **F9**: `POST /api/v1/bookings/:id/share-pickup` -> `{ shareToken, expiresAt }` + public `GET /api/v1/share/pickup/:token` (`410 Gone` when expired)
+- **Assumption until approved**: Track B remains paused per V2 gating rule until `contracts-v2` is tagged and fixtures added.
+
+---
+
+### CR-010: Quote YAML colons in `packages/contracts/openapi.yaml` lines 584 & 1459
+- **Status**: OPEN (trivial YAML parser fix)
+- **Requested by**: Antigravity · 2026-12-13
+- **Area**: `packages/contracts/openapi.yaml`
+- **Proposal**: `openapi-typescript` (`@redocly/openapi-core`) rejects unquoted `: ` inside `PickupShareStatus` line 584 (`description: Read-only, zero PII: ...`, also indented at 8 spaces instead of 6) and line 1459 (`summary: F8 — Offline bundle for guide device: ...`). Please quote both YAML scalar strings.
+- **Assumption until fixed upstream**: Antigravity pre-quotes those two lines in `/tmp/contracts-v2-openapi.yaml` before invoking `openapi-typescript` without touching `/packages/contracts`.
+- **Stage 0b delivered (OpenCode, 2026-12-12)**: `packages/contracts` extended to v2.0.0-proposal.0 — OpenAPI additions for F1–F9 (prompt Stage 0b paths canonical; CR-shaped variants accommodated where compatible: F2 also as booking field expectation noted, F3 receipt/verify-chain superset covers verify intent, F5 response includes `reply`+`recommendedTours`+`explanation`, F8 adds `/tickets/public-key` alias), 6 new event schemas, data-model additions (hash chain canonicalisation, 6 tables, Ed25519 handling), 21 new fixtures incl. real computed hash chain (verified + tampered), expired share link (410), mixed sync batch (accepted/invalid/duplicate). Validator + strict tsc green. **Awaiting owner approval → tag `contracts-v2`.**

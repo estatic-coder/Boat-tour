@@ -27,11 +27,21 @@ const requiredPaths = [
   '/admin/alerts', '/admin/audit-logs', '/admin/legacy/imports',
   '/notifications', '/demo/reset', '/demo/inject-weather', '/demo/advance-time',
   '/demo/trigger-missing-guide', '/demo/import-legacy', '/demo/start-gps', '/stream',
+  '/departures/{departureId}/health', '/bookings/{bookingId}/weather-guard',
+  '/decisions/{decisionId}/receipt', '/decisions/verify-chain', '/concierge/query',
+  '/waitlist', '/waitlist/{entryId}', '/waitlist/offers',
+  '/waitlist/offers/{offerId}/accept', '/waitlist/offers/{offerId}/decline',
+  '/admin/recovery-metrics', '/admin/departures/{departureId}/guide-replacements',
+  '/admin/departures/{departureId}/guide-replacements/{recommendationId}/approve',
+  '/guide/offline-bundle', '/tickets/public-key', '/guide/checkins/sync',
+  '/bookings/{bookingId}/share-link', '/share/{token}',
 ];
 const requiredEventTypes = [
   'seat.booked', 'booking.confirmed', 'booking.cancelled', 'departure.cancelled',
   'tour.status.changed', 'guide.arrived', 'pickup.location.updated', 'ticket.checked_in',
   'alert.missing_guide', 'weather.decision.recorded',
+  'departure.health.changed', 'waitlist.offer.created', 'waitlist.offer.accepted',
+  'guide.replacement.recommended', 'guide.replacement.approved', 'checkin.synced',
 ];
 
 function loadJson(rel) {
@@ -69,6 +79,47 @@ for (const e of ['SCHEDULED', 'AT_RISK', 'DEPARTED', 'CHECKED_IN', 'NOT_STARTED'
   check(yaml.includes(e), `openapi.yaml: missing enum value ${e}`);
 }
 check(yaml.includes('Idempotency-Key'), 'openapi.yaml: missing Idempotency-Key parameter');
+
+// --- Stage 0b drift + secret checks ---
+// Drift 1: every $ref'd schema must be defined in components.
+const yamlText = readFileSync(join(root, 'openapi.yaml'), 'utf8');
+const refs = new Set([...yamlText.matchAll(/#\/components\/schemas\/([A-Za-z0-9_]+)/g)].map((m) => m[1]));
+const defs = new Set([...yamlText.matchAll(/^ {4}([A-Z][A-Za-z0-9_]*):/gm)].map((m) => m[1]));
+for (const r of refs) check(defs.has(r), `openapi.yaml: schema $ref "${r}" has no definition (contract drift)`);
+// Drift 2: every v2 path has a fixture (explicit coverage map).
+const FIXTURE_COVERAGE = [
+  ['/departures/{departureId}/health', 'departures.health.go.json'],
+  ['/bookings/{bookingId}/weather-guard', 'bookings.weather-guard.json'],
+  ['/decisions/{decisionId}/receipt', 'decisions.receipt.verified.json'],
+  ['/decisions/verify-chain', 'decisions.verify-chain.valid.json'],
+  ['/concierge/query', 'concierge.query.simulation.json'],
+  ['/waitlist', 'waitlist.join.json'],
+  ['/waitlist/offers', 'waitlist.offers.json'],
+  ['/waitlist/offers/{offerId}/accept', 'waitlist.accept.json'],
+  ['/admin/recovery-metrics', 'admin.recovery-metrics.json'],
+  ['/admin/departures/{departureId}/guide-replacements', 'admin.guide-replacements.json'],
+  ['/guide/offline-bundle', 'guide.offline-bundle.json'],
+  ['/tickets/public-key', 'tickets.public-key.json'],
+  ['/guide/checkins/sync', 'guide.checkins-sync.json'],
+  ['/bookings/{bookingId}/share-link', 'bookings.share-link.json'],
+  ['/share/{token}', 'share.pickup.valid.json'],
+];
+for (const [p, f] of FIXTURE_COVERAGE) {
+  check(yamlText.includes(`  ${p}:`), `openapi.yaml: missing v2 path ${p}`);
+  try { readFileSync(join(fixDir, f), 'utf8'); } catch { errors.push(`fixtures: missing coverage for ${p} (expected ${f})`); }
+}
+// Secret scan over fixtures (public fixture values only; private keys/JWTs forbidden).
+const SECRET_PATTERNS = [
+  /BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY/,
+  /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/,
+  /sk-or-v1-[A-Za-z0-9]+/,
+  /sk-proj-[A-Za-z0-9]+/,
+  /AKIA[0-9A-Z]{16}/,
+];
+for (const f of fixtures) {
+  const text = readFileSync(join(fixDir, f), 'utf8');
+  for (const re of SECRET_PATTERNS) check(!re.test(text), `fixtures/${f}: secret-like pattern matched ${re} (blocked in CI)`);
+}
 
 if (errors.length > 0) {
   console.error(`VALIDATION FAILED (${errors.length} problem(s)):`);

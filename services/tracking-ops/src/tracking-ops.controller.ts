@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { TrackingOpsService } from './tracking-ops.service.js';
 
@@ -11,6 +11,12 @@ const VerifySchema = z.object({
 @Controller('internal')
 export class TrackingOpsController {
   constructor(private readonly svc: TrackingOpsService) {}
+
+  @Get('metrics')
+  @Header('Content-Type', 'text/plain; version=0.0.4; charset=utf-8')
+  metrics() {
+    return this.svc.metricsText();
+  }
 
   @Get('health')
   health() {

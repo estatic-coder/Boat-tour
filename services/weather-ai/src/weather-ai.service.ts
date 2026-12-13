@@ -36,6 +36,36 @@ export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
     await this.pool.end();
   }
 
+  /**
+   * Prometheus exposition (DB-derived gauges on scrape; pattern follows
+   * legacy-sync metricsText). Dashboard contract: infra/monitoring/README.md.
+   */
+  async metricsText(): Promise<string> {
+    const rows = await this.pool.query<{ agent_mode: string; recommended_action: string; n: string }>(
+      'SELECT agent_mode, recommended_action, count(*)::text AS n FROM ai_decisions GROUP BY agent_mode, recommended_action',
+    );
+    const num = (v: string | undefined): number => {
+      const n = Number(v ?? '0');
+      return Number.isFinite(n) ? n : 0;
+    };
+    const lines: string[] = [
+      '# HELP excursions_weather_decisions_total Weather agent decisions by mode/action (DB snapshot).',
+      '# TYPE excursions_weather_decisions_total gauge',
+    ];
+    for (const r of rows.rows) {
+      lines.push(
+        `excursions_weather_decisions_total{mode="${r.agent_mode}",action="${r.recommended_action}"} ${num(r.n)}`,
+      );
+    }
+    lines.push(
+      '# HELP excursions_service_up 1 when this scrape succeeded.',
+      '# TYPE excursions_service_up gauge',
+      'excursions_service_up 1',
+      '',
+    );
+    return lines.join('\n');
+  }
+
   async health() {
     await this.pool.query('SELECT 1');
     return { status: 'ok', service: 'weather-ai' };
@@ -127,6 +157,23 @@ export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
         decision.rationale,
       ],
     );
+
+    const emitClient = await this.pool.connect();
+    try {
+      await insertOutboxEvent(
+        emitClient,
+        createEventEnvelope('weather.decision.recorded', 'weather-ai', dep.id, {
+          decisionId,
+          departureId: dep.id,
+          agentMode: decision.agentMode,
+          decisionAction: decision.executedAction === 'CANCELLED' ? 'EXECUTED' : 'RECOMMENDED',
+          riskScore: (((decision.riskEvaluation ?? latestRisk) as { riskScore?: number } | null)?.riskScore ?? 0),
+          recommendedAction: decision.recommendedAction,
+        }),
+      );
+    } finally {
+      emitClient.release();
+    }
 
     if (decision.executedAction === 'NONE' && decision.recommendedAction !== 'PROCEED') {
       await this.pool.query(
@@ -231,8 +278,14 @@ export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
   }
 
   async overrideDecision(decisionId: string, action: 'APPROVE_CANCEL' | 'KEEP_ACTIVE', reason: string, actorId: string) {
-    const { rows } = await this.pool.query<{ id: string; departure_id: string }>(
-      'SELECT id, departure_id FROM ai_decisions WHERE id = $1',
+    const { rows } = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      agent_mode: string;
+      recommended_action: string;
+      risk_evaluation: { riskScore?: number } | null;
+    }>(
+      'SELECT id, departure_id, agent_mode, recommended_action, risk_evaluation FROM ai_decisions WHERE id = $1',
       [decisionId],
     );
     const dec = rows[0];
@@ -256,6 +309,22 @@ export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
        VALUES ($1, $2, 'ADMIN', 'AI_DECISION_OVERRIDE', 'AI_DECISION', $3, $4::jsonb)`,
       [randomUUID(), actorId, decisionId, JSON.stringify({ action, reason })],
     );
+    const emitClient = await this.pool.connect();
+    try {
+      await insertOutboxEvent(
+        emitClient,
+        createEventEnvelope('weather.decision.recorded', 'weather-ai', dec.departure_id, {
+          decisionId,
+          departureId: dec.departure_id,
+          agentMode: dec.agent_mode,
+          decisionAction: action === 'APPROVE_CANCEL' ? 'EXECUTED' : 'OVERRIDDEN',
+          riskScore: dec.risk_evaluation?.riskScore ?? 0,
+          recommendedAction: dec.recommended_action,
+        }),
+      );
+    } finally {
+      emitClient.release();
+    }
     return { decisionId, action, reason };
   }
 

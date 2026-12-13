@@ -95,6 +95,8 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
   private mongoDb!: Db;
   private readonly outboxRelay = new OutboxRelay(this.pool, this.logger, 'catalog-booking-outbox');
   private readonly qrSecret = process.env.QR_HMAC_SECRET ?? 'change_me_qr_hmac_secret_at_least_32_chars';
+  private redisCacheHits = 0;
+  private redisCacheMisses = 0;
 
   async onModuleInit(): Promise<void> {
     await this.mongoClient.connect();
@@ -117,6 +119,67 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
     await this.redis.quit();
     await this.mongoClient.close();
     await this.pool.end();
+  }
+
+  /**
+   * Prometheus exposition (DB-derived gauges on scrape; pattern follows
+   * legacy-sync metricsText). Dashboard contract: infra/monitoring/README.md.
+   * NOTE: *_total names are DB snapshots — rate() works demo-scale; values
+   * reset when demo data reseeds.
+   */
+  async metricsText(): Promise<string> {
+    const byStatus = await this.pool.query<{ status: string; n: string }>(
+      'SELECT status, count(*)::text AS n FROM bookings GROUP BY status',
+    );
+    const seats = await this.pool.query<{ s: string }>(
+      'SELECT COALESCE(sum(seats_remaining),0)::bigint::text AS s FROM departures',
+    );
+    const failedPayments = await this.pool.query<{ n: string }>(
+      "SELECT count(*)::text AS n FROM payments WHERE status = 'FAILED'",
+    );
+    const cancelledDeps = await this.pool.query<{ n: string }>(
+      "SELECT count(*)::text AS n FROM departures WHERE status = 'CANCELLED'",
+    );
+    const outcomeMap: Record<string, string> = {
+      CONFIRMED: 'confirmed',
+      REFUNDED: 'refunded',
+      RESCHEDULED: 'rebooked',
+      CANCELLED: 'cancelled',
+      CHECKED_IN: 'checked_in',
+      PENDING_PAYMENT: 'pending',
+    };
+    const num = (v: string | undefined): number => {
+      const n = Number(v ?? '0');
+      return Number.isFinite(n) ? n : 0;
+    };
+    const lines: string[] = [
+      '# HELP excursions_bookings_total Bookings by outcome (DB snapshot).',
+      '# TYPE excursions_bookings_total gauge',
+    ];
+    for (const r of byStatus.rows) {
+      const outcome = outcomeMap[r.status] ?? r.status.toLowerCase();
+      lines.push(`excursions_bookings_total{outcome="${outcome}"} ${num(r.n)}`);
+    }
+    lines.push(`excursions_bookings_total{outcome="error"} ${num(failedPayments.rows[0]?.n)}`);
+    lines.push(
+      '# HELP excursions_seats_available Seats remaining across departures.',
+      '# TYPE excursions_seats_available gauge',
+      `excursions_seats_available ${num(seats.rows[0]?.s)}`,
+      '# HELP excursions_cancellations_total Cancelled departures (DB snapshot).',
+      '# TYPE excursions_cancellations_total gauge',
+      `excursions_cancellations_total ${num(cancelledDeps.rows[0]?.n)}`,
+      '# HELP excursions_redis_hit_total Tour-cache Redis hits (in-memory counter, resets on restart).',
+      '# TYPE excursions_redis_hit_total counter',
+      `excursions_redis_hit_total ${this.redisCacheHits ?? 0}`,
+      '# HELP excursions_redis_miss_total Tour-cache Redis misses (in-memory counter, resets on restart).',
+      '# TYPE excursions_redis_miss_total counter',
+      `excursions_redis_miss_total ${this.redisCacheMisses ?? 0}`,
+      '# HELP excursions_service_up 1 when this scrape succeeded.',
+      '# TYPE excursions_service_up gauge',
+      'excursions_service_up 1',
+      '',
+    );
+    return lines.join('\n');
   }
 
   async health() {
@@ -155,8 +218,10 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
     const cacheKey = `cache:tours:${createHash('sha1').update(JSON.stringify(filters)).digest('hex')}`;
     const cached = await this.redis.get(cacheKey);
     if (cached) {
+      this.redisCacheHits = (this.redisCacheHits ?? 0) + 1;
       return { tours: JSON.parse(cached) as TourSummary[], cacheHit: true };
     }
+    this.redisCacheMisses = (this.redisCacheMisses ?? 0) + 1;
 
     const toursRes = await this.pool.query<{
       id: string;
@@ -585,6 +650,15 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
           `INSERT INTO refunds (id, booking_id, amount_inr, reason, status, idempotency_key)
            VALUES ($1, $2, $3, 'Traveller one-tap refund after weather disruption', 'COMPLETED', $4)`,
           [randomUUID(), booking.id, booking.total_inr, params.idempotencyKey],
+        );
+        await insertOutboxEvent(
+          client,
+          createEventEnvelope('booking.cancelled', 'catalog-booking', booking.id, {
+            bookingId: booking.id,
+            departureId: booking.departure_id,
+            reason: 'Traveller one-tap refund after weather disruption',
+            refundInr: booking.total_inr,
+          }),
         );
         await client.query('COMMIT');
         return this.mapBookingRow(this.pool, booking.id);

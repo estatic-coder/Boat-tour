@@ -78,6 +78,46 @@ INSERT INTO bookings (id, departure_id, user_id, seats, total_inr, status, idemp
   ('55555555-5555-4555-8555-555555555505', '44444444-4444-4444-8444-444444444401', '11111111-1111-4111-8111-111111111101', 1, 1850, 'REFUNDED', 'seed-idem-5505', 'LEGACY-SEED-5505', NOW() - INTERVAL '1 day')
 ON CONFLICT (id) DO NOTHING;
 
+-- V2 innovation-pack seed (Stage 1 additions): sold-out departure for waitlist,
+-- 5-entry hash chain, pending offer, share link (token hashed), Weather Guard
+-- preferences, missing-guide replacement recommendations. Idempotent.
+INSERT INTO departures (id, tour_id, guide_id, starts_at, ends_at, language, capacity, seats_remaining, status, pickup_status, guide_arrived_at, missing_guide_alerted, route_waypoints) VALUES
+  ('44444444-4444-4444-8444-444444444407', '33333333-3333-4333-8333-333333333301', '22222222-2222-4222-8222-222222222201',
+    date_trunc('day', NOW()) + INTERVAL '1 day 5 hours', date_trunc('day', NOW()) + INTERVAL '1 day 7 hours', 'en', 12, 0, 'SCHEDULED', 'NOT_STARTED', NULL, FALSE,
+    '[{"lat":9.4901,"lng":76.3264,"label":"Alleppey KSRTC Bus Stand"},{"lat":9.5009,"lng":76.3435,"label":"Finishing Point Jetty (Pickup)"}]'::jsonb)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO ai_decisions (id, departure_id, agent_mode, model_name, weather_snapshot, risk_evaluation, tool_calls, recommended_action, executed_action, confidence, rationale, admin_override_action, admin_override_reason, created_at, prev_hash, hash) VALUES
+  ('88888888-8888-4888-8888-888888888901', '44444444-4444-4444-8444-444444444401', 'SIMULATION', 'scripted-simulation', '{"source":"FIXTURE"}'::jsonb, '{"riskScore":22}'::jsonb, '[]'::jsonb, 'PROCEED', 'NONE', 0.81, 'Clear morning; boat risk low.', NULL, NULL, NOW() - INTERVAL '4 hours', 'GENESIS', '28eb0b992eca9529d33a007ef8cf126ffe073347bafde66f5945eae1b7b18a24'),
+  ('88888888-8888-4888-8888-888888888902', '44444444-4444-4444-8444-444444444401', 'SIMULATION', 'scripted-simulation', '{"source":"FIXTURE"}'::jsonb, '{"riskScore":48}'::jsonb, '[]'::jsonb, 'MONITOR', 'NONE', 0.73, 'Rain building offshore; monitor band.', NULL, NULL, NOW() - INTERVAL '3 hours', '28eb0b992eca9529d33a007ef8cf126ffe073347bafde66f5945eae1b7b18a24', '04afe7c6f60d492b6eb688f3d11a52ae73f78f0f4d06aaa6439028a70d0a6d6d'),
+  ('88888888-8888-4888-8888-888888888903', '44444444-4444-4444-8444-444444444401', 'SIMULATION', 'scripted-simulation', '{"source":"FIXTURE"}'::jsonb, '{"riskScore":67}'::jsonb, '[]'::jsonb, 'MONITOR', 'NONE', 0.76, 'Rain approaching boat monitor threshold; hourly re-evaluation.', NULL, NULL, NOW() - INTERVAL '2 hours', '04afe7c6f60d492b6eb688f3d11a52ae73f78f0f4d06aaa6439028a70d0a6d6d', '4600d6d08a92bb3586c4c789b5bcff0a119006d99ba8dff5e6b94575ba45cd7f'),
+  ('88888888-8888-4888-8888-888888888904', '44444444-4444-4444-8444-444444444401', 'GEMINI', 'google/gemini-2.5-flash', '{"source":"FIXTURE"}'::jsonb, '{"riskScore":84}'::jsonb, '[]'::jsonb, 'CANCEL', 'NONE', 0.88, 'Hard threshold breach likely; recommend cancel pending policy check.', NULL, NULL, NOW() - INTERVAL '1 hours', '4600d6d08a92bb3586c4c789b5bcff0a119006d99ba8dff5e6b94575ba45cd7f', 'ccf814873f32ae12595dbfed9ff58555a6a25d7d94d3f3bf226b2b7a085d5deb'),
+  ('88888888-8888-4888-8888-888888888905', '44444444-4444-4444-8444-444444444401', 'GEMINI', 'google/gemini-2.5-flash', '{"source":"FIXTURE"}'::jsonb, '{"riskScore":92}'::jsonb, '[]'::jsonb, 'CANCEL', 'CANCELLED', 0.94, 'Hard threshold breach confirmed: heavy rain plus thunderstorm risk.', NULL, NULL, NOW() - INTERVAL '0 hours', 'ccf814873f32ae12595dbfed9ff58555a6a25d7d94d3f3bf226b2b7a085d5deb', '715ae0b36b110a5cbb79db31e05d025c003593f6d17e4dfe5f58c680328d2d8e')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO waitlist_entries (id, departure_id, user_id, seats, status, position, created_at) VALUES
+  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01', '44444444-4444-4444-8444-444444444407', '11111111-1111-4111-8111-111111111101', 2, 'OFFERED', 1, NOW() - INTERVAL '2 hours')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO waitlist_offers (id, entry_id, departure_id, seats, status, expires_at, created_at) VALUES
+  ('ffffffff-ffff-4fff-8fff-fffffffffff1', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01', '44444444-4444-4444-8444-444444444407', 2, 'PENDING', NOW() + INTERVAL '30 minutes', NOW() - INTERVAL '5 minutes')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO share_links (id, booking_id, token_hash, expires_at) VALUES
+  ('12121212-1212-4121-8121-121212121299', '55555555-5555-4555-8555-555555555501', '4898e348afced6892e3078de5d6baa98a9396e86b84b73158da480fd132ebe02', NOW() + INTERVAL '4 hours')
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO weather_guard_preferences (booking_id, user_id, fallback, preferred_departure_id) VALUES
+  ('55555555-5555-4555-8555-555555555501', '11111111-1111-4111-8111-111111111102', 'RESCHEDULE', '44444444-4444-4444-8444-444444444402'),
+  ('55555555-5555-4555-8555-555555555502', '11111111-1111-4111-8111-111111111101', 'REFUND', NULL)
+ON CONFLICT (booking_id) DO NOTHING;
+
+INSERT INTO guide_replacement_recommendations (id, departure_id, guide_id, match_score, reason, status) VALUES
+  ('12121212-1212-4121-8121-121212121201', '44444444-4444-4444-8444-444444444404', '22222222-2222-4222-8222-222222222202', 92, 'Malayalam+English coverage, free at departure time', 'RECOMMENDED'),
+  ('12121212-1212-4121-8121-121212121202', '44444444-4444-4444-8444-444444444404', '22222222-2222-4222-8222-222222222203', 84, 'French+English coverage, free at departure time', 'RECOMMENDED')
+ON CONFLICT (id) DO NOTHING;
+
+
 COMMIT;
 -- MongoDB reviews/photos are seeded by the application demo seed
 -- (services/catalog-booking); this SQL file covers Postgres only.

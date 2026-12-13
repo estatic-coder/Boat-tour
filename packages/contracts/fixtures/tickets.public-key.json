@@ -1,0 +1,5 @@
+{
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAJn3kZIJOfjxw+8k/rG7F7jNDoc+3eo/o+ZvM+Ea1Wxk=\n-----END PUBLIC KEY-----\n",
+  "keyId": "a8faa55fdef1f10c",
+  "algorithm": "Ed25519"
+}

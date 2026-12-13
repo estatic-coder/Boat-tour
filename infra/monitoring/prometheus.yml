@@ -7,6 +7,7 @@
 #   excursions_gps_updates_total
 #   excursions_guide_checkins_total
 #   excursions_redis_hit_total / excursions_redis_miss_total
+#   excursions_legacy_import_files / excursions_legacy_rows_imported / excursions_legacy_dead_letters (legacy-sync /internal/metrics, DB-derived gauges)
 #   kafka consumergroup lag is exported by Connect/Redpanda JMX when cdc profile runs.
 global:
   scrape_interval: 15s
@@ -20,14 +21,18 @@ scrape_configs:
     static_configs:
       - targets: ['bff:3000']
   - job_name: catalog-booking
+    metrics_path: /internal/metrics
     static_configs:
       - targets: ['catalog-booking:3001']
   - job_name: tracking-ops
+    metrics_path: /internal/metrics
     static_configs:
       - targets: ['tracking-ops:3002']
   - job_name: weather-ai
+    metrics_path: /internal/metrics
     static_configs:
       - targets: ['weather-ai:3003']
   - job_name: legacy-sync
+    metrics_path: /internal/metrics
     static_configs:
       - targets: ['legacy-sync:3004']

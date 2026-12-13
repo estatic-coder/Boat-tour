@@ -1,0 +1,23 @@
+{
+  "decisionId": "88888888-8888-4888-8888-888888888903",
+  "departureId": "22222222-2222-4222-8222-222222222221",
+  "prevHash": "0bccde254c6565ce10669069ef5a5f893922e40172278943f6d2fc0cf22bf7c9",
+  "hash": "97a362a4fe4bd633eaab1137cd422561573bdee44275aba86494f6804a62eeff",
+  "canonicalRow": {
+    "decisionId": "88888888-8888-4888-8888-888888888903",
+    "departureId": "22222222-2222-4222-8222-222222222221",
+    "agentMode": "GEMINI",
+    "riskScore": 92,
+    "recommendedAction": "CANCEL",
+    "confidence": 0.94,
+    "rationale": "Hard threshold breach: heavy rain plus thunderstorm risk."
+  },
+  "agentMode": "GEMINI",
+  "decisionAction": "EXECUTED",
+  "riskScore": 92,
+  "recommendedAction": "CANCEL",
+  "confidence": 0.94,
+  "rationale": "Hard threshold breach: heavy rain plus thunderstorm risk.",
+  "createdAt": "2026-12-12T12:00:00+05:30",
+  "chainValid": true
+}

@@ -236,3 +236,60 @@ erDiagram
 4. **GPS update** → overwrite latest-position key (TTL 24h); append to Mongo `gps_pickup_logs` (TTL 30d).
 5. **Ticket check-in** → set `qr:used:{ticketId}` and transition Postgres ticket `ACTIVE→USED` transactionally; a Redis hit without Postgres confirmation must still verify against Postgres on the guide path.
 6. **Demo reset** (`POST /demo/reset`) → flush demo keys (`seats:*`, `departures:*`, `qr:used:*`, `ratelimit:*` demo buckets), re-seed Postgres, re-warm `seats:{departureId}` from Postgres.
+
+## 5. V2 additions (Stage 0b proposal — pending `contracts-v2` approval)
+
+### 5.1 Decision hash chain (F3)
+
+`agent_decisions` gains `prev_hash TEXT` and `hash TEXT` (hex lowercase).
+Canonical row (the only hashed content):
+
+```text
+canonical = JSON.stringify({ agentMode, confidence, departureId, decisionId, rationale, recommendedAction, riskScore })
+  keys sorted lexicographically, no whitespace, UTF-8; numbers via standard JSON encoding
+hash      = SHA-256(prev_hash + canonical)   // string concatenation, hex output
+genesis   prev_hash = "GENESIS"
+```
+
+Verification (`GET /decisions/verify-chain`): walk rows in `(created_at, id)`
+order, recompute each hash from stored `prev_hash` + canonical row, confirm
+stored `hash` matches and linkage (`prev_hash` == previous row's `hash`).
+First mismatch → `brokenAtDecisionId`. Verification endpoint is read-only
+recomputation; receipts expose `chainValid` computed at read time.
+
+### 5.2 New tables
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `waitlist_entries` | `id`, `departure_id` FK, `user_id` FK, `seats`, `status` (`WAITING`\|`OFFERED`\|`ACCEPTED`\|`EXPIRED`\|`LEFT`), `position`, `created_at`, `updated_at` | Unique active entry per (user, departure). |
+| `waitlist_offers` | `id`, `entry_id` FK, `departure_id` FK, `seats`, `status` (`PENDING`\|`ACCEPTED`\|`DECLINED`\|`EXPIRED`), `expires_at`, `created_at` | Expiry job offers next in queue; accept uses booking idempotency. |
+| `share_links` | `id`, `booking_id` FK, `token_hash` (SHA-256 hex, unique), `expires_at`, `created_at`, `revoked_at` | Raw token never stored. Lookup by hash; expired → HTTP 410. |
+| `weather_guard_preferences` | `booking_id` PK/FK, `user_id` FK, `fallback` (`RESCHEDULE`\|`REFUND`), `preferred_departure_id` FK nullable, `updated_at` | Preference only — execution still requires explicit confirm tap. |
+| `guide_replacement_recommendations` | `id`, `departure_id` FK, `guide_id` FK, `match_score`, `reason`, `status` (`RECOMMENDED`\|`APPROVED`\|`REJECTED`), `approved_by` FK nullable, `created_at` | Recommendation never auto-assigns; admin approve only. |
+| `offline_checkin_queue_log` | `id`, `device_id`, `ticket_id`, `departure_id`, `kids`, `outcome` (sync outcome enum), `device_checked_in_at`, `synced_at` | Audit of batch sync. No precise tourist location stored (device time only). Unique (ticket_id) for accepted rows (single-use). |
+
+### 5.3 Ed25519 QR signing (F8) — supersedes HMAC for v2 tickets
+
+- **v2 QR payload** (compact JSON, base64url): `{ v:2, t:ticketId, d:departureId, exp, n:nonce, kid, s:sig }`.
+  Zero PII/payment data (unchanged invariant). `sig` = Ed25519 signature over
+  ASCII `"<t>.<d>.<exp>.<n>.<kid>"`.
+- **Private key**: env `QR_ED25519_PRIVATE_KEY_PEM`, server-side only, only in
+  the issuing service (catalog-booking). Never in fixtures/logs/repos.
+- **Public key**: distributed via `GET /guide/offline-bundle` and
+  `GET /tickets/public-key` (SPKI PEM). `kid` = first 16 hex chars of
+  `SHA-256(publicKeyPem)`. Guide devices verify offline; server re-verifies
+  signature + single-use transactionally on POST `/guide/checkins/sync`.
+- **Rotation**: publish new pubkey+kid (both endpoints), issue new tickets
+  with new kid, accept old kid during overlap window, then retire.
+- **Transition**: v1 HMAC tickets (`tickets` table `hmac_sig`) remain
+  verifiable until expiry (ticket `version` column distinguishes); ticket
+  issuance flips to Ed25519 behind `contracts-v2` approval. Rationale: see
+  ADR-010 in `docs/technical-decisions.md`.
+
+### 5.4 Privacy invariants (v2)
+
+- F4 pickup assistant computes on-device; no location endpoint or storage.
+- Share links: hashed tokens, expiring, read-only status, zero PII fields.
+- Concierge tools are read-only (`search_tours`, `get_health_score`); no
+  booking/cancellation mutations reachable from `/concierge/query`.
+- Offline queue log stores outcomes + device timestamps only, no GPS.

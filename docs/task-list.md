@@ -41,7 +41,15 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] **Live verification (2026-12-12)**: `make up` 14/14 + BFF health ok; SQL seed×2 idempotent (2-seats scenario present); `make demo` ok; legacy valid/malformed/resent live; booking+QR+idempotent replay live; GPS→Redpanda consumed via rpk; Prometheus/Grafana healthy; Debezium CDC real event consumed (`cdc.public.tours`); Playwright E2E 2/2; 3 real screenshots in `docs/submission/screenshots/`
 - [x] Java Docker image built + container smoke (non-root USER); security scans executed locally (gitleaks pass, Trivy 9→0 via overrides, Semgrep 25→0 via SHA pins/pnpm policies); automated demo WebMs recorded (`docs/recordings/` + `docs/submission/demo-walkthrough.webm`)
 - [x] `make verify-live` clean-slate: **ALL LIVE CHECKS PASSED** (after fixing env-leak / producer-disconnect / auto-seed ordering defects found by running it)
-- [!] GitHub Actions execution (first push) + human-narrated demo video
+- [x] legacy-sync `/internal/metrics` (DB gauges) + Prometheus scrape verified live + Grafana legacy panel; `verify-live` steps 7–8 (monitoring + CDC) — clean-slate **ALL PASSED**
+- [x] CR-002 v1.1 **implemented** (additive 4 event types + emissions, live-verified in outbox; schema typo repairs; tag `contracts-v1.1`)
+- [x] **GitHub Actions green**: repo created/pushed (master + `contracts-v1`); run 48990358521 5/5 jobs success after fixing build-ordering, CodeQL mode, trivy pin, deploy-based images
+- [x] Monitoring emitter spec for service owners (`infra/monitoring/README.md`)
+- [x] Booking-domain metrics emitters live (catalog-booking/tracking-ops/weather-ai `/internal/metrics`, DB-derived; panel queries verified in Prometheus)
+- [x] TTS-narrated demo video (`docs/submission/demo-narrated.mp4`, 3m16s espeak-ng over real screenshots)
+- [x] Redis hit/miss counters (catalog-booking cache) — hit-rate panel live
+- [x] Stage 1 V2 additions: seed pack (003 + chain/waitlist/share/prefs/replacements, live-verified), `make demo-story` (PASS with documented SKIPs), Grafana V2 panels (contract), CI drift/hash/secret checks, submission Innovation/Impact slides + receipt walkthrough + Q&A prep
+- [!] Human-narrated demo video (manual) + consumer-lag exporter deployment + F1–F9 feature builds (backend/frontend lanes)
 
 ## Slice 6–7: Verification & Submission Pack
 - [x] `pnpm typecheck`, `pnpm lint`, `pnpm build` (12/12 packages), `javac` compilation
@@ -57,6 +65,18 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] Add Admin console (Weather Ops, Alerts/Audit/Bookings/Mock Sink, Legacy CSV, Demo Control Panel) & PWA (`manifest.webmanifest`, `sw.js`, offline QR cache)
 - [x] Verify Playwright E2E (Workflows 1–3, `MapFallback`, RBAC guard, `390px` mobile & `1280px` desktop) + `@axe-core/playwright` (`0` serious/critical violations on 5 key screens) in `VITE_API_MODE=mock`
 - [x] Capture 9 screenshots in `docs/screenshots/`, `docs/recordings/wf1-walkthrough.webm`, manual recording steps in `docs/recordings/README.md`, and `docs/walkthroughs/antigravity-slice-1..7.md`
+- [x] V2 Track A (`Monsoon & Backwater` WCAG AA light/dark tokens, `Fraunces`/`Manrope`/`Noto Sans Malayalam & Devanagari`, `BottomSheet`, `BoardingPassTicket` boost, `F4` on-device pickup assistant, PWA install, Story Stepper, Playwright + Axe `4 passed`) — [antigravity-v2-track-a.md](docs/walkthroughs/antigravity-v2-track-a.md)
+- [x] V2 Stage 0b contracts delivered (`packages/contracts` v2.0.0-proposal.0: OpenAPI +16 paths, 6 events, data-model, 21 fixtures incl. hash-chain/edge cases) — **awaiting owner approval + `contracts-v2` tag** (Track B gated on tag)
+- [ ] V2 Track B priorities (cut order F9 → F5 → F7 → F8 → F6; never cut P0):
+  - [ ] **P0** F1 Tour Health Score + 48h outlook (backend risk engine → frontend display)
+  - [ ] **P0** F3 Decision Receipt + hash-chain verification
+  - [ ] **P1** F2 Weather Guard pre-chosen fallback (confirm tap still required)
+  - [ ] **P1** F4 “Can I make it?” on-device assistant (Track A shipped UI; backend none needed)
+  - [ ] **P2** F6 Smart Waitlist + Recovery Dashboard
+  - [ ] **P2** F7 Guide no-show replacement (admin approves)
+  - [ ] **P2** F8 Offline check-in (Ed25519, queued sync) — cuttable before F6 only per order F9,F5,F7,F8,F6
+  - [ ] **P2** F5 AI Concierge (read-only tools)
+  - [ ] **P2** F9 Share live pickup link (first cut)
 - [ ] Switch `VITE_API_MODE=real` and re-verify against live BFF + record voiced 3-minute demo (awaiting explicit switch instruction)
 
 ## Codex — Backend and AI

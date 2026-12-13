@@ -55,6 +55,39 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     await this.pool.end();
   }
 
+  /**
+   * Prometheus exposition (DB-derived gauges on scrape; pattern follows
+   * legacy-sync metricsText). Dashboard contract: infra/monitoring/README.md.
+   */
+  async metricsText(): Promise<string> {
+    const gpsTotal = await this.mongoDb.collection('gps_logs').countDocuments();
+    const checkins = await this.pool.query<{ n: string }>(
+      "SELECT count(*)::text AS n FROM checkins WHERE outcome = 'VALID'",
+    );
+    const alerts = await this.pool.query<{ n: string }>(
+      "SELECT count(*)::text AS n FROM admin_alerts WHERE alert_type = 'MISSING_GUIDE_30M'",
+    );
+    const num = (v: string | undefined): number => {
+      const n = Number(v ?? '0');
+      return Number.isFinite(n) ? n : 0;
+    };
+    return [
+      '# HELP excursions_gps_updates_total GPS breadcrumbs stored (Mongo gps_logs).',
+      '# TYPE excursions_gps_updates_total gauge',
+      `excursions_gps_updates_total ${gpsTotal}`,
+      '# HELP excursions_guide_checkins_total Successful guide QR check-ins.',
+      '# TYPE excursions_guide_checkins_total gauge',
+      `excursions_guide_checkins_total ${num(checkins.rows[0]?.n)}`,
+      '# HELP excursions_missing_guide_alerts_total Missing-guide 30m alerts emitted.',
+      '# TYPE excursions_missing_guide_alerts_total gauge',
+      `excursions_missing_guide_alerts_total ${num(alerts.rows[0]?.n)}`,
+      '# HELP excursions_service_up 1 when this scrape succeeded.',
+      '# TYPE excursions_service_up gauge',
+      'excursions_service_up 1',
+      '',
+    ].join('\n');
+  }
+
   async health() {
     await this.pool.query('SELECT 1');
     await this.redis.ping();
@@ -331,6 +364,16 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
         await client.query(`UPDATE tickets SET status = 'USED' WHERE id = $1`, [tk.id]);
         await client.query(`UPDATE bookings SET status = 'CHECKED_IN' WHERE id = $1`, [tk.booking_id]);
         checkedInAt = new Date().toISOString();
+        await insertOutboxEvent(
+          client,
+          createEventEnvelope('ticket.checked_in', 'tracking-ops', tk.id, {
+            ticketId: tk.id,
+            departureId: tk.departure_id,
+            bookingId: tk.booking_id,
+            guideId: guideId ?? params.actorUserId,
+            checkedInAt,
+          }),
+        );
       }
 
       if (guideId) {
@@ -391,6 +434,20 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
          VALUES ($1, NULL, 'SYSTEM', 'MISSING_GUIDE_30M_ALERT', 'DEPARTURE', $2, $3::jsonb)`,
         [randomUUID(), dep.id, JSON.stringify({ offsetMins, message })],
       );
+      const emitClient = await this.pool.connect();
+      try {
+        await insertOutboxEvent(
+          emitClient,
+          createEventEnvelope('alert.missing_guide', 'tracking-ops', dep.id, {
+            departureId: dep.id,
+            tourTitle: dep.title,
+            startsAt: dep.starts_at.toISOString(),
+            alertedAt: new Date().toISOString(),
+          }),
+        );
+      } finally {
+        emitClient.release();
+      }
       created.push({ alertId, departureId: dep.id, message });
     }
     return created;

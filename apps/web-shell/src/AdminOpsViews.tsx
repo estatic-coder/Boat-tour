@@ -102,14 +102,14 @@ export const AdminOpsViews: React.FC<{
 
     return (
       <div className="space-y-6">
-        <div className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200 text-sky-800 flex items-center justify-center">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--bg-surface-warm)] border border-[var(--border-soft)] text-[var(--primary)] flex items-center justify-center">
               <Icon name="rain" className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-sky-800">Agentic Safety Operations</p>
-              <h2 className="text-xl font-extrabold text-slate-900">Weather AI &amp; Risk Engine</h2>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--lagoon-text)]">Agentic Safety Operations</p>
+              <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Weather AI &amp; Risk Engine</h2>
             </div>
           </div>
 
@@ -125,7 +125,7 @@ export const AdminOpsViews: React.FC<{
 
         {error && <ErrorState message={error} onRetry={() => void loadAll()} />}
         {busyMsg && (
-          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-bold text-emerald-900">
+          <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/40 px-4 py-2.5 text-xs font-bold text-[var(--go-ink-on-surface)]">
             {busyMsg}
           </div>
         )}
@@ -146,11 +146,11 @@ export const AdminOpsViews: React.FC<{
                     : 'RECOMMENDED';
 
               return (
-                <article key={dec.id} className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-sm space-y-5">
+                <article key={dec.id} className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-lg font-extrabold text-slate-900">{dec.tour_title}</h3>
-                      <p className="text-xs text-slate-600 mt-0.5">{new Date(dec.created_at).toLocaleString()}</p>
+                      <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">{dec.tour_title}</h3>
+                      <p className="text-xs text-[var(--text-muted)] mt-0.5">{new Date(dec.created_at).toLocaleString()}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <SimulationBadge mode={dec.agent_mode} modelName={dec.model_name} />
@@ -253,9 +253,9 @@ export const AdminOpsViews: React.FC<{
         {error && <ErrorState message={error} onRetry={() => void loadAll()} />}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <section className="rounded-3xl bg-white border border-slate-200/90 p-6 shadow-sm space-y-4">
+          <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-extrabold text-slate-900">Missing-Guide &amp; Risk Alerts</h2>
+              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">Missing-Guide &amp; Risk Alerts</h2>
               <StatusChip label={`${alerts.length} Alerts`} tone={alerts.length > 0 ? 'rose' : 'slate'} pulse={alerts.length > 0} />
             </div>
             {alerts.length === 0 ? (

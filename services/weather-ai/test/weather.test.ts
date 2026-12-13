@@ -133,6 +133,7 @@ describe('Slice 3: Deterministic Risk Engine, Weather AI Agent & Admin Override'
         }
         return { rows: [] };
       }),
+      connect: vi.fn(async () => ({ query: vi.fn(async () => ({ rows: [] })), release: vi.fn() })),
     };
 
     const approve = await svc.overrideDecision('dec-1', 'APPROVE_CANCEL', 'Manual safety call', DEMO_IDS.users.adminPriya);
@@ -242,5 +243,24 @@ describe('Slice 3: Deterministic Risk Engine, Weather AI Agent & Admin Override'
       if (prevModel === undefined) delete process.env.GEMINI_MODEL;
       else process.env.GEMINI_MODEL = prevModel;
     }
+  });
+});
+
+describe('Weather metrics exposition (prometheus gauges)', () => {
+  it('groups decisions by mode and action', async () => {
+    const { WeatherAiService } = await import('../src/weather-ai.service.js');
+    const svc = Object.create(WeatherAiService.prototype) as any;
+    svc.pool = {
+      query: vi.fn(async () => ({
+        rows: [
+          { agent_mode: 'SIMULATION', recommended_action: 'CANCEL', n: '4' },
+          { agent_mode: 'SIMULATION', recommended_action: 'PROCEED', n: '9' },
+        ],
+      })),
+    };
+    const text = await svc.metricsText();
+    expect(text).toContain('excursions_weather_decisions_total{mode="SIMULATION",action="CANCEL"} 4');
+    expect(text).toContain('excursions_weather_decisions_total{mode="SIMULATION",action="PROCEED"} 9');
+    expect(text).toContain('excursions_service_up 1');
   });
 });

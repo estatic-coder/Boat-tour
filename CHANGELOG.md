@@ -32,6 +32,26 @@ All notable changes to this project will be documented in this file.
 - Security scans with CI-equivalent images: gitleaks clean; Trivy fs 9 HIGH/CRITICAL → **0** via pnpm overrides (multer ^2.5.0, body-parser ^1.20.9, mongodb ^7.8.0); Semgrep 25 → **0** (all CI actions SHA-pinned, pnpm supply-chain settings + 48 pinned age exceptions + 2 trust exceptions, `.semgrepignore` for 2 non-owned files).
 - Automated demo recordings: `docs/submission/demo-walkthrough.webm` (33.5s WF1+WF3) alongside verification lane's `docs/recordings/wf1-walkthrough.webm`.
 - `make verify-live` clean-slate: **ALL LIVE CHECKS PASSED** (fixed env-leak, GPS producer disconnect, core→seed→apps ordering; survived + recovered from mid-run ENOSPC via image prune). GH Actions execution + human-narrated video remain pending.
+### Added (2026-12-12, metrics + verify profiles)
+- legacy-sync `GET /internal/metrics`: DB-derived Prometheus gauges (import files/rows/dead-letters); Prometheus scrape verified live; Grafana legacy panel added. Tests 24/24.
+- `verify-live.sh` steps 7–8: monitoring health+scrape assert, Debezium register+real-event consume (`VERIFY_PROFILES=0` skips). Clean-slate rerun ALL PASSED (8/8).
+- `docs/contracts-v1-1-proposal.md`: CR-002 v1.1 draft (4 additive event types on v1 envelope; approval pending, no contract files changed).
+### Verified (GitHub Actions, 2026-12-12)
+- Public repo created: https://github.com/estatic-coder/excursions-platform (`master` + `contracts-v1` pushed).
+- CI run 48990358521: **verify ✅ integration ✅ security-scans ✅ trivy-image ✅ codeql ✅**. Fixes along the way: build-before-typecheck ordering, CodeQL `build-mode: none`, trivy-action v0.36.0 pin, lockfile-frozen `pnpm deploy` runtime images (image Trivy clean).
+- `infra/monitoring/README.md`: emitter spec handoff for booking-domain metrics (legacy-sync pattern live).
+### Added (metrics emitters + narrated video, 2026-12-12)
+- catalog-booking/tracking-ops/weather-ai `/internal/metrics` (DB-derived gauges per dashboard contract; +1 unit test each, suite 30/30). Prometheus panel queries verified live (bookings/seats/gps/checkins/weather series).
+- `docs/submission/demo-narrated.mp4`: 3m16s TTS (espeak-ng) narration of voice script over real screenshots incl. new admin-weather/alerts captures. Human voice rendition still manual.
+- catalog-booking Redis tour-cache hit/miss counters (`excursions_redis_*_total`): hit-rate Grafana panel now live (verified in Prometheus). Consumer-lag panel remains documented no-data pending exporter deployment.
+### Stage 1 V2 additions (2026-12-12)
+- Seed pack: migration `003_v2_tables.sql` + sold-out departure, waitlist entry/offer, hashed share link, Weather Guard prefs, guide replacements, 5-entry hash-chained decisions — applied live ×2 idempotent; `infra/db/verify-hash-chain.mjs` verifies DB chain (tip matches independent recomputation).
+- `make demo-story` scripted story (book→pickup→rain→missing-guide→legacy PASS; WG/replacement SKIP pending feature endpoints).
+- Grafana +4 V2 panels (retained revenue, seats refilled, health distribution, waitlist conversion) + emitter contract.
+- CI: contract-drift + fixture-secret checks in validator; hash-chain selftest (verify) + DB verification (integration).
+- Submission: Innovation + Impact (labelled seeded) slides, Decision Receipt walkthrough, Q&A prep.
+### Contracts v1.1 (2026-12-12)
+- Additive event types `booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`, `weather.decision.recorded` emitted from catalog/tracking/weather services (live-verified in `outbox_events`); schema + TS union extended. Repaired 2 pre-existing JSON syntax errors in canonical v1 schema (now parse-validated). Tagged `contracts-v1.1`.
 
 ## [0.3.0] - 2026-12-12
 ### Changed

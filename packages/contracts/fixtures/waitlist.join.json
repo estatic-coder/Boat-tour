@@ -1,0 +1,9 @@
+{
+  "id": "eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01",
+  "departureId": "22222222-2222-4222-8222-222222222224",
+  "userId": "33333333-3333-4333-8333-333333333301",
+  "seats": 2,
+  "status": "WAITING",
+  "position": 3,
+  "createdAt": "2026-12-12T13:00:00+05:30"
+}

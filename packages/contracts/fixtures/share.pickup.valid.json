@@ -1,0 +1,15 @@
+{
+  "departureId": "22222222-2222-4222-8222-222222222221",
+  "tourTitle": "Alleppey Backwater Boat Tour",
+  "startsAt": "2026-12-12T15:30:00+05:30",
+  "guideStatus": "EN_ROUTE",
+  "pickupPoint": {
+    "id": "66666666-6666-4666-8666-666666666601",
+    "name": "Alleppey Boat Jetty - Finishing Point",
+    "lat": 9.4981,
+    "lng": 76.3388
+  },
+  "etaMinutes": 12,
+  "statusLabel": "Guide en route \u2014 pickup in about 12 minutes",
+  "expiresAt": "2026-12-12T19:30:00+05:30"
+}

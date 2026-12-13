@@ -73,6 +73,23 @@ describe('Slice 5: Legacy CSV Validation, Idempotency & Dead-Letter Routing', ()
     expect(csv.trim().split('\n')).toHaveLength(2);
   });
 
+  it('metricsText exposes DB-derived prometheus gauges', async () => {
+    const svc = Object.create(LegacySyncService.prototype) as any;
+    svc.pool = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FROM legacy_dead_letters')) return { rows: [{ n: '4' }] };
+        if (sql.includes('sum(rows_imported)')) return { rows: [{ s: '11' }] };
+        return { rows: [{ n: '3' }] };
+      }),
+    };
+    const text = await svc.metricsText();
+    expect(text).toContain('excursions_legacy_import_files 3');
+    expect(text).toContain('excursions_legacy_rows_imported 11');
+    expect(text).toContain('excursions_legacy_dead_letters 4');
+    expect(text).toContain('excursions_service_up 1');
+    expect(text).toContain('# TYPE excursions_legacy_import_files gauge');
+  });
+
   it('pollDirectory moves a checksum-duplicate file to processed/ and empties the outbox', async () => {
     const root = mkdtempSync(join(tmpdir(), 'legacy-sync-'));
     const outboxDir = join(root, 'outbox');

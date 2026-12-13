@@ -45,9 +45,9 @@ const RoleRouteGuard: React.FC<{
 }> = ({ allowed, userRole, onRequireLogin, children }) => {
   if (!userRole) {
     return (
-      <div className="rounded-3xl bg-white border border-slate-200 p-10 text-center space-y-4 max-w-lg mx-auto shadow-sm">
-        <h2 className="text-xl font-extrabold text-slate-900">Sign In Required</h2>
-        <p className="text-sm text-slate-600">Authenticate to access this workspace.</p>
+      <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-10 text-center space-y-4 max-w-lg mx-auto shadow-[var(--shadow-soft)]">
+        <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Sign In Required</h2>
+        <p className="text-sm text-[var(--text-muted)]">Authenticate to access this workspace.</p>
         <Button onClick={onRequireLogin}>Sign In</Button>
       </div>
     );
@@ -57,11 +57,11 @@ const RoleRouteGuard: React.FC<{
       <div
         data-testid="rbac-forbidden"
         role="alert"
-        className="rounded-3xl bg-rose-50 border-2 border-rose-300 p-8 text-center space-y-3 max-w-lg mx-auto"
+        className="rounded-3xl bg-[var(--danger-surface)] border-2 border-[var(--danger-graphic)] p-8 text-center space-y-3 max-w-lg mx-auto"
       >
         <StatusChip label="403 FORBIDDEN — ROLE GUARD" tone="rose" />
-        <h2 className="text-xl font-extrabold text-rose-950">Access Restricted</h2>
-        <p className="text-sm text-rose-900">
+        <h2 className="font-display text-xl font-bold text-[var(--danger-ink-on-surface)]">Access Restricted</h2>
+        <p className="text-sm text-[var(--danger-ink-on-surface)]">
           Your signed-in role (<strong>{userRole}</strong>) cannot open this route. Server RBAC also enforces this boundary on all API calls.
         </p>
       </div>
@@ -98,9 +98,29 @@ export const App: React.FC = () => {
   const [demoOpen, setDemoOpen] = useState(true);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [demoResults, setDemoResults] = useState<Record<string, string>>({});
+  const [storyStep, setStoryStep] = useState(0);
+  const [installPromptEvent, setInstallPromptEvent] = useState<any>(null);
+  const [installDismissed, setInstallDismissed] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() =>
+    typeof window !== 'undefined' && localStorage.getItem('ke_theme') === 'dark' ? 'dark' : 'light',
+  );
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
 
   const api = useMemo(() => createApiClient(bffUrl, token), [bffUrl, token]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('ke_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+  }, []);
 
   useEffect(() => {
     const onUp = () => setIsOnline(true);
@@ -174,15 +194,38 @@ export const App: React.FC = () => {
   const triggerScenario = (label: string, scenario: DemoScenario) =>
     void runDemoAction(label, () => api.triggerDemo(scenario, DEMO_IDS.departures.alleppeyMorning));
 
+  const STORY_STEPS = [
+    { label: 'Reset Demo Scenario', run: () => api.triggerDemo('RESET_DEMO', DEMO_IDS.departures.alleppeyMorning), route: '/tours' },
+    { label: 'Start Live Bus GPS', run: () => api.triggerDemo('START_PICKUP_BUS', DEMO_IDS.departures.alleppeyMorning), route: '/pickup' },
+    { label: 'Confirm Shuttle Arrived', run: () => api.triggerDemo('MARK_PICKUP_ARRIVED', DEMO_IDS.departures.alleppeyMorning), route: '/pickup' },
+    { label: 'Inject Monsoon RAIN', run: () => api.evaluateWeather(DEMO_IDS.departures.alleppeyMorning, 'RAIN'), route: '/admin/weather' },
+    { label: 'Trigger +25m Missing Guide', run: () => api.triggerDemo('ADVANCE_CLOCK_MISSING_GUIDE', DEMO_IDS.departures.alleppeyMorning), route: '/admin/alerts' },
+    { label: 'Import Legacy CSV', run: () => api.triggerDemo('RUN_LEGACY_CSV_SYNC', DEMO_IDS.departures.alleppeyMorning), route: '/admin/legacy' },
+  ];
+
+  const handleNextStoryStep = async () => {
+    const idx = storyStep % STORY_STEPS.length;
+    const step = STORY_STEPS[idx];
+    await runDemoAction(`Story-${idx + 1}`, step.run);
+    setStoryStep(idx + 1);
+    navigate(step.route);
+  };
+
+  const triggerPwaInstall = async () => {
+    if (!installPromptEvent?.prompt) return;
+    await installPromptEvent.prompt();
+    setInstallPromptEvent(null);
+  };
+
   const isRoute = (prefix: string) => location.pathname.startsWith(prefix);
 
   const navBtn = (active: boolean, dark = false) =>
-    `px-2.5 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${
+    `min-h-[40px] px-2.5 py-1.5 rounded-xl text-xs font-bold ke-ease whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
       active
         ? dark
-          ? 'bg-slate-900 text-white shadow-sm'
-          : 'bg-emerald-800 text-white shadow-sm'
-        : 'text-slate-700 hover:bg-stone-100 hover:text-slate-900'
+          ? 'bg-[var(--text-primary)] text-[var(--bg-canvas)] shadow-sm'
+          : 'bg-[var(--primary)] text-[var(--primary-ink)] shadow-sm'
+        : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-card)]'
     }`;
 
   const offlineBookings: BookingResponse[] = useMemo(() => {
@@ -195,82 +238,104 @@ export const App: React.FC = () => {
   }, [refreshNonce, location.pathname]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <ToastStack items={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
 
       {!isOnline && (
         <div
           role="status"
-          className="bg-amber-900 text-amber-50 px-4 py-2 text-xs font-bold flex items-center justify-center gap-2"
+          className="bg-[var(--watch-fill)] text-[var(--watch-ink)] px-4 py-2 text-xs font-bold flex items-center justify-center gap-2"
         >
           <Icon name="wifiOff" className="w-4 h-4" />
           Offline Mode — Displaying PWA cached app shell &amp; saved QR passes
         </div>
       )}
 
+      {installPromptEvent && !installDismissed && (
+        <div className="bg-[var(--primary)] text-[var(--primary-ink)] px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-center gap-3">
+          <span>Install Kerala Excursions for offline QR tickets &amp; instant pickup updates.</span>
+          <Button size="sm" variant="accent" onClick={() => void triggerPwaInstall()}>
+            Install App
+          </Button>
+          <button type="button" onClick={() => setInstallDismissed(true)} className="underline text-[11px]">
+            Not now
+          </button>
+        </div>
+      )}
+
       {/* Desktop Top Header */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-[var(--bg-glass)] backdrop-blur-md border-b border-[var(--border-soft)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => navigate('/tours')}
-            className="flex items-center gap-3 text-left shrink-0"
+            className="flex items-center gap-2.5 text-left min-w-0 flex-1 md:flex-none md:shrink-0 min-h-[44px]"
           >
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-[#0B3B36] to-[#0D9488] text-white flex items-center justify-center shadow-md">
+            <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-2xl bg-gradient-to-br from-[#0B4F5C] to-[#1B8A8F] text-white flex items-center justify-center shadow-md shrink-0">
               <Icon name="compass" className="w-5 h-5" />
             </div>
-            <div>
-              <h1 className="text-base font-extrabold text-slate-900 tracking-tight leading-none">
+            <div className="min-w-0">
+              <h1 className="font-display text-sm sm:text-base font-bold text-[var(--text-primary)] tracking-tight leading-none truncate">
                 Malabar &amp; Backwaters
               </h1>
-              <p className="text-[11px] font-medium text-slate-600 mt-1">
+              <p className="text-[10px] sm:text-[11px] font-medium text-[var(--text-muted)] mt-1 truncate">
                 Kerala Tours · {apiMode === 'mock' ? 'MOCK MODE' : 'LIVE BFF'}
               </p>
             </div>
           </button>
 
-          {/* Desktop Navigation */}
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1 bg-stone-100/80 p-1 rounded-2xl border border-slate-200/70">
-            <button type="button" onClick={() => navigate('/tours')} className={navBtn(isRoute('/tours') || location.pathname === '/')}>
-              Explore Tours
-            </button>
-            <button type="button" onClick={() => navigate('/pickup')} className={navBtn(isRoute('/pickup'))}>
-              Live Pickup
-            </button>
-            <button type="button" onClick={() => navigate('/guide')} className={navBtn(isRoute('/guide'))}>
-              Guide Gate
-            </button>
-            <button type="button" onClick={() => navigate('/account')} className={navBtn(isRoute('/account'))}>
-              Passes
-            </button>
-            {user?.role === 'ADMIN' && (
-              <>
-                <span className="w-px h-4 bg-slate-300 mx-0.5" />
-                <button type="button" onClick={() => navigate('/admin/weather')} className={navBtn(isRoute('/admin/weather'), true)}>
-                  Weather AI
-                </button>
-                <button type="button" onClick={() => navigate('/admin/alerts')} className={navBtn(isRoute('/admin/alerts'), true)}>
-                  Alerts
-                </button>
-                <button type="button" onClick={() => navigate('/admin/legacy')} className={navBtn(isRoute('/admin/legacy'), true)}>
-                  Legacy CSV
-                </button>
-              </>
-            )}
-          </nav>
+          {/* Desktop Navigation — wrapper isolates max-md:hidden from MFE CSS .flex cascades */}
+          <div className="max-md:hidden">
+            <nav aria-label="Primary navigation" className="flex items-center gap-0.5 bg-[var(--bg-surface-warm)] p-1 rounded-2xl border border-[var(--border-soft)]">
+              <button type="button" onClick={() => navigate('/tours')} className={navBtn(isRoute('/tours') || location.pathname === '/')}>
+                Tours
+              </button>
+              <button type="button" onClick={() => navigate('/pickup')} className={navBtn(isRoute('/pickup'))}>
+                Live Pickup
+              </button>
+              <button type="button" onClick={() => navigate('/guide')} className={navBtn(isRoute('/guide'))}>
+                Guide
+              </button>
+              <button type="button" onClick={() => navigate('/account')} className={navBtn(isRoute('/account'))}>
+                Passes
+              </button>
+              {user?.role === 'ADMIN' && (
+                <>
+                  <span className="w-px h-4 bg-[var(--border-strong)] mx-0.5" />
+                  <button type="button" onClick={() => navigate('/admin/weather')} className={navBtn(isRoute('/admin/weather'), true)}>
+                    Weather AI
+                  </button>
+                  <button type="button" onClick={() => navigate('/admin/alerts')} className={navBtn(isRoute('/admin/alerts'), true)}>
+                    Alerts
+                  </button>
+                  <button type="button" onClick={() => navigate('/admin/legacy')} className={navBtn(isRoute('/admin/legacy'), true)}>
+                    Legacy CSV
+                  </button>
+                </>
+              )}
+            </nav>
+          </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface-card)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-warm)] ke-ease"
+            >
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} className="w-4 h-4" />
+            </button>
             {apiMode === 'mock' && (
-              <span className="hidden sm:inline-flex">
+              <div className="max-lg:hidden">
                 <SimulationBadge mode="SIMULATION" label="SIMULATION API" />
-              </span>
+              </div>
             )}
             <div className="relative">
               <button
                 type="button"
                 aria-label={notifications.length > 0 ? `Notifications (${notifications.length} unread)` : 'Notifications'}
                 onClick={() => setNotifOpen((o) => !o)}
-                className="p-2 rounded-xl border border-slate-200 bg-white hover:bg-stone-50 text-slate-700"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[var(--border-soft)] bg-[var(--bg-surface-card)] hover:bg-[var(--bg-surface-warm)] text-[var(--text-primary)]"
               >
                 <Icon name="bell" className="w-4 h-4" />
               </button>
@@ -306,9 +371,9 @@ export const App: React.FC = () => {
 
             {user ? (
               <div className="flex items-center gap-2 shrink-0">
-                <span className="hidden sm:inline-flex">
+                <div className="max-sm:hidden">
                   <StatusChip label={`${user.fullName} · ${user.role}`} tone="emerald" />
-                </span>
+                </div>
                 <Button variant="outline" size="sm" onClick={logout}>
                   Sign out
                 </Button>
@@ -390,20 +455,20 @@ export const App: React.FC = () => {
             path="/account"
             element={
               <div className="space-y-6">
-                <div className="rounded-3xl bg-white border border-slate-200 p-6 shadow-sm space-y-2">
-                  <h2 className="text-xl font-extrabold text-slate-900">Account &amp; Offline PWA Settings</h2>
-                  <p className="text-xs text-slate-600">
-                    API Mode: <strong>{apiMode.toUpperCase()}</strong> · Status:{' '}
-                    <strong>{isOnline ? 'Online' : 'Offline'}</strong>
+                <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-2">
+                  <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Account &amp; Offline PWA Settings</h2>
+                  <p className="text-xs text-[var(--text-muted)]">
+                    API Mode: <strong className="text-[var(--text-primary)]">{apiMode.toUpperCase()}</strong> · Status:{' '}
+                    <strong className="text-[var(--text-primary)]">{isOnline ? 'Online' : 'Offline'}</strong>
                   </p>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-[var(--text-muted)]">
                     Active Session: {user ? `${user.fullName} (${user.email}, role=${user.role})` : 'Guest (not signed in)'}
                   </p>
                 </div>
                 <div className="space-y-3">
-                  <h3 className="text-lg font-extrabold text-slate-900">Offline-Cached QR Passes</h3>
+                  <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Offline-Cached QR Passes</h3>
                   {offlineBookings.filter((b) => b.ticket && b.status === 'CONFIRMED').length === 0 ? (
-                    <p className="text-sm text-slate-600">Book a tour to cache your QR pass offline.</p>
+                    <p className="text-sm text-[var(--text-muted)]">Book a tour to cache your QR pass offline.</p>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       {offlineBookings
@@ -474,22 +539,46 @@ export const App: React.FC = () => {
       {/* Mobile Bottom Navigation (390px viewport) */}
       <nav
         aria-label="Mobile bottom navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 py-2"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[var(--bg-glass)] backdrop-blur-md border-t border-[var(--border-soft)] px-2 py-1.5"
       >
         <div className="flex items-center justify-around text-[11px] font-bold">
-          <button type="button" onClick={() => navigate('/tours')} className="flex flex-col items-center gap-0.5 text-emerald-900">
+          <button
+            type="button"
+            onClick={() => navigate('/tours')}
+            className={`min-h-[44px] min-w-[44px] px-3 flex flex-col items-center justify-center gap-0.5 rounded-xl ${
+              isRoute('/tours') ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
+            }`}
+          >
             <Icon name="compass" className="w-5 h-5" />
             <span>Tours</span>
           </button>
-          <button type="button" onClick={() => navigate('/pickup')} className="flex flex-col items-center gap-0.5 text-slate-700">
+          <button
+            type="button"
+            onClick={() => navigate('/pickup')}
+            className={`min-h-[44px] min-w-[44px] px-3 flex flex-col items-center justify-center gap-0.5 rounded-xl ${
+              isRoute('/pickup') ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
+            }`}
+          >
             <Icon name="bus" className="w-5 h-5" />
             <span>Pickup</span>
           </button>
-          <button type="button" onClick={() => navigate('/guide')} className="flex flex-col items-center gap-0.5 text-slate-700">
+          <button
+            type="button"
+            onClick={() => navigate('/guide')}
+            className={`min-h-[44px] min-w-[44px] px-3 flex flex-col items-center justify-center gap-0.5 rounded-xl ${
+              isRoute('/guide') ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
+            }`}
+          >
             <Icon name="qr" className="w-5 h-5" />
             <span>Guide</span>
           </button>
-          <button type="button" onClick={() => navigate('/account')} className="flex flex-col items-center gap-0.5 text-slate-700">
+          <button
+            type="button"
+            onClick={() => navigate('/account')}
+            className={`min-h-[44px] min-w-[44px] px-3 flex flex-col items-center justify-center gap-0.5 rounded-xl ${
+              isRoute('/account') ? 'text-[var(--primary)]' : 'text-[var(--text-muted)]'
+            }`}
+          >
             <Icon name="user" className="w-5 h-5" />
             <span>Passes</span>
           </button>
@@ -517,6 +606,27 @@ export const App: React.FC = () => {
           </div>
           {demoOpen && (
             <div className="p-3.5 space-y-2.5">
+              {/* Demo Story Progress Stepper */}
+              <div className="rounded-2xl bg-slate-900 border border-slate-700/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-[#F2A93B]">
+                    Story Progress ({storyStep}/{STORY_STEPS.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleNextStoryStep()}
+                    className="px-3 py-1 rounded-xl bg-[#F2A93B] hover:opacity-90 text-[#12202B] font-extrabold"
+                  >
+                    Next story step →
+                  </button>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#F2A93B] ke-ease"
+                    style={{ width: `${Math.round((storyStep / STORY_STEPS.length) * 100)}%` }}
+                  />
+                </div>
+              </div>
               <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
                 <button type="button" onClick={() => triggerScenario('Reset', 'RESET_DEMO')} className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700">
                   Reset {demoResults.Reset ? `(${demoResults.Reset})` : ''}

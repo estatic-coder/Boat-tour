@@ -1,0 +1,7 @@
+{
+  "shareToken": "share-demo-token-not-a-secret",
+  "bookingId": "44444444-4444-4444-8444-444444444401",
+  "departureId": "22222222-2222-4222-8222-222222222221",
+  "expiresAt": "2026-12-12T19:30:00+05:30",
+  "url": "http://localhost:5173/share/share-demo-token-not-a-secret"
+}

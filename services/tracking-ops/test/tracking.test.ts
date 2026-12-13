@@ -87,6 +87,7 @@ describe('Slice 4: Guide QR Check-In Replay Protection & 30-Min Missing-Guide Al
         }
         return { rows: [] };
       }),
+      connect: vi.fn(async () => ({ query: vi.fn(async () => ({ rows: [] })), release: vi.fn() })),
     };
 
     const res = await svc.advanceDemoClockAndScan(25);
@@ -94,5 +95,22 @@ describe('Slice 4: Guide QR Check-In Replay Protection & 30-Min Missing-Guide Al
     expect(res.triggeredAlerts).toHaveLength(1);
     expect(insertedSql.some((s) => s.includes("INSERT INTO admin_alerts") && s.includes('MISSING_GUIDE_30M'))).toBe(true);
     expect(insertedSql.some((s) => s.includes("INSERT INTO audit_logs"))).toBe(true);
+  });
+});
+
+describe('Tracking metrics exposition (prometheus gauges)', () => {
+  it('exposes GPS/check-in/alert gauges from Mongo+PG counts', async () => {
+    const svc = Object.create(TrackingOpsService.prototype) as any;
+    svc.mongoDb = { collection: () => ({ countDocuments: async () => 99 }) };
+    svc.pool = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes("outcome = 'VALID'")) return { rows: [{ n: '5' }] };
+        return { rows: [{ n: '1' }] };
+      }),
+    };
+    const text = await svc.metricsText();
+    expect(text).toContain('excursions_gps_updates_total 99');
+    expect(text).toContain('excursions_guide_checkins_total 5');
+    expect(text).toContain('excursions_missing_guide_alerts_total 1');
   });
 });

@@ -230,6 +230,42 @@ export class LegacySyncService implements OnModuleInit, OnModuleDestroy {
     return csv;
   }
 
+  /**
+   * Prometheus exposition (text format). Values are DB-derived gauges so
+   * they survive restarts and reflect legacy_import_files truth.
+   * Metric contract: docs/walkthroughs/opencode-slice-1.md Addendum 4.
+   */
+  async metricsText(): Promise<string> {
+    const files = await this.pool.query<{ n: string }>(
+      'SELECT count(*)::text AS n FROM legacy_import_files',
+    );
+    const rows = await this.pool.query<{ s: string }>(
+      'SELECT COALESCE(sum(rows_imported),0)::bigint::text AS s FROM legacy_import_files',
+    );
+    const dead = await this.pool.query<{ n: string }>(
+      'SELECT count(*)::text AS n FROM legacy_dead_letters',
+    );
+    const num = (v: string | undefined): number => {
+      const n = Number(v ?? '0');
+      return Number.isFinite(n) ? n : 0;
+    };
+    return [
+      '# HELP excursions_legacy_import_files Legacy CSV files registered (checksum registry size).',
+      '# TYPE excursions_legacy_import_files gauge',
+      `excursions_legacy_import_files ${num(files.rows[0]?.n)}`,
+      '# HELP excursions_legacy_rows_imported Legacy rows successfully imported (cumulative).',
+      '# TYPE excursions_legacy_rows_imported gauge',
+      `excursions_legacy_rows_imported ${num(rows.rows[0]?.s)}`,
+      '# HELP excursions_legacy_dead_letters Rows routed to legacy_dead_letters.',
+      '# TYPE excursions_legacy_dead_letters gauge',
+      `excursions_legacy_dead_letters ${num(dead.rows[0]?.n)}`,
+      '# HELP excursions_service_up 1 when this scrape succeeded.',
+      '# TYPE excursions_service_up gauge',
+      'excursions_service_up 1',
+      '',
+    ].join('\n');
+  }
+
   async getStatus() {
     const files = await this.pool.query('SELECT * FROM legacy_import_files ORDER BY imported_at DESC LIMIT 20');
     const deadLetters = await this.pool.query(

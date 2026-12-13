@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { DEMO_IDS, type PickupSnapshot } from '@excursions/shared-types';
 import {
+  BottomSheet,
   Button,
   ErrorState,
   Icon,
@@ -10,10 +11,11 @@ import {
   MapFallback,
   SimulationBadge,
   StatusChip,
-  Stepper,
+  StatusStepper,
   createApiClient,
   emitAppEvent,
 } from '@excursions/ui-kit';
+import { computeOnDeviceWalkEstimate, type GeoPoint } from './pickup-assistant';
 
 export interface LivePickupProps {
   bffUrl: string;
@@ -43,11 +45,17 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   const [connectionLost, setConnectionLost] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
+  const [guestLocation, setGuestLocation] = useState<GeoPoint | null>(null);
+  const [geoError, setGeoError] = useState<string | null>(null);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [pickupSheetOpen, setPickupSheetOpen] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const busMarkerRef = useRef<L.CircleMarker | null>(null);
   const pickupMarkerRef = useRef<L.CircleMarker | null>(null);
+  const guestMarkerRef = useRef<L.CircleMarker | null>(null);
+  const walkLineRef = useRef<L.Polyline | null>(null);
   const animFrameRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -173,17 +181,63 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
         animFrameRef.current = requestAnimationFrame(step);
       }
     }
-  }, [snapshot, tilesFailed]);
+
+    // F4 on-device walking path overlay (client memory only, never transmitted)
+    walkLineRef.current?.remove();
+    guestMarkerRef.current?.remove();
+    if (guestLocation) {
+      walkLineRef.current = L.polyline(
+        [
+          [guestLocation.lat, guestLocation.lng],
+          [snapshot.pickupPoint.lat, snapshot.pickupPoint.lng],
+        ],
+        { color: '#1B8A8F', dashArray: '4, 8', weight: 3 },
+      ).addTo(map);
+      guestMarkerRef.current = L.circleMarker([guestLocation.lat, guestLocation.lng], {
+        radius: 8,
+        color: '#0B4F5C',
+        weight: 3,
+        fillColor: '#4CC3C8',
+        fillOpacity: 1,
+      })
+        .bindPopup('<strong>Your Device Location</strong><br/>Stays private on your phone')
+        .addTo(map);
+    }
+  }, [snapshot, tilesFailed, guestLocation]);
 
   useEffect(() => {
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      walkLineRef.current?.remove();
+      guestMarkerRef.current?.remove();
       mapRef.current?.remove();
       mapRef.current = null;
       busMarkerRef.current = null;
       pickupMarkerRef.current = null;
+      walkLineRef.current = null;
+      guestMarkerRef.current = null;
     };
   }, [departureId]);
+
+  const requestOnDeviceLocation = () => {
+    setGeoError(null);
+    if (!navigator.geolocation) {
+      setGeoError('Browser geolocation unavailable; select nearby landmark below to estimate locally.');
+      return;
+    }
+    setGeoBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGuestLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        setGeoBusy(false);
+      },
+      () => {
+        setGeoError('Location permission not granted. Choose a nearby landmark on-device instead.');
+        setGeoBusy(false);
+      },
+      { enableHighAccuracy: false, timeout: 4000 },
+    );
+  };
 
   if (!snapshot && !error) return <LoadingCard label="Connecting to live Kerala GPS stream..." />;
 
@@ -191,23 +245,91 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   const secondsAgo = snapshot?.lastReportedLocation
     ? Math.max(0, Math.floor((nowMs - new Date(snapshot.lastReportedLocation.reportedAt).getTime()) / 1000))
     : null;
+  const walkEstimate =
+    snapshot && guestLocation
+      ? computeOnDeviceWalkEstimate(guestLocation, snapshot.pickupPoint, snapshot.etaMinutes)
+      : null;
+
+  const renderCanIMakeItCard = () => (
+    <div
+      data-testid="f4-can-i-make-it"
+      className="rounded-2xl bg-[var(--bg-surface-warm)] border border-[var(--border-soft)] p-4 space-y-2.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--primary)]">
+          &ldquo;Can I Make It?&rdquo; Walking Check
+        </span>
+        <StatusChip label="On-Device Only" tone="sky" />
+      </div>
+      <p className="text-[11px] text-[var(--text-muted)]">
+        Your GPS coordinates stay strictly inside this browser and are never sent to any server.
+      </p>
+      {walkEstimate ? (
+        <div className="rounded-xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-3 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-display text-sm font-bold text-[var(--text-primary)]">
+              {walkEstimate.verdict === 'COMFORTABLE'
+                ? `Leave in ${walkEstimate.leaveInMinutes} min`
+                : walkEstimate.verdict === 'LEAVE_NOW'
+                  ? 'Leave Now'
+                  : 'Tight Timing'}
+            </span>
+            <StatusChip
+              label={`${walkEstimate.distanceMeters}m · ~${walkEstimate.walkingMinutes}m walk`}
+              tone={walkEstimate.verdict === 'COMFORTABLE' ? 'emerald' : walkEstimate.verdict === 'LEAVE_NOW' ? 'amber' : 'rose'}
+            />
+          </div>
+          <p className="text-xs text-[var(--text-muted)]">{walkEstimate.message}</p>
+          <button
+            type="button"
+            onClick={() => setGuestLocation(null)}
+            className="text-[11px] font-bold text-[var(--lagoon-text)] underline"
+          >
+            Clear device location
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" loading={geoBusy} onClick={requestOnDeviceLocation}>
+            <Icon name="pin" className="w-3.5 h-3.5" />
+            Check From My Location
+          </Button>
+          {snapshot && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                setGuestLocation({
+                  lat: snapshot.pickupPoint.lat - 0.0045,
+                  lng: snapshot.pickupPoint.lng - 0.003,
+                })
+              }
+            >
+              Simulate Nearby Stay (~550m)
+            </Button>
+          )}
+        </div>
+      )}
+      {geoError && <p className="text-[11px] font-semibold text-[var(--danger)]">{geoError}</p>}
+    </div>
+  );
 
   return (
     <div className="space-y-5">
       {/* Header Toolbar */}
-      <div className="rounded-3xl bg-white border border-slate-200/90 p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-[var(--shadow-soft)] flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 text-[var(--primary)] flex items-center justify-center shrink-0">
             <Icon name="bus" className="w-5 h-5" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[11px] uppercase tracking-widest text-emerald-800 font-bold">
+              <p className="text-[11px] uppercase tracking-widest text-[var(--lagoon-text)] font-bold">
                 Live Shuttle &amp; Guide Tracking
               </p>
               <SimulationBadge mode="SIMULATION" label="SIMULATED GPS STREAM" />
             </div>
-            <h2 className="text-xl font-extrabold text-slate-900 leading-tight mt-0.5">
+            <h2 className="font-display text-xl font-bold text-[var(--text-primary)] leading-tight mt-0.5">
               {snapshot?.pickupPoint.label ?? 'Kerala Pickup Point'}
             </h2>
           </div>
@@ -221,7 +343,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
               setTilesFailed(false);
               setDepartureId(e.target.value);
             }}
-            className="text-xs font-semibold rounded-xl border border-slate-300 px-3.5 py-2 bg-stone-50 text-slate-800"
+            className="min-h-[44px] text-xs font-semibold rounded-xl border border-[var(--border-strong)] px-3.5 py-2 bg-[var(--bg-surface-subtle)] text-[var(--text-primary)]"
           >
             <option value={DEMO_IDS.departures.alleppeyMorning}>Alleppey Boat (Morning)</option>
             <option value={DEMO_IDS.departures.alleppeyCoveredAlt}>Alleppey Boat (Afternoon)</option>
@@ -233,13 +355,21 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
           <Button variant="outline" size="sm" onClick={() => setTilesFailed((v) => !v)}>
             {tilesFailed ? 'Show Map' : 'Simulate Tile Failure'}
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="lg:hidden"
+            onClick={() => setPickupSheetOpen(true)}
+          >
+            Pickup Sheet
+          </Button>
         </div>
       </div>
 
       {/* Status Stepper */}
       {snapshot && (
-        <div className="rounded-3xl bg-white border border-slate-200/90 p-5 shadow-sm">
-          <Stepper
+        <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-sm">
+          <StatusStepper
             activeKey={snapshot.pickupStatus}
             steps={[
               { key: 'NOT_STARTED', label: 'NOT_STARTED', caption: 'Waiting at depot' },
@@ -291,57 +421,59 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
           )}
         </div>
 
-        {/* Distinct Telemetry States */}
+        {/* Distinct Telemetry States + F4 Assistant */}
         {snapshot && (
-          <div className="lg:col-span-4 rounded-3xl bg-white border border-slate-200/90 p-5 shadow-sm flex flex-col justify-between space-y-4">
+          <div className="lg:col-span-4 rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-[var(--shadow-soft)] flex flex-col justify-between space-y-4">
             <div className="space-y-3.5">
-              <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-600">
+              <h3 className="text-sm font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
                 Position Breakdown
               </h3>
 
-              <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-1">
-                <div className="flex items-center gap-2 text-emerald-900 text-xs font-extrabold uppercase">
+              {renderCanIMakeItCard()}
+
+              <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 p-4 space-y-1">
+                <div className="flex items-center gap-2 text-[var(--go-ink-on-surface)] text-xs font-extrabold uppercase">
                   <Icon name="pin" className="w-4 h-4" />
                   <span>Pickup Point (Fixed Pin)</span>
                 </div>
-                <p className="text-sm font-bold text-slate-900">{snapshot.pickupPoint.label}</p>
-                <p className="text-xs font-mono text-slate-700">
+                <p className="text-sm font-bold text-[var(--text-primary)]">{snapshot.pickupPoint.label}</p>
+                <p className="text-xs font-mono text-[var(--text-muted)]">
                   {snapshot.pickupPoint.lat.toFixed(4)}, {snapshot.pickupPoint.lng.toFixed(4)}
                 </p>
               </div>
 
-              <div className="rounded-2xl bg-amber-50/80 border border-amber-200 p-4 space-y-1">
+              <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/35 p-4 space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-amber-950 text-xs font-extrabold uppercase">
+                  <span className="flex items-center gap-1.5 text-[var(--watch-ink-on-surface)] text-xs font-extrabold uppercase">
                     <Icon name="bus" className="w-4 h-4" />
                     Last Reported Location
                   </span>
                   {secondsAgo !== null && (
-                    <span className="text-[11px] font-bold text-amber-900">{secondsAgo}s ago</span>
+                    <span className="text-[11px] font-bold text-[var(--watch-ink-on-surface)]">{secondsAgo}s ago</span>
                   )}
                 </div>
                 {snapshot.lastReportedLocation ? (
                   <>
-                    <p className="text-xs font-semibold text-slate-800">
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
                       Live simulated position · {snapshot.lastReportedLocation.speedKmh} km/h
                     </p>
-                    <p className="text-xs font-mono text-slate-700">
+                    <p className="text-xs font-mono text-[var(--text-muted)]">
                       {snapshot.lastReportedLocation.lat.toFixed(4)}, {snapshot.lastReportedLocation.lng.toFixed(4)}
                     </p>
-                    <p className="text-[11px] text-amber-900">
+                    <p className="text-[11px] text-[var(--watch-ink-on-surface)]">
                       Timestamp: {new Date(snapshot.lastReportedLocation.reportedAt).toLocaleTimeString()}
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs text-slate-700">No GPS ping emitted yet (NOT_STARTED)</p>
+                  <p className="text-xs text-[var(--text-muted)]">No GPS ping emitted yet (NOT_STARTED)</p>
                 )}
               </div>
 
               <div
                 className={`rounded-2xl border p-4 space-y-1 ${
                   snapshot.confirmedArrivalAt
-                    ? 'bg-emerald-700 text-white border-emerald-800 shadow-md'
-                    : 'bg-stone-50 text-slate-800 border-slate-200'
+                    ? 'bg-[var(--go-btn)] text-[var(--go-btn-ink)] border-[var(--go)] shadow-md'
+                    : 'bg-[var(--bg-surface-subtle)] text-[var(--text-primary)] border-[var(--border-soft)]'
                 }`}
               >
                 <div className="flex items-center gap-2 text-xs font-extrabold uppercase">
@@ -351,22 +483,44 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
                 {snapshot.confirmedArrivalAt ? (
                   <>
                     <p className="text-sm font-extrabold">Guide &amp; Shuttle Arrived</p>
-                    <p className="text-xs text-emerald-100">
+                    <p className="text-xs opacity-90">
                       Confirmed at {new Date(snapshot.confirmedArrivalAt).toLocaleTimeString()}
                     </p>
                   </>
                 ) : (
-                  <p className="text-xs text-slate-600">Not confirmed at pickup point yet</p>
+                  <p className="text-xs text-[var(--text-muted)]">Not confirmed at pickup point yet</p>
                 )}
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-600 border-t border-slate-100 pt-3">
+            <p className="text-[11px] text-[var(--text-muted)] border-t border-[var(--border-soft)] pt-3">
               Tiles fallback switches automatically on OSM error or via the toggle above.
             </p>
           </div>
         )}
       </div>
+
+      {/* Mobile Draggable Pickup BottomSheet */}
+      {snapshot && (
+        <BottomSheet
+          open={pickupSheetOpen}
+          title={snapshot.pickupPoint.label}
+          subtitle="Live status, walking check & GPS breakdown"
+          onClose={() => setPickupSheetOpen(false)}
+        >
+          {renderCanIMakeItCard()}
+          <div className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-4 text-xs space-y-1">
+            <p className="font-bold text-[var(--text-primary)]">
+              Status: {statusMeta.label} {snapshot.etaMinutes !== null ? `· ETA ${snapshot.etaMinutes} min` : ''}
+            </p>
+            {snapshot.lastReportedLocation && (
+              <p className="font-mono text-[var(--text-muted)]">
+                Shuttle: {snapshot.lastReportedLocation.lat.toFixed(4)}, {snapshot.lastReportedLocation.lng.toFixed(4)}
+              </p>
+            )}
+          </div>
+        </BottomSheet>
+      )}
     </div>
   );
 };

@@ -22,16 +22,19 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile || pnpm install
+      # Build first: workspace packages resolve @excursions/* via dist types.
+      - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
-      - run: pnpm build
       - name: Compile Java legacy office simulator
         run: mkdir -p services/legacy-java-office/out && javac -d services/legacy-java-office/out services/legacy-java-office/src/LegacyOfficeServer.java
       - name: Compile prompt-layout Java booking office (release 17)
         run: mkdir -p legacy/java-booking-office/out && javac --release 17 -d legacy/java-booking-office/out legacy/java-booking-office/src/LegacyBookingOffice.java
       - name: Validate Stage 0 contract proposal
         run: node packages/contracts/scripts/validate.mjs
+      - name: Hash-chain verifier selftest (tamper detection)
+        run: node infra/db/verify-hash-chain.mjs --selftest
       - name: Validate monitoring JSON artifacts
         run: node -e "JSON.parse(require('fs').readFileSync('infra/monitoring/grafana/dashboards/excursions-overview.json','utf8')); JSON.parse(require('fs').readFileSync('infra/debezium/postgres-connector.json','utf8')); console.log('json-ok')"
 
@@ -81,10 +84,14 @@ jobs:
         run: |
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/001_init.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/002_prompt_tables.sql
+          PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/migrations/003_v2_tables.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/seed.sql
           PGPASSWORD=ci_postgres_dev_only psql -h localhost -U excursions -d excursions_db -v ON_ERROR_STOP=1 -f infra/db/seed.sql
+      - name: Verify seeded decision hash chain (DB)
+        run: node infra/db/verify-hash-chain.mjs
       - name: Compose config (all profiles) parses
         run: make profiles-check
+      - run: pnpm build
       - run: pnpm test
 
   security-scans:
@@ -102,7 +109,7 @@ jobs:
         with:
           config: auto
       - name: Trivy vulnerability & config scan (fs)
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -116,7 +123,7 @@ jobs:
       - name: Build catalog-booking image
         run: docker build -f infra/docker/Dockerfile.node --build-arg PKG_DIR=services/catalog-booking -t excursions-catalog-booking:ci .
       - name: Trivy image scan (HIGH+ fails)
-        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           image-ref: excursions-catalog-booking:ci
           format: table
@@ -140,13 +147,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
-          cache: pnpm
+          # No pnpm cache: build-mode none installs nothing, and a cache
+          # save against a nonexistent store path fails the job post-run.
       - name: Initialize CodeQL (JavaScript/TypeScript)
         uses: github/codeql-action/init@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3
         with:
           languages: javascript-typescript
-          build-mode: manual
-      - run: pnpm install --frozen-lockfile || pnpm install
-      - run: pnpm build
+          # JS/TS does not support manual build mode (verified in CI run 1);
+          # default extraction needs no build step.
+          build-mode: none
       - name: Analyze
         uses: github/codeql-action/analyze@bd1677e6543e453c6fa94c1e3b3227af5a7d69d6 # v3
