@@ -16,9 +16,11 @@ import {
   VoyageProgressLine,
   createApiClient,
   emitAppEvent,
+  type DepartureRouteDto,
 } from '@excursions/ui-kit';
 import { computeOnDeviceWalkEstimate, type GeoPoint } from './pickup-assistant';
 import {
+  buildRouteProfile,
   deriveTripPhase,
   interpolateRouteAtProgress,
   projectLatLngOntoRoute,
@@ -66,6 +68,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
       : false,
   );
   const [voyageSample, setVoyageSample] = useState<RouteSample | null>(null);
+  const [apiRoute, setApiRoute] = useState<DepartureRouteDto | null>(null);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -125,6 +128,14 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   useEffect(() => {
     let active = true;
     void loadSnapshot(departureId);
+    void api
+      .getDepartureRoute(departureId)
+      .then((r) => {
+        if (active) setApiRoute(r);
+      })
+      .catch(() => {
+        if (active) setApiRoute(null);
+      });
 
     const unsub = api.subscribePickupStream(departureId, {
       onOpen: () => {
@@ -154,7 +165,22 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
     };
   }, [api, departureId, refreshNonce]);
 
-  const routeProfile = useMemo(() => (snapshot ? resolveRouteProfileForSnapshot(snapshot) : null), [snapshot]);
+  const routeProfile = useMemo(() => {
+    if (apiRoute?.geojson?.coordinates && apiRoute.geojson.coordinates.length >= 2) {
+      return buildRouteProfile(
+        departureId,
+        apiRoute.geojson.coordinates.map(([lng, lat]) => [lng, lat] as [number, number]),
+        (apiRoute.stops ?? []).map((s) => ({
+          id: s.id,
+          label: s.label,
+          kind: s.kind.toLowerCase() as 'pickup' | 'waypoint' | 'dock',
+          lat: s.lat,
+          lng: s.lng,
+        })),
+      );
+    }
+    return snapshot ? resolveRouteProfileForSnapshot(snapshot) : null;
+  }, [apiRoute, departureId, snapshot]);
 
   // Helper to build top-down SVG boat hull with optional ripple & bobbing
   const buildBoatHtml = (bearingDeg: number, reduced: boolean) => `

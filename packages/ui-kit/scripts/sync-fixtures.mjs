@@ -38,6 +38,22 @@ const bundle = {
   bookingsShareLink: readJson('bookings.share-link.json'),
   sharePickupValid: readJson('share.pickup.valid.json'),
   sharePickupExpired: readJson('share.pickup.expired.json'),
+  // V2.1 Stage 0c contract fixtures (F10 + F11)
+  departureRoute: readJson('departures.route.json'),
+  tripBoarding: readJson('departures.trip.boarding.json'),
+  tripCruising: readJson('departures.trip.cruising.json'),
+  tripApproaching: readJson('departures.trip.approaching.json'),
+  tripArrived: readJson('departures.trip.arrived.json'),
+  tripCompleted: readJson('departures.trip.completed.json'),
+  voiceConsentPut: readJson('voice-consent.put.json'),
+  voiceCallRespond: readJson('voice.call.respond.json'),
+  adminVoiceCampaigns: readJson('admin.voice-campaigns.json'),
+  adminVoiceCampaignDetail: readJson('admin.voice-campaign.detail.json'),
+  guideAlertsSummary: readJson('guide.alerts-summary.json'),
+  guideCallResponses: readJson('guide.call-responses.json'),
+  guideWaitGrace: readJson('guide.wait-grace.json'),
+  demoSail: readJson('demo.sail.json'),
+  demoTriggerArrivalCalls: readJson('demo.trigger-arrival-calls.json'),
 };
 
 const content = `// Auto-generated from packages/contracts/fixtures/*.json (read-only)\nexport const CONTRACT_FIXTURES = ${JSON.stringify(bundle, null, 2)};\n`;

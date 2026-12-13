@@ -510,16 +510,20 @@ function buildInitialState(): MockState {
   };
 }
 
-const ALLEPPEY_CURVED_SAIL_COORDS: Array<{ lat: number; lng: number; etaMinutes: number; stopId?: string }> = [
-  { lat: 9.4932, lng: 76.3308, etaMinutes: 14, stopId: 'stop-1' },
-  { lat: 9.4951, lng: 76.3334, etaMinutes: 11 },
-  { lat: 9.4964, lng: 76.3369, etaMinutes: 8, stopId: 'stop-2' },
-  { lat: 9.4987, lng: 76.3396, etaMinutes: 5 },
-  { lat: 9.5001, lng: 76.3418, etaMinutes: 3 },
-  { lat: 9.5009, lng: 76.3435, etaMinutes: 0, stopId: 'stop-3' },
-  { lat: 9.5028, lng: 76.3468, etaMinutes: 0 },
-  { lat: 9.5042, lng: 76.3504, etaMinutes: 0, stopId: 'stop-4' },
-];
+function getSampledAlleppeySailPoints(): Array<{ lat: number; lng: number; etaMinutes: number; stopId?: string }> {
+  const coords = CONTRACT_FIXTURES.departureRoute.geojson.coordinates;
+  const stops = CONTRACT_FIXTURES.departureRoute.stops;
+  const pickIndices = [0, 8, 16, 24, 32, 38, 42, 45, 48].filter((i) => i < coords.length);
+  return pickIndices.map((idx, pos) => {
+    const [lng, lat] = coords[idx];
+    const progress = idx / Math.max(1, coords.length - 1);
+    const etaMinutes = Math.max(0, Math.round((1 - progress) * 14));
+    const stopId = pos === 0 ? stops[0]?.id : pos === 3 ? stops[1]?.id : pos === pickIndices.length - 1 ? stops[2]?.id : stops[2]?.id;
+    return { lat, lng, etaMinutes, stopId };
+  });
+}
+
+const ALLEPPEY_CURVED_SAIL_COORDS = getSampledAlleppeySailPoints();
 
 function buildVoiceTemplates(tourTitle: string, stopName: string, etaMinutes: number): Record<LanguageCode, string> {
   return {
@@ -1466,7 +1470,61 @@ export const mockBackend = {
     };
   },
 
-  // ===== V2.1 CR-011 Track B Mock Implementations (F10 + F11) =====
+  // ===== V2.1 Stage 0c Contract Mock Implementations (F10 + F11) =====
+  getDepartureRoute(departureId: string) {
+    if (departureId === DEMO_IDS.departures.alleppeyMorning) {
+      return { ...CONTRACT_FIXTURES.departureRoute, departureId };
+    }
+    const snap = STATE.pickups[departureId];
+    const wps = snap?.routeWaypoints?.length
+      ? snap.routeWaypoints
+      : [{ lat: snap?.pickupPoint.lat ?? 9.5009, lng: snap?.pickupPoint.lng ?? 76.3435, label: snap?.pickupPoint.label ?? 'Pickup' }];
+    return {
+      departureId,
+      routeId: departureId,
+      geojson: {
+        type: 'LineString' as const,
+        coordinates: wps.map((w) => [w.lng, w.lat]),
+      },
+      totalDistanceM: 3200,
+      stops: wps.map((w, idx) => ({
+        id: `13131313-1313-4131-8131-13131313130${idx + 1}`,
+        label: w.label,
+        kind: (idx === wps.length - 1 ? 'PICKUP' : 'WAYPOINT') as 'PICKUP' | 'WAYPOINT' | 'DOCK',
+        lat: w.lat,
+        lng: w.lng,
+        distanceAlongM: idx * 1000,
+      })),
+    };
+  },
+
+  getDepartureTrip(departureId: string) {
+    const snap = STATE.pickups[departureId];
+    const loc = snap?.lastReportedLocation ?? { lat: snap?.pickupPoint.lat ?? 9.495, lng: snap?.pickupPoint.lng ?? 76.3388, headingDeg: 45 };
+    const etaMinutes = snap?.etaMinutes ?? 10;
+    const phase = snap?.pickupStatus === 'ARRIVED'
+      ? 'ARRIVED'
+      : snap?.pickupStatus === 'NOT_STARTED'
+        ? 'BOARDING'
+        : etaMinutes <= 5
+          ? 'APPROACHING'
+          : 'CRUISING';
+    return {
+      departureId,
+      phase,
+      progressPct: phase === 'ARRIVED' ? 100 : phase === 'APPROACHING' ? 85 : phase === 'CRUISING' ? 45 : 0,
+      etaSeconds: etaMinutes * 60,
+      distanceRemainingM: Math.max(0, etaMinutes * 250),
+      currentStopId: CONTRACT_FIXTURES.departureRoute.stops[2]?.id ?? null,
+      boatPosition: {
+        lat: loc.lat,
+        lng: loc.lng,
+        bearingDeg: loc.headingDeg ?? 45,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+  },
+
   subscribeVoiceEvents(cb: () => void): () => void {
     STATE.voiceListeners.add(cb);
     return () => {
@@ -1566,7 +1624,7 @@ export const mockBackend = {
     return { started: true, departureId, speed, stops: coords.length };
   },
 
-  triggerArrivalCalls(departureId: string, stopId = 'stop-3'): VoiceCampaignDto {
+  triggerArrivalCalls(departureId: string, stopId = CONTRACT_FIXTURES.departureRoute.stops[2]?.id ?? '13131313-1313-4131-8131-131313131303'): VoiceCampaignDto {
     const existing = STATE.voiceCampaigns.find((c) => c.departureId === departureId && c.stopId === stopId);
     if (existing) {
       return existing;

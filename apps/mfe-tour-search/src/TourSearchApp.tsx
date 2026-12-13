@@ -267,7 +267,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           seats,
           paymentMethod,
           simulatePaymentFailure: simulateDecline,
-          phoneE164: phoneCheck.e164,
+          phoneE164: phoneCheck.e164 ?? undefined,
           preferredLanguage: voiceLanguage,
           voiceCallConsent: Boolean(voiceConsent && phoneCheck.e164),
         },

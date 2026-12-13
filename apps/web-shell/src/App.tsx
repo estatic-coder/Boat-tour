@@ -214,9 +214,12 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || !user || user.role === 'GUIDE') {
+      setNotifications([]);
+      return;
+    }
     void api.listNotifications().then(setNotifications).catch(() => undefined);
-  }, [api, token, refreshNonce]);
+  }, [api, token, user, refreshNonce]);
 
   useEffect(() => {
     if (!token || !user) {
@@ -237,7 +240,9 @@ export const App: React.FC = () => {
       } else {
         setIncomingCall(null);
       }
-      void api.listNotifications().then(setNotifications).catch(() => undefined);
+      if (user.role === 'TOURIST' || user.role === 'ADMIN') {
+        void api.listNotifications().then(setNotifications).catch(() => undefined);
+      }
     };
     syncVoice();
     return api.subscribeVoiceEvents(syncVoice);
@@ -302,7 +307,7 @@ export const App: React.FC = () => {
   const STORY_STEPS = [
     { label: 'Reset Demo Scenario', run: () => api.triggerDemo('RESET_DEMO', DEMO_IDS.departures.alleppeyMorning), route: '/tours' },
     { label: 'Start Boat Sail (10x)', run: () => api.startSail(DEMO_IDS.departures.alleppeyMorning, 10), route: '/pickup' },
-    { label: 'Trigger Arrival Calls', run: () => api.triggerArrivalCalls(DEMO_IDS.departures.alleppeyMorning, 'stop-3'), route: '/admin/calls' },
+    { label: 'Trigger Arrival Calls', run: () => api.triggerArrivalCalls(DEMO_IDS.departures.alleppeyMorning, '13131313-1313-4131-8131-131313131303'), route: '/admin/calls' },
     { label: 'Confirm Shuttle Arrived', run: () => api.triggerDemo('MARK_PICKUP_ARRIVED', DEMO_IDS.departures.alleppeyMorning), route: '/pickup' },
     { label: 'Inject Monsoon RAIN', run: () => api.evaluateWeather(DEMO_IDS.departures.alleppeyMorning, 'RAIN'), route: '/admin/weather' },
     { label: 'Trigger +25m Missing Guide', run: () => api.triggerDemo('ADVANCE_CLOCK_MISSING_GUIDE', DEMO_IDS.departures.alleppeyMorning), route: '/admin/alerts' },
@@ -602,7 +607,7 @@ export const App: React.FC = () => {
                           }
                           const updated = await api.updateVoicePreferences(
                             {
-                              phoneE164: check.e164,
+                              phoneE164: check.e164 ?? undefined,
                               preferredLanguage: voiceLang,
                               voiceCallConsent: Boolean(voiceConsent && check.e164),
                             },
@@ -831,7 +836,7 @@ export const App: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void runDemoAction('ArrivalCalls', () => api.triggerArrivalCalls(DEMO_IDS.departures.alleppeyMorning, 'stop-3'))}
+                  onClick={() => void runDemoAction('ArrivalCalls', () => api.triggerArrivalCalls(DEMO_IDS.departures.alleppeyMorning, '13131313-1313-4131-8131-131313131303'))}
                   className="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white"
                 >
                   Trigger arrival calls {demoResults.ArrivalCalls ? `(${demoResults.ArrivalCalls})` : ''}

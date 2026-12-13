@@ -35,6 +35,13 @@ export type CheckinSyncRequestDto = OpenApiSchemas['CheckinSyncRequest'];
 export type CheckinSyncResponseDto = OpenApiSchemas['CheckinSyncResponse'];
 export type ShareLinkDto = OpenApiSchemas['ShareLink'];
 export type PickupShareStatusDto = OpenApiSchemas['PickupShareStatus'];
+export type DepartureRouteDto = OpenApiSchemas['DepartureRoute'];
+export type DepartureTripDto = OpenApiSchemas['DepartureTrip'];
+export type OpenApiVoicePreferencesDto = OpenApiSchemas['VoicePreferences'];
+export type OpenApiVoiceCampaignDto = OpenApiSchemas['VoiceCampaign'];
+export type OpenApiVoiceCampaignDetailDto = OpenApiSchemas['VoiceCampaignDetail'];
+export type OpenApiGuideAlertsSummaryDto = OpenApiSchemas['GuideAlertsSummary'];
+export type OpenApiGuideCallResponseDto = OpenApiSchemas['GuideCallResponse'];
 
 export function getApiMode(): ApiMode {
   const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
@@ -147,10 +154,11 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
           user: user ?? { id: '11111111-1111-4111-8111-111111111101', email: 'tourist@demo.test', fullName: 'Ananya Nair', role: 'TOURIST' },
         });
       }
+      const { phoneE164, ...restBody } = body;
       return realFetch<BookingResponse>(`${base}/bookings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, ...authHeaders },
-        body: JSON.stringify(body),
+        body: JSON.stringify(phoneE164 ? { ...restBody, phoneE164 } : restBody),
       });
     },
 
@@ -467,7 +475,17 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
       return realFetch<PickupShareStatusDto>(`${base}/share/${shareToken}`);
     },
 
-    // ===== V2.1 CR-011 Track B Endpoints (F10 + F11) =====
+    // ===== V2.1 Stage 0c Endpoints (contracts-v2.1 F10 + F11) =====
+    async getDepartureRoute(departureId: string): Promise<DepartureRouteDto> {
+      if (mode === 'mock') return mockBackend.getDepartureRoute(departureId) as DepartureRouteDto;
+      return realFetch<DepartureRouteDto>(`${base}/departures/${departureId}/route`);
+    },
+
+    async getDepartureTrip(departureId: string): Promise<DepartureTripDto> {
+      if (mode === 'mock') return mockBackend.getDepartureTrip(departureId) as DepartureTripDto;
+      return realFetch<DepartureTripDto>(`${base}/departures/${departureId}/trip`);
+    },
+
     subscribeVoiceEvents(cb: () => void): () => void {
       if (mode === 'mock') return mockBackend.subscribeVoiceEvents(cb);
       return () => undefined;
@@ -475,7 +493,15 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
 
     async getVoicePreferences(userId?: string): Promise<VoicePreferencesDto> {
       if (mode === 'mock') return mockBackend.getVoicePreferences(userId ?? '11111111-1111-4111-8111-111111111101');
-      return realFetch<VoicePreferencesDto>(`${base}/users/me/voice-preferences`, { headers: authHeaders });
+      const res = await realFetch<OpenApiVoicePreferencesDto>(`${base}/users/me/voice-preferences`, { headers: authHeaders });
+      return {
+        userId: res.userId,
+        phoneE164: null,
+        maskedPhone: res.phoneE164Masked ?? 'Not provided',
+        preferredLanguage: res.preferredLanguage,
+        voiceCallConsent: res.voiceCallConsent,
+        quietHoursHonor: true,
+      };
     },
 
     async updateVoicePreferences(
@@ -485,11 +511,24 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
       if (mode === 'mock') {
         return mockBackend.updateVoicePreferences(userId ?? '11111111-1111-4111-8111-111111111101', patch);
       }
-      return realFetch<VoicePreferencesDto>(`${base}/users/me/voice-preferences`, {
-        method: 'PATCH',
+      const consentPayload: Record<string, unknown> = {
+        voiceCallConsent: Boolean(patch.voiceCallConsent),
+        preferredLanguage: patch.preferredLanguage ?? 'en',
+      };
+      if (patch.phoneE164) consentPayload.phoneE164 = patch.phoneE164;
+      const res = await realFetch<OpenApiVoicePreferencesDto>(`${base}/me/voice-consent`, {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify(patch),
+        body: JSON.stringify(consentPayload),
       });
+      return {
+        userId: res.userId,
+        phoneE164: null,
+        maskedPhone: res.phoneE164Masked ?? 'Not provided',
+        preferredLanguage: res.preferredLanguage,
+        voiceCallConsent: res.voiceCallConsent,
+        quietHoursHonor: true,
+      };
     },
 
     async startSail(departureId: string, speed: 1 | 5 | 10 = 10) {
@@ -501,13 +540,54 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
       });
     },
 
-    async triggerArrivalCalls(departureId: string, stopId = 'stop-3'): Promise<VoiceCampaignDto> {
+    async triggerArrivalCalls(departureId: string, stopId?: string): Promise<VoiceCampaignDto> {
       if (mode === 'mock') return mockBackend.triggerArrivalCalls(departureId, stopId);
-      return realFetch<VoiceCampaignDto>(`${base}/demo/trigger-arrival-calls`, {
+      const started = await realFetch<OpenApiSchemas['TriggerArrivalCallsResponse']>(`${base}/demo/trigger-arrival-calls`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ departureId, stopId }),
+        body: JSON.stringify(stopId ? { departureId, stopId } : { departureId }),
       });
+      const detail = await realFetch<OpenApiVoiceCampaignDetailDto>(`${base}/admin/voice-campaigns/${started.campaignId}`, {
+        headers: authHeaders,
+      });
+      const answered = detail.calls.filter((c) => c.status === 'ANSWERED').length;
+      const coming = detail.calls.filter((c) => c.response === 'COMING').length;
+      const needMore = detail.calls.filter((c) => c.response === 'NEED_MORE_TIME').length;
+      const failed = detail.calls.filter((c) => ['NO_ANSWER', 'BUSY', 'FAILED'].includes(c.status)).length;
+      return {
+        campaignId: detail.campaign.id,
+        departureId: detail.campaign.departureId,
+        tourTitle: 'Kerala Excursion',
+        stopId: detail.campaign.stopId,
+        stopName: 'Pickup Jetty',
+        mode: detail.campaign.mode ?? detail.campaign.providerMode,
+        startedAt: detail.campaign.startedAt,
+        completedAt: detail.campaign.completedAt ?? null,
+        totalTargeted: detail.calls.length,
+        answeredCount: answered,
+        comingCount: coming,
+        needMoreTimeCount: needMore,
+        failedCount: failed,
+        scriptTemplates: {
+          en: detail.templatePreview?.en ?? '',
+          ml: detail.templatePreview?.ml ?? '',
+          hi: detail.templatePreview?.hi ?? '',
+          fr: detail.templatePreview?.fr ?? '',
+        },
+        calls: detail.calls.map((c) => ({
+          callId: c.id,
+          bookingId: c.bookingId,
+          userId: '',
+          guestName: `Booking ${c.bookingId.slice(0, 6)}`,
+          maskedPhone: c.phoneMasked,
+          language: c.language,
+          status: c.status,
+          attempts: c.attempts,
+          response: c.response,
+          fallbackChannel: ['NO_ANSWER', 'BUSY', 'FAILED', 'OPTED_OUT'].includes(c.status) ? 'SMS' : 'NONE',
+          updatedAt: detail.campaign.startedAt,
+        })),
+      };
     },
 
     async getIncomingCallPreview(): Promise<IncomingCallPreviewDto | null> {
@@ -520,41 +600,107 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
       return { dismissed: true };
     },
 
-    async respondToVoiceCall(callId: string, response: Exclude<CallResponse, 'NONE'>) {
+    async respondToVoiceCall(callId: string, response: Exclude<CallResponse, 'NONE'>, callToken = 'demo-call-token') {
       if (mode === 'mock') return mockBackend.respondToVoiceCall(callId, response);
       return realFetch(`${base}/voice/calls/${callId}/respond`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        headers: { 'Content-Type': 'application/json', 'x-call-token': callToken, ...authHeaders },
         body: JSON.stringify({ response }),
       });
     },
 
     async listVoiceCampaigns(): Promise<VoiceCampaignDto[]> {
       if (mode === 'mock') return mockBackend.listVoiceCampaigns();
-      return realFetch<VoiceCampaignDto[]>(`${base}/admin/voice-campaigns`, { headers: authHeaders });
+      const summaries = await realFetch<OpenApiVoiceCampaignDto[]>(`${base}/admin/voice-campaigns`, { headers: authHeaders });
+      const details = await Promise.all(
+        summaries.map((s) =>
+          realFetch<OpenApiVoiceCampaignDetailDto>(`${base}/admin/voice-campaigns/${s.id}`, { headers: authHeaders }).catch(
+            () => null,
+          ),
+        ),
+      );
+      return details
+        .filter((d): d is OpenApiVoiceCampaignDetailDto => Boolean(d))
+        .map((detail) => ({
+          campaignId: detail.campaign.id,
+          departureId: detail.campaign.departureId,
+          tourTitle: 'Kerala Excursion',
+          stopId: detail.campaign.stopId,
+          stopName: 'Pickup Jetty',
+          mode: detail.campaign.mode ?? detail.campaign.providerMode,
+          startedAt: detail.campaign.startedAt,
+          completedAt: detail.campaign.completedAt ?? null,
+          totalTargeted: detail.calls.length,
+          answeredCount: detail.calls.filter((c) => c.status === 'ANSWERED').length,
+          comingCount: detail.calls.filter((c) => c.response === 'COMING').length,
+          needMoreTimeCount: detail.calls.filter((c) => c.response === 'NEED_MORE_TIME').length,
+          failedCount: detail.calls.filter((c) => ['NO_ANSWER', 'BUSY', 'FAILED'].includes(c.status)).length,
+          scriptTemplates: {
+            en: detail.templatePreview?.en ?? '',
+            ml: detail.templatePreview?.ml ?? '',
+            hi: detail.templatePreview?.hi ?? '',
+            fr: detail.templatePreview?.fr ?? '',
+          },
+          calls: detail.calls.map((c) => ({
+            callId: c.id,
+            bookingId: c.bookingId,
+            userId: '',
+            guestName: `Booking ${c.bookingId.slice(0, 6)}`,
+            maskedPhone: c.phoneMasked,
+            language: c.language,
+            status: c.status,
+            attempts: c.attempts,
+            response: c.response,
+            fallbackChannel: ['NO_ANSWER', 'BUSY', 'FAILED', 'OPTED_OUT'].includes(c.status) ? 'SMS' : 'NONE',
+            updatedAt: detail.campaign.startedAt,
+          })),
+        }));
     },
 
     async retryFailedVoiceCalls(campaignId: string): Promise<VoiceCampaignDto> {
       if (mode === 'mock') return mockBackend.retryFailedVoiceCalls(campaignId);
-      return realFetch<VoiceCampaignDto>(`${base}/admin/voice-campaigns/${campaignId}/retry-failed`, {
+      await realFetch(`${base}/admin/voice-campaigns/${campaignId}/retry-failed`, {
         method: 'POST',
         headers: authHeaders,
       });
+      const all = await this.listVoiceCampaigns();
+      return all.find((c) => c.campaignId === campaignId) ?? all[0];
     },
 
     async getGuideAlertsSummary(departureId: string): Promise<GuideAlertsSummaryDto> {
       if (mode === 'mock') return mockBackend.getGuideAlertsSummary(departureId);
-      return realFetch<GuideAlertsSummaryDto>(`${base}/guide/departures/${departureId}/alerts-summary`, {
-        headers: authHeaders,
-      });
+      const [summary, responses] = await Promise.all([
+        realFetch<OpenApiGuideAlertsSummaryDto>(`${base}/guide/departures/${departureId}/alerts-summary`, { headers: authHeaders }),
+        realFetch<OpenApiGuideCallResponseDto[]>(`${base}/guide/departures/${departureId}/call-responses`, { headers: authHeaders }).catch(
+          () => [] as OpenApiGuideCallResponseDto[],
+        ),
+      ]);
+      return {
+        departureId: summary.departureId,
+        stopName: 'Pickup Jetty',
+        answeredCount: summary.answered,
+        comingCount: summary.coming,
+        needMoreTimeCount: summary.needMoreTime,
+        notReachedCount: (summary.noAnswer ?? 0) + (summary.failed ?? 0),
+        needMoreTimeGuests: responses
+          .filter((r) => r.response === 'NEED_MORE_TIME')
+          .map((r) => ({
+            callId: r.bookingId,
+            bookingId: r.bookingId,
+            guestName: r.guestFirstName ?? `Guest ${r.bookingId.slice(0, 4)}`,
+            maskedPhone: '+91*****',
+            language: 'en' as const,
+            graceGranted: false,
+          })),
+      };
     },
 
-    async grantWaitGrace(departureId: string, callId: string) {
-      if (mode === 'mock') return mockBackend.grantWaitGrace(departureId, callId);
+    async grantWaitGrace(departureId: string, stopIdOrCallId: string, graceMinutes = 3) {
+      if (mode === 'mock') return mockBackend.grantWaitGrace(departureId, stopIdOrCallId);
       return realFetch(`${base}/guide/departures/${departureId}/wait-grace`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
-        body: JSON.stringify({ callId }),
+        body: JSON.stringify({ stopId: stopIdOrCallId, graceMinutes }),
       });
     },
   };
