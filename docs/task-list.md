@@ -70,11 +70,11 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] V2 Track B (`VITE_API_MODE=mock` complete — `F1`, `F2`, `F3`, `F5`, `F6`, `F7`, `F8`, `F9` + 4/4 Playwright + Axe `0` serious/critical violations + 33/33 Vitest) — [antigravity-v2-track-b.md](docs/walkthroughs/antigravity-v2-track-b.md):
   - [x] **P0** F1 Tour Health Score + 48h outlook (backend endpoint live; frontend `HealthChip` + `WeatherSkyCard` 48h strip verified)
   - [x] **P0** F3 Decision Receipt + hash-chain verification (backend endpoints live; frontend `DecisionReceipt` + tamper alert verified)
-  - [x] **P1** F2 Weather Guard pre-chosen fallback (checkout selector + cancellation pre-fill verified; confirm tap required)
+  - [x] **P1** F2 Weather Guard pre-chosen fallback (checkout selector + cancellation pre-fill verified in mock mode; real-mode backend live — POST/PUT endpoints, non-owner 403)
   - [x] **P1** F4 “Can I make it?” on-device assistant (Track A shipped UI + 3 unit tests)
   - [x] **P2** F6 Smart Waitlist + Recovery Dashboard (`Join Waitlist`, offers accept/decline, `RecoveryStat` `SEEDED DEMO METRICS`)
   - [x] **P2** F7 Guide no-show replacement (admin approves + guide roster notice)
   - [x] **P2** F8 Offline check-in (Ed25519 key indicator, queued local scans, `/checkins/sync` batch flush)
   - [x] **P2** F5 AI Concierge (read-only `search_tours` + `get_health_score`, `SIMULATION` badge)
-  - [x] **P2** F9 Share live pickup link (`Share` modal + chromeless `/share/:token` valid & expired 410 views)
+  - [x] **P2** F9 Share live pickup link (`Share` modal + chromeless `/share/:token` valid & expired 410 views; real-mode backend live — hashed tokens, zero-PII status)
 - [ ] Switch `VITE_API_MODE=real` and re-verify against live BFF + record voiced 3-minute demo (awaiting explicit switch instruction)

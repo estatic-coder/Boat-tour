@@ -8,6 +8,7 @@ import {
   OnModuleDestroy,
   Param,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -162,6 +163,63 @@ export class BffController implements OnModuleDestroy {
     return this.proxy(`${this.cbUrl}/internal/bookings/${bookingId}/rebook-or-refund`, {
       method: 'POST',
       headers: { 'idempotency-key': idempotencyKey ?? '' },
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @Get('share/:token')
+  async sharePickupStatus(@Param('token') token: string) {
+    try {
+      return await this.proxy(`${this.cbUrl}/internal/share/${token}`);
+    } catch (err) {
+      if (err instanceof HttpException && err.getStatus() === 410) {
+        throw new HttpException(
+          { error: { code: 'SHARE_LINK_EXPIRED', message: 'This pickup share link has expired.' } },
+          410,
+        );
+      }
+      throw err;
+    }
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Post('bookings/:bookingId/weather-guard')
+  setWeatherGuardPost(
+    @Param('bookingId') bookingId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/bookings/${bookingId}/weather-guard`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Put('bookings/:bookingId/weather-guard')
+  setWeatherGuardPut(
+    @Param('bookingId') bookingId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/bookings/${bookingId}/weather-guard`, {
+      method: 'PUT',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Post('bookings/:bookingId/share-link')
+  createShareLink(
+    @Param('bookingId') bookingId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/bookings/${bookingId}/share-link`, {
+      method: 'POST',
       body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
     });
   }

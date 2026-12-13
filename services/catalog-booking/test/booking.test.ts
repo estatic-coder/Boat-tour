@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEMO_IDS } from '@excursions/shared-types';
 import { signQrPayload, verifyQrPayload } from '@excursions/observability';
 import { compensateSeatsAtomic, decrementSeatsAtomic } from '../src/redis-seats.js';
-import { CatalogBookingService, rankAlternativeDepartures } from '../src/catalog-booking.service.js';
+import { CatalogBookingService, hashShareToken, rankAlternativeDepartures } from '../src/catalog-booking.service.js';
 
 const TEST_QR_SECRET = 'test_qr_secret_for_deterministic_unit_suite_only';
 
@@ -202,5 +202,66 @@ describe('Catalog metrics exposition (prometheus gauges)', () => {
     expect(text).toContain('excursions_cancellations_total 3');
     expect(text).toContain('excursions_redis_hit_total 0');
     expect(text).toContain('excursions_redis_miss_total 0');
+  });
+});
+
+describe('V2 F2/F9: Weather Guard preference + share links', () => {
+  const mockSvc = (overrides: { ownerId?: string } = {}) => {
+    const svc = Object.create(CatalogBookingService.prototype) as any;
+    const calls: unknown[][] = [];
+    svc.pool = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        calls.push([sql, params]);
+        if (sql.includes('FROM bookings WHERE')) {
+          return { rows: [{ id: 'b1', user_id: overrides.ownerId ?? 'u-owner', departure_id: 'd1' }] };
+        }
+        if (sql.includes('INSERT INTO weather_guard_preferences')) {
+          return {
+            rows: [{
+              booking_id: 'b1',
+              user_id: params?.[1],
+              fallback: params?.[2],
+              preferred_departure_id: params?.[3] ?? null,
+              updated_at: new Date('2026-12-12T13:00:00Z'),
+            }],
+          };
+        }
+        if (sql.includes('INSERT INTO share_links')) {
+          return { rows: [{ expires_at: new Date('2026-12-12T17:00:00Z') }] };
+        }
+        return { rows: [{ '1': 1 }] };
+      }),
+    };
+    return { svc, calls };
+  };
+
+  it('hashes share tokens deterministically (64-hex, not the token)', () => {
+    const h = hashShareToken('share-demo-token-not-a-secret');
+    expect(h).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashShareToken('share-demo-token-not-a-secret')).toBe(h);
+    expect(h).not.toContain('share-demo');
+  });
+
+  it('sets Weather Guard preference for owner, rejects non-owner', async () => {
+    const { svc } = mockSvc();
+    const pref = await svc.setWeatherGuardPreference({
+      bookingId: 'b1', userId: 'u-owner', role: 'TOURIST', fallback: 'REFUND',
+    });
+    expect(pref).toMatchObject({ bookingId: 'b1', userId: 'u-owner', fallback: 'REFUND', preferredDepartureId: null });
+    await expect(
+      svc.setWeatherGuardPreference({ bookingId: 'b1', userId: 'u-other', role: 'TOURIST', fallback: 'REFUND' }),
+    ).rejects.toThrow(/belongs to the booking owner/);
+  });
+
+  it('creates share link storing only the token hash', async () => {
+    const { svc, calls } = mockSvc();
+    const link = await svc.createShareLink({ bookingId: 'b1', userId: 'u-owner', role: 'TOURIST' });
+    expect(link.shareToken.length).toBeGreaterThanOrEqual(32);
+    expect(link.url).toContain(`/share/${link.shareToken}`);
+    const insertCall = calls.find(([sql]) => String(sql).includes('INSERT INTO share_links')) as any;
+    const storedHash = insertCall[1][2] as string;
+    expect(storedHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(storedHash).not.toBe(link.shareToken);
+    expect(storedHash).toBe(hashShareToken(link.shareToken));
   });
 });

@@ -35,4 +35,6 @@ Every item is marked strictly based on observed execution in this session:
 | Submission V2 pack (Innovation/Impact slides, receipt walkthrough, Q&A) | **VERIFIED (authored)** | `ppt-outline.md` slides 13–14 (impact labelled SEEDED), `decision-receipt.md`, `qa-prep.md` |
 | F1 Tour Health endpoint | **VERIFIED (live)** | Public `GET /departures/{id}/health`: GO/10/LIVE + factors + 4-point 48h outlook; unit-tested level thresholds |
 | F3 Decision Receipt + verify-chain endpoints | **VERIFIED (live)** | Admin verify-chain valid (5 seeded, tip matches); receipt chainValid EXECUTED; tourist verify-chain 403; tamper unit tests |
+| F2 Weather Guard preference endpoints | **VERIFIED (live)** | POST REFUND + PUT RESCHEDULE shapes correct; non-owner 403 (service + BFF) |
+| F9 Share pickup links | **VERIFIED (live)** | Create (hashed storage) + public zero-PII status 200; expired → 410 envelope; unknown → 404 |
 | Screenshots from the real app | **VERIFIED** | `docs/submission/screenshots/` web-shell-home.png, mfe-tour-search.png, mfe-live-pickup.png (Chromium, live stack) |

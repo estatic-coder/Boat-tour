@@ -1,7 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  GoneException,
   HttpException,
   Injectable,
   NotFoundException,
@@ -28,6 +30,11 @@ import {
 } from '@excursions/observability';
 import { compensateSeatsAtomic, decrementSeatsAtomic, seatKey } from './redis-seats.js';
 import { resetAndSeedDemoData } from './seed.js';
+
+/** F9: storage form of a share token (SHA-256 hex; raw token never stored). */
+export function hashShareToken(token: string): string {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
 
 export function rankAlternativeDepartures(
   origin: { tourId: string; category: TourCategory; locationName: string; startsAt: Date; language: LanguageCode },
@@ -349,6 +356,148 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
   private async invalidateCatalogCache(): Promise<void> {
     const keys = await this.redis.keys('cache:tours:*');
     if (keys.length > 0) await this.redis.del(...keys);
+  }
+
+  /** F2: upsert Weather Guard fallback preference (execution still needs confirm tap). */
+  async setWeatherGuardPreference(params: {
+    bookingId: string;
+    userId: string;
+    role: string;
+    fallback: 'RESCHEDULE' | 'REFUND';
+    preferredDepartureId?: string;
+  }) {
+    const { rows } = await this.pool.query<{ id: string; user_id: string; departure_id: string }>(
+      'SELECT id, user_id, departure_id FROM bookings WHERE id = $1',
+      [params.bookingId],
+    );
+    const booking = rows[0];
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (params.role !== 'ADMIN' && booking.user_id !== params.userId) {
+      throw new ForbiddenException('Weather Guard preference belongs to the booking owner');
+    }
+    if (params.preferredDepartureId) {
+      const dep = await this.pool.query('SELECT 1 FROM departures WHERE id = $1', [params.preferredDepartureId]);
+      if (!dep.rows[0]) throw new BadRequestException('preferredDepartureId does not exist');
+    }
+    const up = await this.pool.query<{
+      booking_id: string;
+      user_id: string;
+      fallback: string;
+      preferred_departure_id: string | null;
+      updated_at: Date;
+    }>(
+      `INSERT INTO weather_guard_preferences (booking_id, user_id, fallback, preferred_departure_id, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (booking_id) DO UPDATE
+         SET fallback = EXCLUDED.fallback, preferred_departure_id = EXCLUDED.preferred_departure_id, updated_at = NOW()
+       RETURNING booking_id, user_id, fallback, preferred_departure_id, updated_at`,
+      [params.bookingId, booking.user_id, params.fallback, params.preferredDepartureId ?? null],
+    );
+    const r = up.rows[0];
+    return {
+      bookingId: r.booking_id,
+      userId: r.user_id,
+      fallback: r.fallback,
+      preferredDepartureId: r.preferred_departure_id,
+      updatedAt: new Date(r.updated_at).toISOString(),
+    };
+  }
+
+  /** F9: create expiring read-only share link (only token hash is stored). */
+  async createShareLink(params: { bookingId: string; userId: string; role: string; expiresInMinutes?: number }) {
+    const { rows } = await this.pool.query<{ id: string; user_id: string; departure_id: string }>(
+      'SELECT id, user_id, departure_id FROM bookings WHERE id = $1',
+      [params.bookingId],
+    );
+    const booking = rows[0];
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (params.role !== 'ADMIN' && booking.user_id !== params.userId) {
+      throw new ForbiddenException('Share links belong to the booking owner');
+    }
+    const minutes = Math.min(1440, Math.max(5, Math.floor(params.expiresInMinutes ?? 240)));
+    const token = randomBytes(24).toString('base64url');
+    const tokenHash = hashShareToken(token);
+    const ins = await this.pool.query<{ expires_at: Date }>(
+      'INSERT INTO share_links (id, booking_id, token_hash, expires_at) VALUES ($1,$2,$3,NOW() + ($4 || \' minutes\')::interval) RETURNING expires_at',
+      [randomUUID(), params.bookingId, tokenHash, String(minutes)],
+    );
+    const base = (process.env.SHARE_BASE_URL ?? 'http://localhost:5173').replace(/\/$/, '');
+    return {
+      shareToken: token,
+      bookingId: params.bookingId,
+      departureId: booking.departure_id,
+      expiresAt: new Date(ins.rows[0].expires_at).toISOString(),
+      url: `${base}/share/${token}`,
+    };
+  }
+
+  /** F9: public read-only pickup status by token (zero PII). */
+  async getShareStatus(token: string) {
+    const tokenHash = hashShareToken(token);
+    const { rows } = await this.pool.query<{
+      expires_at: Date;
+      revoked_at: Date | null;
+      departure_id: string;
+      starts_at: Date;
+      pickup_status: string;
+      tour_id: string;
+      title: string;
+      pickup_point_name: string;
+      pickup_lat: number;
+      pickup_lng: number;
+    }>(
+      `SELECT sl.expires_at, sl.revoked_at, d.id AS departure_id, d.starts_at, d.pickup_status,
+              t.id AS tour_id, t.title, t.pickup_point_name, t.pickup_lat, t.pickup_lng
+       FROM share_links sl
+       JOIN bookings b ON b.id = sl.booking_id
+       JOIN departures d ON d.id = b.departure_id
+       JOIN tours t ON t.id = d.tour_id
+       WHERE sl.token_hash = $1`,
+      [tokenHash],
+    );
+    const r = rows[0];
+    if (!r) throw new NotFoundException('Share link not found');
+    if (r.revoked_at || new Date(r.expires_at) < new Date()) {
+      throw new GoneException('SHARE_LINK_EXPIRED');
+    }
+    let guideStatus: string = r.pickup_status;
+    let etaMinutes: number | null = null;
+    try {
+      const trackingUrl = process.env.TRACKING_OPS_URL ?? 'http://tracking-ops:3002';
+      const res = await fetch(`${trackingUrl}/internal/departures/${r.departure_id}/pickup`, {
+        signal: AbortSignal.timeout(2000),
+      });
+      if (res.ok) {
+        const snap = (await res.json()) as { pickupStatus?: string; etaMinutes?: number | null };
+        if (snap.pickupStatus) guideStatus = snap.pickupStatus;
+        etaMinutes = snap.etaMinutes ?? null;
+      }
+    } catch {
+      /* fall back to departure row */
+    }
+    const statusLabel =
+      guideStatus === 'ARRIVED'
+        ? 'Guide arrived at pickup point'
+        : guideStatus === 'EN_ROUTE'
+          ? etaMinutes !== null
+            ? `Guide en route — pickup in about ${etaMinutes} minutes`
+            : 'Guide en route to pickup'
+          : 'Guide has not started yet';
+    return {
+      departureId: r.departure_id,
+      tourTitle: r.title,
+      startsAt: new Date(r.starts_at).toISOString(),
+      guideStatus,
+      pickupPoint: {
+        id: r.tour_id,
+        name: r.pickup_point_name,
+        lat: r.pickup_lat,
+        lng: r.pickup_lng,
+      },
+      etaMinutes,
+      statusLabel,
+      expiresAt: new Date(r.expires_at).toISOString(),
+    };
   }
 
   private async mapBookingRow(client: PoolClient | Pool, bookingId: string): Promise<BookingResponse> {

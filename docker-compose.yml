@@ -82,6 +82,8 @@ services:
         PKG_DIR: services/catalog-booking
     environment:
       PORT: 3001
+      TRACKING_OPS_URL: http://tracking-ops:3002
+      SHARE_BASE_URL: ${SHARE_BASE_URL:-http://localhost:5173}
       DATABASE_URL: ${DATABASE_URL:-postgresql://excursions:change_me_postgres_dev@postgres:5432/excursions_db}
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017/excursions_nosql}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}

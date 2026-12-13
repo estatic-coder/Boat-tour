@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, Headers, Param, Post, Query, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Headers, Param, Post, Put, Query, UnauthorizedException } from '@nestjs/common';
 import { z } from 'zod';
 import { CatalogBookingService } from './catalog-booking.service.js';
 
@@ -92,5 +92,51 @@ export class CatalogBookingController {
     const parsed = RebookRefundSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     return this.svc.rebookOrRefund({ bookingId, ...parsed.data, idempotencyKey });
+  }
+
+  @Post('bookings/:bookingId/weather-guard')
+  setWeatherGuard(
+    @Param('bookingId') bookingId: string,
+    @Body() body: { userId?: string; role?: string; fallback: 'RESCHEDULE' | 'REFUND'; preferredDepartureId?: string },
+  ) {
+    return this.svc.setWeatherGuardPreference({
+      bookingId,
+      userId: body.userId ?? '',
+      role: body.role ?? '',
+      fallback: body.fallback,
+      preferredDepartureId: body.preferredDepartureId,
+    });
+  }
+
+  @Put('bookings/:bookingId/weather-guard')
+  upsertWeatherGuard(
+    @Param('bookingId') bookingId: string,
+    @Body() body: { userId?: string; role?: string; fallback: 'RESCHEDULE' | 'REFUND'; preferredDepartureId?: string },
+  ) {
+    return this.svc.setWeatherGuardPreference({
+      bookingId,
+      userId: body.userId ?? '',
+      role: body.role ?? '',
+      fallback: body.fallback,
+      preferredDepartureId: body.preferredDepartureId,
+    });
+  }
+
+  @Post('bookings/:bookingId/share-link')
+  createShareLink(
+    @Param('bookingId') bookingId: string,
+    @Body() body: { userId?: string; role?: string; expiresInMinutes?: number },
+  ) {
+    return this.svc.createShareLink({
+      bookingId,
+      userId: body.userId ?? '',
+      role: body.role ?? '',
+      expiresInMinutes: body.expiresInMinutes,
+    });
+  }
+
+  @Get('share/:token')
+  shareStatus(@Param('token') token: string) {
+    return this.svc.getShareStatus(token);
   }
 }

@@ -364,6 +364,29 @@ Still NOT VERIFIED: F1–F9 feature implementations (backend/frontend lanes;
 contracts tagged + seeded data ready for them), human-narrated video,
 consumer-lag exporter, credential alignment.
 
+## Addendum 11 — F2 Weather Guard + F9 share links built (2026-12-12)
+
+Owner-directed continuation (additive backend + BFF passthrough):
+
+- **F2**: `POST|PUT /bookings/{id}/weather-guard` (catalog upsert on
+  `weather_guard_preferences`; owner/admin enforced in service; preferred
+  departure validated). Live: POST REFUND → PUT RESCHEDULE shapes correct;
+  non-owner tourist → **403**.
+- **F9**: `POST /bookings/{id}/share-link` (24-byte token, SHA-256 stored,
+  expiry clamped 5–1440m) + public `GET /share/{token}` (zero-PII status;
+  tracking snapshot best-effort for ETA/guideStatus). Live: public 200 with
+  exactly the contract keys (asserted no email/userId/guestName/phone);
+  backdated expiry → **410** envelope `{error:{code:SHARE_LINK_EXPIRED}}`
+  (BFF wraps upstream GoneException); unknown token → 404.
+- Frontend lane independently shipped F2/F9 UI verified in mock mode
+  (task-list ticks); real-mode backend now backs the same endpoints.
+- Compose: catalog env gains `TRACKING_OPS_URL` + `SHARE_BASE_URL`
+  (`.env.example` documented). Tests: token hashing, guard ownership,
+  share-hash storage (suite 36/36), typechecks clean.
+
+Still NOT VERIFIED: F5/F6/F7/F8 feature builds, human-narrated video,
+consumer-lag exporter, credential alignment.
+
 ## Addendum 10 — F1/F3 features built (P0s) (2026-12-12)
 
 Owner-directed continuation into backend+BFF for P0 features (additive):
