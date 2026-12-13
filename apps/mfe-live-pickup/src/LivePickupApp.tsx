@@ -507,8 +507,21 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
       pickupMarkerRef.current = null;
       walkLineRef.current = null;
       guestMarkerRef.current = null;
+      fittedRouteRef.current = null;
     };
-  }, [departureId]);
+  }, [departureId, tilesFailed]);
+
+  useEffect(() => {
+    if (tilesFailed) return;
+    loadedTilesRef.current = 0;
+    tileErrorCountRef.current = 0;
+    const timer = window.setTimeout(() => {
+      if (loadedTilesRef.current === 0 && mapRef.current) {
+        setTilesFailed(true);
+      }
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [departureId, tilesFailed]);
 
   const requestOnDeviceLocation = () => {
     setGeoError(null);
@@ -791,7 +804,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-8">
           {!tilesFailed ? (
-            <div className="ch-dark-map relative rounded-3xl border border-[var(--border-soft)] shadow-[var(--shadow-glass)] overflow-hidden bg-[var(--water-deep)] h-[28rem]">
+            <div className="ch-dark-map relative rounded-3xl border border-[var(--border-soft)] shadow-[var(--shadow-glass)] overflow-hidden bg-[var(--water-deep)] h-[28rem] lg:h-[calc(100vh-18rem)] lg:min-h-[30rem]">
               <div
                 ref={mapContainerRef}
                 data-testid="leaflet-map"

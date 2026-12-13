@@ -61,7 +61,7 @@ export const GhostButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>
 export const HorizonGlow: React.FC<{ className?: string }> = ({ className = '' }) => (
   <div className={`pointer-events-none select-none overflow-hidden ${className}`} aria-hidden="true">
     <div
-      className="mx-auto w-[140%] -ml-[20%] h-56 sm:h-72 rounded-[100%]"
+      className="mx-auto w-[140%] -ml-[20%] h-28 sm:h-40 rounded-[100%]"
       style={{
         background: 'var(--ember-radial)',
         borderTop: '2px solid rgba(255, 178, 122, 0.65)',
@@ -198,7 +198,7 @@ export const PerspectiveCarousel: React.FC<{ pointerOffset?: { x: number; y: num
   reducedMotion = false,
 }) => (
   <div
-    className="pointer-events-none select-none w-full overflow-hidden py-4"
+    className="pointer-events-none select-none w-full overflow-hidden py-1 sm:py-2"
     aria-hidden="true"
   >
     <div
@@ -214,12 +214,12 @@ export const PerspectiveCarousel: React.FC<{ pointerOffset?: { x: number; y: num
         const distFromCenter = i - 2;
         const opacity = Math.max(0.28, 1 - Math.abs(distFromCenter) * 0.28);
         const rotateY = reducedMotion ? 0 : distFromCenter * -10 + pointerOffset.x * 4;
-        const translateY = Math.abs(distFromCenter) * 10;
+        const translateY = Math.abs(distFromCenter) * 8;
         const scale = 1 - Math.abs(distFromCenter) * 0.06;
         return (
           <div
             key={card.key}
-            className="relative w-32 sm:w-48 h-44 sm:h-60 rounded-2xl overflow-hidden border border-[var(--border-soft)] shrink-0"
+            className="relative w-28 sm:w-44 h-36 sm:h-44 rounded-2xl overflow-hidden border border-[var(--border-soft)] shrink-0"
             style={{
               opacity,
               transform: `rotateY(${rotateY.toFixed(1)}deg) translateY(${translateY}px) scale(${scale})`,
@@ -542,7 +542,7 @@ export const SiteLoader: React.FC<{
         revealing ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
       style={{
-        background: 'linear-gradient(180deg, #0B0807 0%, #241008 40%, #8A2F0E 60%, #07161C 61%, #07161C 100%)',
+        background: 'linear-gradient(180deg, #0B0807 0%, #241008 40%, #8A2F0E 58%, #0E3A44 62%, #07161C 100%)',
       }}
     >
       {/* Sky region (top 58%) */}

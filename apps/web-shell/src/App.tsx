@@ -563,7 +563,7 @@ export const App: React.FC = () => {
               : 'bg-transparent border-b border-transparent'
           }`}
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2">
+          <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-2.5 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => navigate('/')}
@@ -725,7 +725,7 @@ export const App: React.FC = () => {
         </header>
 
         {/* Main Route Outlet */}
-        <main className={isLanding ? 'flex-1 w-full pb-24 md:pb-0' : 'flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-32 md:pb-28'}>
+        <main className={isLanding ? 'flex-1 w-full pb-24 md:pb-0' : 'flex-1 w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-6 pb-32 md:pb-24'}>
           <Routes>
             <Route
               path="/"

@@ -335,8 +335,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       )}
 
-      {/* 1. HERO (Full Viewport) */}
-      <section className="relative min-h-[calc(100svh-64px)] flex flex-col justify-between pt-4 pb-6 sm:pt-6 sm:pb-10 ch-vertical-grid">
+      {/* 1. HERO (Fits Whole Initial Viewport) */}
+      <section className="relative min-h-[calc(100svh-64px)] flex flex-col justify-between pt-2 pb-2 sm:pt-3 sm:pb-3 ch-vertical-grid">
         <div className="ch-film-grain" />
         <DotField reducedMotion={reducedMotion} />
 
@@ -346,38 +346,38 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
 
         {/* Hero Copy + CTAs + Concierge */}
-        <div className="relative z-20 max-w-4xl mx-auto px-4 sm:px-6 text-center mt-2 sm:mt-3">
-          <div className="inline-flex flex-wrap items-center justify-center gap-2 mb-3">
+        <div className="relative z-20 max-w-4xl mx-auto px-4 sm:px-6 text-center mt-1 sm:mt-2">
+          <div className="inline-flex flex-wrap items-center justify-center gap-2 mb-2">
             <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
               {t.eyebrow}
             </span>
             <SimulationBadge mode="SIMULATION" label="SIMULATION · DEMO DATA" />
           </div>
 
-          <h1 className="font-display-italic font-bold text-4xl sm:text-6xl lg:text-[4.25rem] leading-[1.03] tracking-tight text-[var(--text-primary)] drop-shadow-[0_10px_30px_rgba(11,8,7,0.85)]">
+          <h1 className="font-display-italic font-bold text-3xl sm:text-5xl xl:text-[3.5rem] leading-[1.03] tracking-tight text-[var(--text-primary)] drop-shadow-[0_10px_30px_rgba(11,8,7,0.85)]">
             <span className="block">{t.h1Line1}</span>
             <span className="block text-[var(--accent-hover)]">{t.h1Line2}</span>
           </h1>
 
-          <p className="mt-4 max-w-2xl mx-auto text-sm sm:text-lg text-[var(--text-secondary)] leading-relaxed">
+          <p className="mt-2.5 max-w-2xl mx-auto text-xs sm:text-base text-[var(--text-secondary)] leading-relaxed">
             {t.subhead}
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <CopperButton size="lg" onClick={() => onNavigate('/tours')}>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <CopperButton size="md" onClick={() => onNavigate('/tours')}>
               <Icon name="compass" className="w-4 h-4" />
               <span>{t.ctaPrimary}</span>
             </CopperButton>
-            <GhostButton size="lg" onClick={() => onNavigate('/pickup')}>
+            <GhostButton size="md" onClick={() => onNavigate('/pickup')}>
               <Icon name="bus" className="w-4 h-4 text-[var(--accent-hover)]" />
               <span>{t.ctaSecondary}</span>
             </GhostButton>
           </div>
 
           {/* F5 AI Concierge Search Bar */}
-          <GlassCard strong className="mt-8 p-2.5 sm:p-3 max-w-2xl mx-auto text-left">
+          <GlassCard strong className="mt-4 p-2 sm:p-2.5 max-w-2xl mx-auto text-left">
             <form onSubmit={submitConcierge} className="flex flex-col sm:flex-row gap-2">
-              <div className="flex-1 flex items-center gap-2.5 px-3 py-1">
+              <div className="flex-1 flex items-center gap-2.5 px-3">
                 <Icon name="sparkles" className="w-4 h-4 text-[var(--accent-hover)] shrink-0" />
                 <label htmlFor="hero-concierge" className="sr-only">
                   AI Concierge tour query
@@ -387,14 +387,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   value={conciergeInput}
                   onChange={(e) => setConciergeInput(e.target.value)}
                   placeholder={t.conciergePlaceholder}
-                  className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none min-h-[40px]"
+                  className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none min-h-[38px]"
                 />
               </div>
-              <CopperButton type="submit" size="md">
+              <CopperButton type="submit" size="sm">
                 {t.conciergeCta}
               </CopperButton>
             </form>
-            <div className="mt-2 pt-2 border-t border-[var(--border-soft)] flex flex-wrap items-center gap-1.5 px-1">
+            <div className="mt-1.5 pt-1.5 border-t border-[var(--border-soft)] flex flex-wrap items-center gap-1.5 px-1">
               <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)] mr-1">
                 F5 Concierge:
               </span>
@@ -406,7 +406,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     onLanguageChange(sample.lang);
                     setConciergeInput(sample.query);
                   }}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[var(--bg-glass)] border border-[var(--border-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] ch-ease min-h-[30px]"
+                  className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--bg-glass)] border border-[var(--border-soft)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] ch-ease min-h-[28px]"
                 >
                   {sample.label}
                 </button>
@@ -416,8 +416,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
 
         {/* Bottom Horizon Arc + Rotating Floating Status Card */}
-        <div className="relative z-10 mt-8 pt-6">
-          <div className="relative z-20 px-4 mb-[-32px]">
+        <div className="relative z-10 mt-2 pt-2">
+          <div className="relative z-20 px-4 mb-[-20px]">
             <FloatingStatusCard />
           </div>
           <HorizonGlow className="w-full" />
@@ -425,7 +425,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 2. LIVE SHEET STRIP */}
-      <section id="live-pickup" className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
+      <section id="live-pickup" className="max-w-[1440px] mx-auto px-4 sm:px-8 py-14 sm:py-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-5 space-y-3">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
@@ -450,7 +450,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 3. HOW IT WORKS */}
-      <section id="how-it-works" className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+      <section id="how-it-works" className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
             {t.howEyebrow}
@@ -478,7 +478,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 4. WEATHER GUARD SPLIT SHOWCASE */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-18">
+      <section className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-18">
         <GlassCard className="p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-6 space-y-4">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
@@ -545,7 +545,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 5. DESTINATIONS */}
-      <section id="destinations" className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+      <section id="destinations" className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16">
         <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
@@ -600,7 +600,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 6. TRUST BAND & 7. LANGUAGES */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-12 space-y-10">
+      <section className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 space-y-10">
         <GlassCard className="p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
             <h2 className="font-display-italic font-bold text-xl sm:text-2xl text-[var(--text-primary)]">

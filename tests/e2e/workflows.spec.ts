@@ -149,6 +149,9 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await expect(page.getByTestId('pickup-fallback-card')).toBeVisible();
     await expect(page.getByTestId('map-fallback-svg')).toBeVisible();
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf2-map-fallback.png'), fullPage: true });
+    await page.getByRole('button', { name: 'Show Map' }).click();
+    await expect(page.getByTestId('leaflet-map')).toBeVisible();
+    await expect(page.getByTestId('f10-boat-marker')).toBeVisible();
 
     // Mobile 390px Live Pickup sheet check
     await page.setViewportSize({ width: 390, height: 844 });
