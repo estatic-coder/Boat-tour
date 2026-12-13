@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -133,7 +134,24 @@ test('SIMULATION through isolated BFF', async () => {
   for (const forbidden of [booked.id, booked.userId, 'email', 'guestName', 'guideName', 'bookingId'])
     assert.ok(!JSON.stringify(shared).includes(forbidden));
   assert.equal(shared.departureId, hike);
-  console.log('Pickup link rotation and privacy passed');
+  assert.match(process.env.COMPOSE_PROJECT_NAME, /^kerala-check-[0-9a-f]{8}$/);
+  execFileSync('docker', [
+    'compose',
+    'exec',
+    '-T',
+    'db',
+    'psql',
+    '-U',
+    'postgres',
+    '-d',
+    'kerala',
+    '-v',
+    'ON_ERROR_STOP=1',
+    '-c',
+    "UPDATE share_links SET expires_at=now()-interval '1 minute' WHERE revoked_at IS NULL",
+  ]);
+  await call('/share/' + fresh.shareToken, null, undefined, 410);
+  console.log('Pickup link expiry, rotation and privacy passed');
   const alerts = await call('/demo/trigger-missing-guide', admin, {});
   const missing = alerts.find((a) => a.departureId.endsWith('4404'));
   assert.ok(missing);
@@ -151,4 +169,12 @@ test('SIMULATION through isolated BFF', async () => {
   const reset = await call('/demo/reset', admin, {});
   assert.ok(reset.reset && reset.seededCounts.departures > 0);
   console.log('Rate limiting and isolated seed reset passed');
+  await call('/demo/story-step', tourist, {}, 403);
+  assert.equal((await call('/demo/story-step', admin, {})).started, true);
+  assert.ok(Array.isArray(await call('/demo/story-step', admin, {})));
+  const story = await call('/demo/story-step', admin, {});
+  assert.equal(story.decisionAction, 'EXECUTED');
+  assert.equal((await call('/demo/story-step', admin, {})).finished, true);
+  await call('/demo/reset', admin, {});
+  console.log('Admin story GPS, alert, SIMULATION cancellation and reset passed');
 });

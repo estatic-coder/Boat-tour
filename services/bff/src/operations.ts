@@ -1,3 +1,4 @@
+import { correlate } from './trace.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { Redis } from 'ioredis';
@@ -7,6 +8,7 @@ import { readFile } from 'node:fs/promises';
 type Client = PoolClient | Pool;
 export async function emit(c: Client, type: string, dep: string, payload: object) {
   const e = { id: randomUUID(), type, key: dep, version: 1, occurredAt: new Date().toISOString(), payload };
+  await correlate(e.id);
   await c.query('INSERT INTO outbox_events(id,topic,aggregate_id,payload) VALUES($1,$2,$3,$4)', [e.id, type, dep, e]);
 }
 export async function tx<T>(db: Pool, fn: (c: PoolClient) => Promise<T>) {

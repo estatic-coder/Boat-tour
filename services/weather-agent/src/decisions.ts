@@ -1,3 +1,4 @@
+import { correlate } from './trace.js';
 import { cancel } from './actions.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Controller, Get, Headers, HttpException, Param } from '@nestjs/common';
@@ -139,6 +140,7 @@ export class Decisions {
         occurredAt: new Date().toISOString(),
         payload,
       };
+      await correlate(event.id);
       await client.query('INSERT INTO outbox_events(id,topic,aggregate_id,payload) VALUES ($1,$2,$3,$4)', [
         event.id,
         event.type,

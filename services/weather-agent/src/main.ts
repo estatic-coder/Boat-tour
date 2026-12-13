@@ -1,3 +1,4 @@
+import { trace } from './trace.js';
 import { Concierge } from './concierge.js';
 import { Agent, WeatherApi } from './agent.js';
 import { DecisionApi, Decisions } from './decisions.js';
@@ -44,6 +45,7 @@ class WeatherModule {
   }
 }
 const app = await NestFactory.create(WeatherModule, { logger: ['error', 'warn'] });
+app.use(trace(cache, 'weather-agent'));
 app.enableShutdownHooks();
 await app.listen(env.PORT);
 console.info(JSON.stringify({ mode: 'SIMULATION', service: 'weather-agent', feature: 'departure.health' }));

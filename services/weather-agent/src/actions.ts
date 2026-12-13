@@ -1,3 +1,4 @@
+import { correlate } from './trace.js';
 import type { PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
 export async function cancel(
@@ -28,6 +29,7 @@ export async function cancel(
     occurredAt: new Date().toISOString(),
     payload,
   };
+  await correlate(e.id);
   await c.query('INSERT INTO outbox_events(id,topic,aggregate_id,payload) VALUES($1,$2,$3,$4)', [
     e.id,
     e.type,

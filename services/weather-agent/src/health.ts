@@ -1,3 +1,4 @@
+import { correlate } from './trace.js';
 import { randomUUID } from 'node:crypto';
 import { Controller, Get, Param, Res, HttpException } from '@nestjs/common';
 import type { ServerResponse as Response } from 'node:http';
@@ -57,6 +58,7 @@ export class HealthService {
           source: result.source,
         };
         const event = { id: randomUUID(), type, version: 1, key: id, occurredAt: now.toISOString(), payload };
+        await correlate(event.id);
         await client.query(
           `INSERT INTO outbox_events(id,topic,aggregate_id,payload,created_at) VALUES($1,$2,$3,$4,clock_timestamp())`,
           [event.id, type, id, event],

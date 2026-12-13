@@ -1,3 +1,4 @@
+import { correlate } from './trace.js';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 // OpenCode's applied migrations 001–003 store available seats directly.
@@ -27,6 +28,7 @@ export async function enqueue(
   occurredAt = new Date().toISOString(),
 ) {
   const event = { id: randomUUID(), type, version: 1, key, occurredAt, payload };
+  await correlate(event.id);
   const values: unknown[] = [event.id, type, aggregateId, event, occurredAt];
   if (layout.routing) values.push(key);
   await db.query(

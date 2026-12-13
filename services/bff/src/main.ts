@@ -1,3 +1,4 @@
+import { trace } from './trace.js';
 import { Recovery } from './recovery.js';
 import 'reflect-metadata';
 import { All, Controller, Module, Req, Res, HttpException } from '@nestjs/common';
@@ -263,7 +264,7 @@ class Gateway {
         const {
           rows: [dep],
         } = await db.query(
-          "SELECT id FROM departures WHERE status='SCHEDULED' AND seats_remaining>0 AND starts_at>now() ORDER BY starts_at,id LIMIT 1",
+          "SELECT d.id FROM departures d JOIN tours t ON t.id=d.tour_id WHERE d.status='SCHEDULED' AND t.category='BOAT' AND d.seats_remaining>0 AND d.starts_at>now() ORDER BY d.starts_at,d.id LIMIT 1",
         );
         if (step === 1 && dep) {
           await cache.set('demo:target', dep.id);
@@ -271,7 +272,7 @@ class Gateway {
         }
         if (step === 2) return send(await ops.alerts(true));
         if (step === 3)
-          return proxy('demo/inject-weather', { departureId: await cache.get('demo:target'), scenario: 'RAIN' });
+          return proxy('demo/inject-weather', { departureId: await cache.get('demo:target'), scenario: 'ROUGH_SEA' });
         return send({ step, finished: true });
       }
       return proxy(path);
@@ -293,5 +294,6 @@ class App {
 }
 const app = await NestFactory.create(App, { logger: ['warn', 'error'] });
 app.enableCors({ origin: (process.env.CORS_ORIGINS ?? 'http://localhost:5173').split(',') });
+app.use(trace(cache, 'bff'));
 app.enableShutdownHooks();
 await app.listen(Number(process.env.PORT ?? 3000));

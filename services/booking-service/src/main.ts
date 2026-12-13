@@ -1,3 +1,4 @@
+import { trace } from './trace.js';
 import 'reflect-metadata';
 import { startPayouts } from './payouts.js';
 import { Bookings } from './bookings.js';
@@ -63,5 +64,6 @@ class BookingModule {
   }
 }
 const app = await NestFactory.create(BookingModule, { logger: ['warn', 'error'] });
+app.use(trace(redis, 'booking-service'));
 app.enableShutdownHooks();
 await app.listen(config.PORT);

@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Controller, Get, Module, Query, Param, HttpException } from '@nestjs/common';
@@ -56,5 +57,10 @@ class App {
   }
 }
 const app = await NestFactory.create(App, { logger: ['warn', 'error'] });
+app.use((req: IncomingMessage, _res: unknown, next: () => void) => {
+  const correlationId = z.string().uuid().safeParse(req.headers['x-correlation-id']).data;
+  if (correlationId) console.info(JSON.stringify({ service: 'tour-service', correlationId, method: req.method }));
+  next();
+});
 app.enableShutdownHooks();
 await app.listen(Number(process.env.PORT ?? 3001));
