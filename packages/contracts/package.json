@@ -1,6 +1,6 @@
 {
   "name": "@excursions/contracts",
-  "version": "1.0.0-proposal.0",
+  "version": "2.0.0-proposal.0",
   "private": true,
   "description": "PROPOSAL (Stage 0 re-issue): canonical BFF/event/data contracts per prompt shared block. Pending owner approval; see docs/contract-requests.md. Existing implementation contracts remain in docs/contracts/ + packages/shared-types until reconciled by approval.",
   "type": "module",

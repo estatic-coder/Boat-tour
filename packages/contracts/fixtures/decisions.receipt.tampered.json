@@ -1,0 +1,23 @@
+{
+  "decisionId": "88888888-8888-4888-8888-888888888902",
+  "departureId": "22222222-2222-4222-8222-222222222221",
+  "prevHash": "2142153e2e7ec2c5c7f28838e55c2953a89276b424e856d71698eb8e1c721645",
+  "hash": "0bccde254c6565ce10669069ef5a5f893922e40172278943f6d2fc0cf22bf7c9",
+  "canonicalRow": {
+    "decisionId": "88888888-8888-4888-8888-888888888902",
+    "departureId": "22222222-2222-4222-8222-222222222221",
+    "agentMode": "SIMULATION",
+    "riskScore": 68,
+    "recommendedAction": "MONITOR",
+    "confidence": 0.74,
+    "rationale": "Tampered rationale after the fact."
+  },
+  "agentMode": "SIMULATION",
+  "decisionAction": "RECOMMENDED",
+  "riskScore": 68,
+  "recommendedAction": "MONITOR",
+  "confidence": 0.74,
+  "rationale": "Tampered rationale after the fact.",
+  "createdAt": "2026-12-12T11:00:00+05:30",
+  "chainValid": false
+}

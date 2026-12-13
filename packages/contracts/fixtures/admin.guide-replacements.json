@@ -1,0 +1,30 @@
+[
+  {
+    "recommendationId": "12121212-1212-4121-8121-121212121201",
+    "departureId": "22222222-2222-4222-8222-222222222221",
+    "guideId": "33333333-3333-4333-8333-333333333304",
+    "guideName": "Meera Pillai",
+    "languages": [
+      "ml",
+      "en"
+    ],
+    "matchScore": 92,
+    "reason": "Malayalam+English coverage, 4.9 rating, free at departure time",
+    "status": "RECOMMENDED",
+    "createdAt": "2026-12-12T13:00:00+05:30"
+  },
+  {
+    "recommendationId": "12121212-1212-4121-8121-121212121202",
+    "departureId": "22222222-2222-4222-8222-222222222221",
+    "guideId": "33333333-3333-4333-8333-333333333305",
+    "guideName": "Jean Dubois",
+    "languages": [
+      "fr",
+      "en"
+    ],
+    "matchScore": 84,
+    "reason": "French+English coverage, free at departure time",
+    "status": "RECOMMENDED",
+    "createdAt": "2026-12-12T13:00:00+05:30"
+  }
+]

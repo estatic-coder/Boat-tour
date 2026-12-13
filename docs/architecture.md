@@ -200,3 +200,26 @@ sequenceDiagram
 - **Primary (P0)**: Transactional Outbox table (`outbox_events`) written inside the same PostgreSQL transaction as domain state changes (`bookings`, `departures`, `checkins`). A background publisher polls unpublished rows (`SKIP LOCKED`) and publishes to Redpanda, marking `published_at`.
 - **Idempotent Consumers**: Every consumer records `event_id` in `processed_events` inside its transaction before applying side effects.
 - **Optional P2 (CDC)**: A separate `docker-compose.yml` `--profile cdc` with Debezium Postgres Connector capturing `departures` and `bookings`. Never conflated with the outbox.
+
+## 7. V2 Innovation Layer (Stage 0b contracts — pending `contracts-v2` tag)
+
+Contracts live in `packages/contracts/` (proposal until tagged); the running
+v1/v1.1 system is unchanged until approval. Feature mapping:
+
+| Feature | Contract surface | Trust/privacy invariant |
+|---|---|---|
+| F1 Tour Health Score | `GET /departures/{id}/health` (score/level/factors/48h outlook, `LIVE\|FIXTURE`) | Display-only; score never books/cancels alone; thresholds stay deterministic |
+| F2 Weather Guard | `POST|PUT /bookings/{id}/weather-guard` | Preference pre-selection only; execution needs explicit confirm tap at disruption |
+| F3 Decision Receipt | `GET /decisions/{id}/receipt`, `GET /decisions/verify-chain`; `prev_hash/hash` on `agent_decisions` | Hash = SHA-256(prev + canonical row); recommended vs executed always visible; tamper-evident, recomputed at read |
+| F4 Pickup assistant | on-device only (Track A) | Location never sent to server; no endpoint/table |
+| F5 AI Concierge | `POST /concierge/query` (tools: `search_tours`, `get_health_score`) | Read-only tools; cannot book/cancel/move; `GEMINI\|SIMULATION` labelled |
+| F6 Waitlist + Recovery | `/waitlist*`, `GET /admin/recovery-metrics` | Offers expire; accept via idempotent booking flow; seeded numbers labelled seeded |
+| F7 Guide replacement | `/admin/departures/{id}/guide-replacements*` | Recommendation never auto-assigns; admin approve only |
+| F8 Offline check-in | `/guide/offline-bundle`, `/guide/checkins/sync`, `/tickets/public-key`; Ed25519 QR v2 | Private key server-side env only; devices verify offline + server re-verifies on sync; single-use preserved |
+| F9 Share pickup link | `POST /bookings/{id}/share-link`, `GET /share/{token}` | Hashed token storage, expiring (410), read-only, zero PII |
+
+New events: `departure.health.changed`, `waitlist.offer.created`,
+`waitlist.offer.accepted`, `guide.replacement.recommended`,
+`guide.replacement.approved`, `checkin.synced` — all additive on the
+existing envelope (proposal) / v1-style payloads (canonical, at tag time).
+Cut order if time runs short: **F9 → F5 → F7 → F8 → F6** (then P1), never P0.

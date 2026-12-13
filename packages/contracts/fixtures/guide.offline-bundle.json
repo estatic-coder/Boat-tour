@@ -1,0 +1,28 @@
+{
+  "guideId": "33333333-3333-4333-8333-333333333302",
+  "expiresAt": "2026-12-13T13:00:00+05:30",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAJn3kZIJOfjxw+8k/rG7F7jNDoc+3eo/o+ZvM+Ea1Wxk=\n-----END PUBLIC KEY-----\n",
+  "keyId": "a8faa55fdef1f10c",
+  "algorithm": "Ed25519",
+  "manifest": [
+    {
+      "departureId": "22222222-2222-4222-8222-222222222221",
+      "tourTitle": "Alleppey Backwater Boat Tour",
+      "startsAt": "2026-12-12T15:30:00+05:30",
+      "pickupPoint": {
+        "id": "66666666-6666-4666-8666-666666666601",
+        "name": "Alleppey Boat Jetty - Finishing Point",
+        "lat": 9.4981,
+        "lng": 76.3388
+      },
+      "tickets": [
+        {
+          "ticketId": "55555555-5555-4555-8555-555555555501",
+          "bookingId": "44444444-4444-4444-8444-444444444401",
+          "seats": 2,
+          "guestName": "Demo Tourist"
+        }
+      ]
+    }
+  ]
+}

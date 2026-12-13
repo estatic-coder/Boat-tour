@@ -20,3 +20,6 @@ Enums (prompt block): `DepartureStatus = SCHEDULED|AT_RISK|CANCELLED|DEPARTED|CO
 `BookingStatus = PENDING|CONFIRMED|CHECKED_IN|CANCELLED|RESCHEDULED|REFUNDED`;
 `GuideStatus = NOT_STARTED|EN_ROUTE|ARRIVED`; `AgentMode = GEMINI|SIMULATION`;
 `DecisionAction = RECOMMENDED|EXECUTED|OVERRIDDEN`; roles `tourist|guide|admin`.
+
+**Stage 0b v2 additions (2.0.0-proposal.0, pending approval — do not tag until owner approves):**
+OpenAPI F1–F9 paths (departure health, weather-guard, decision receipt/verify-chain, concierge, waitlist+recovery, guide replacements, offline bundle + check-in sync + public key, share links); 6 new event schemas (16 total); data-model §5 (hash chain, 6 tables, Ed25519); fixtures incl. computed hash chain (verified + tampered), expired share (410), mixed sync batch (accepted/invalid/duplicate). F4 is on-device only (no endpoint).

@@ -27,11 +27,21 @@ const requiredPaths = [
   '/admin/alerts', '/admin/audit-logs', '/admin/legacy/imports',
   '/notifications', '/demo/reset', '/demo/inject-weather', '/demo/advance-time',
   '/demo/trigger-missing-guide', '/demo/import-legacy', '/demo/start-gps', '/stream',
+  '/departures/{departureId}/health', '/bookings/{bookingId}/weather-guard',
+  '/decisions/{decisionId}/receipt', '/decisions/verify-chain', '/concierge/query',
+  '/waitlist', '/waitlist/{entryId}', '/waitlist/offers',
+  '/waitlist/offers/{offerId}/accept', '/waitlist/offers/{offerId}/decline',
+  '/admin/recovery-metrics', '/admin/departures/{departureId}/guide-replacements',
+  '/admin/departures/{departureId}/guide-replacements/{recommendationId}/approve',
+  '/guide/offline-bundle', '/tickets/public-key', '/guide/checkins/sync',
+  '/bookings/{bookingId}/share-link', '/share/{token}',
 ];
 const requiredEventTypes = [
   'seat.booked', 'booking.confirmed', 'booking.cancelled', 'departure.cancelled',
   'tour.status.changed', 'guide.arrived', 'pickup.location.updated', 'ticket.checked_in',
   'alert.missing_guide', 'weather.decision.recorded',
+  'departure.health.changed', 'waitlist.offer.created', 'waitlist.offer.accepted',
+  'guide.replacement.recommended', 'guide.replacement.approved', 'checkin.synced',
 ];
 
 function loadJson(rel) {
