@@ -60,6 +60,9 @@ All notable changes to this project will be documented in this file.
 - F6 waitlist join/leave/offers/accept/decline + recovery metrics; refunds/rebooks now restore freed seats and offer next-in-queue (outbox events created/accepted). Live-verified end-to-end on sold-out seeded departure.
 - F7 guide replacements: ranked candidates (language/experience/availability), admin approve reassigns guide + emits approved event.
 - F5 concierge: read-only search_tours/get_health_score tools, deterministic SIMULATION parser with OpenRouter GEMINI path when keyed (fallback labelled). Canonical schema + shared-types union extended with 6 v2 event types.
+### V2 feature F8 + lag exporter (2026-12-13)
+- Ed25519 QR v2 (sign/verify in observability, kid = SHA-256(trimmed PEM)[:16]): catalog issues v2 tickets behind `QR_V2_ENABLED` + private-key env; tracking verifies v1+v2 online and re-verifies batch sync (`POST /guide/checkins/sync`, single-use tx, queue log, `checkin.synced` event). Bundle + public-key endpoints live; dev keypair only in gitignored `.env`.
+- Consumer-lag sidecar exporter (node + rpk libexec copy): `kafka_consumergroup_lag{group}` scraped by Prometheus (live query verified); host-gateway path replaced by in-network sidecar.
 ### Contracts v1.1 (2026-12-12)
 - Additive event types `booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`, `weather.decision.recorded` emitted from catalog/tracking/weather services (live-verified in `outbox_events`); schema + TS union extended. Repaired 2 pre-existing JSON syntax errors in canonical v1 schema (now parse-validated). Tagged `contracts-v1.1`.
 

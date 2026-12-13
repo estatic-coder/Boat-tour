@@ -49,7 +49,8 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] TTS-narrated demo video (`docs/submission/demo-narrated.mp4`, 3m16s espeak-ng over real screenshots)
 - [x] Redis hit/miss counters (catalog-booking cache) — hit-rate panel live
 - [x] Stage 1 V2 additions: seed pack (003 + chain/waitlist/share/prefs/replacements, live-verified), `make demo-story` (PASS with documented SKIPs), Grafana V2 panels (contract), CI drift/hash/secret checks, submission Innovation/Impact slides + receipt walkthrough + Q&A prep
-- [!] Human-narrated demo video (manual) + consumer-lag exporter deployment + F1–F9 feature builds (backend/frontend lanes)
+- [x] Consumer-lag exporter sidecar live (Prometheus query verified)
+- [!] Human-narrated demo video (manual; TTS version shipped) + F1–F9 feature builds (backend/frontend lanes)
 
 ## Slice 6–7: Verification & Submission Pack
 - [x] `pnpm typecheck`, `pnpm lint`, `pnpm build` (12/12 packages), `javac` compilation
@@ -74,7 +75,7 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
   - [x] **P1** F4 “Can I make it?” on-device assistant (Track A shipped UI + 3 unit tests)
   - [x] **P2** F6 Smart Waitlist + Recovery Dashboard (`Join Waitlist`, offers accept/decline, `RecoveryStat` `SEEDED DEMO METRICS`; real-mode backend live — refund frees seats → offer → accept flow verified)
   - [x] **P2** F7 Guide no-show replacement (admin approves + guide roster notice; real-mode backend live — ranked candidates + approve verified)
-  - [x] **P2** F8 Offline check-in (Ed25519 key indicator, queued local scans, `/checkins/sync` batch flush)
+  - [x] **P2** F8 Offline check-in (Ed25519 key indicator, queued local scans, `/checkins/sync` batch flush; real-mode backend live — v2 issuance behind QR_V2_ENABLED, sync re-verification verified)
   - [x] **P2** F5 AI Concierge (read-only `search_tours` + `get_health_score`, `SIMULATION` badge; real-mode backend live with OpenRouter GEMINI path when keyed)
   - [x] **P2** F9 Share live pickup link (`Share` modal + chromeless `/share/:token` valid & expired 410 views; real-mode backend live — hashed tokens, zero-PII status)
 - [x] V2.1 Track A (`F10` GeoJSON curved waterway animation, `VoyageProgressLine`, 5-step `TripPhase` stepper, SVG `MapFallback`, `prefers-reduced-motion`, `TripCompleteScreen`, `PhoneConsentField`, `IncomingCallModal`, `maskPhoneNumber`, **CR-011** Stage 0c request) — [antigravity-v2-1-track-a.md](docs/walkthroughs/antigravity-v2-1-track-a.md)

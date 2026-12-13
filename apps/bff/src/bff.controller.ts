@@ -315,6 +315,32 @@ export class BffController implements OnModuleDestroy {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GUIDE', 'ADMIN')
+  @Get('guide/offline-bundle')
+  offlineBundle(@Req() req: Request & { user: AuthUser }, @Query('departureId') departureId?: string) {
+    const qs = new URLSearchParams({ userId: req.user.sub, role: req.user.role });
+    if (departureId) qs.set('departureId', departureId);
+    return this.proxy(`${this.cbUrl}/internal/guide/offline-bundle?${qs.toString()}`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GUIDE', 'ADMIN')
+  @Get('tickets/public-key')
+  ticketsPublicKey() {
+    return this.proxy(`${this.cbUrl}/internal/tickets/public-key`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('GUIDE', 'ADMIN')
+  @Post('guide/checkins/sync')
+  syncCheckins(@Req() req: Request & { user: AuthUser }, @Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.toUrl}/internal/guide/checkins/sync`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('TOURIST', 'GUIDE', 'ADMIN')
   @Post('concierge/query')
   conciergeQuery(@Body() body: Record<string, unknown>) {

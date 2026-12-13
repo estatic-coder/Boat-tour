@@ -25,8 +25,12 @@ import {
   StructuredLogger,
   createEventEnvelope,
   createPgPool,
+  derivePublicKeyPem,
+  ed25519KeyId,
   insertOutboxEvent,
+  normalizePem,
   signQrPayload,
+  signQrPayloadV2,
 } from '@excursions/observability';
 import { compensateSeatsAtomic, decrementSeatsAtomic, seatKey } from './redis-seats.js';
 import { resetAndSeedDemoData } from './seed.js';
@@ -118,6 +122,11 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
   private mongoDb!: Db;
   private readonly outboxRelay = new OutboxRelay(this.pool, this.logger, 'catalog-booking-outbox');
   private readonly qrSecret = process.env.QR_HMAC_SECRET ?? 'change_me_qr_hmac_secret_at_least_32_chars';
+  private readonly ed25519PrivateKey = normalizePem(process.env.QR_ED25519_PRIVATE_KEY_PEM);
+  private readonly ed25519PublicKeyPem: string | undefined = this.ed25519PrivateKey
+    ? derivePublicKeyPem(this.ed25519PrivateKey)
+    : normalizePem(process.env.QR_ED25519_PUBLIC_KEY_PEM);
+  private readonly qrKeyId = this.ed25519PublicKeyPem ? ed25519KeyId(this.ed25519PublicKeyPem) : '';
   private redisCacheHits = 0;
   private redisCacheMisses = 0;
 
@@ -1031,6 +1040,84 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
     return this.guideReplacementShape({ ...rec, status: 'APPROVED' });
   }
 
+  /** F8: sign with Ed25519 when QR_V2_ENABLED=1 and a key is configured; else HMAC v1. */
+  private signTicketQr(params: { ticketId: string; departureId: string; expiresAt: Date; nonce: string }): {
+    qrPayload: string;
+    sig: string;
+  } {
+    if (process.env.QR_V2_ENABLED === '1' && this.ed25519PrivateKey && this.ed25519PublicKeyPem) {
+      const r = signQrPayloadV2(params, this.ed25519PrivateKey, this.qrKeyId);
+      return { qrPayload: r.qrPayload, sig: r.signature };
+    }
+    const r = signQrPayload(params, this.qrSecret);
+    return { qrPayload: r.qrPayload, sig: r.hmacSig };
+  }
+
+  /** F8: current Ed25519 public key (offline verification material). */
+  getPublicKey() {
+    if (!this.ed25519PublicKeyPem) {
+      throw new HttpException('Ed25519 public key not configured', 503);
+    }
+    return { publicKeyPem: this.ed25519PublicKeyPem, keyId: this.qrKeyId, algorithm: 'Ed25519' };
+  }
+
+  /** F8: offline bundle — assigned-departure manifest + public key + expiry. */
+  async getOfflineBundle(params: { userId: string; role: string; guideId?: string; departureId?: string }) {
+    if (!this.ed25519PublicKeyPem) {
+      throw new HttpException('Ed25519 public key not configured', 503);
+    }
+    let guideId = params.guideId;
+    if (!guideId) {
+      const g = await this.pool.query<{ id: string }>('SELECT id FROM guides WHERE user_id = $1', [params.userId]);
+      guideId = g.rows[0]?.id;
+    }
+    if (!guideId) throw new NotFoundException('Guide profile not found for user');
+    const deps = await this.pool.query<{
+      id: string;
+      title: string;
+      starts_at: Date;
+      tour_id: string;
+      pickup_point_name: string;
+      pickup_lat: number;
+      pickup_lng: number;
+    }>(
+      `SELECT d.id, t.title, d.starts_at, t.id AS tour_id, t.pickup_point_name, t.pickup_lat, t.pickup_lng
+       FROM departures d JOIN tours t ON t.id = d.tour_id
+       WHERE d.guide_id = $1 AND d.status = 'SCHEDULED' ${params.departureId ? 'AND d.id = $2' : ''}
+       ORDER BY d.starts_at ASC`,
+      params.departureId ? [guideId, params.departureId] : [guideId],
+    );
+    const manifest = [];
+    for (const d of deps.rows) {
+      const tickets = await this.pool.query<{ ticket_id: string; booking_id: string; seats: number; guest_name: string }>(
+        `SELECT tk.id AS ticket_id, b.id AS booking_id, b.seats, u.full_name AS guest_name
+         FROM tickets tk JOIN bookings b ON b.id = tk.booking_id JOIN users u ON u.id = b.user_id
+         WHERE tk.departure_id = $1 AND tk.status = 'ACTIVE' ORDER BY b.created_at ASC`,
+        [d.id],
+      );
+      manifest.push({
+        departureId: d.id,
+        tourTitle: d.title,
+        startsAt: new Date(d.starts_at).toISOString(),
+        pickupPoint: { id: d.tour_id, name: d.pickup_point_name, lat: d.pickup_lat, lng: d.pickup_lng },
+        tickets: tickets.rows.map((t) => ({
+          ticketId: t.ticket_id,
+          bookingId: t.booking_id,
+          seats: t.seats,
+          guestName: t.guest_name,
+        })),
+      });
+    }
+    return {
+      guideId,
+      expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
+      publicKeyPem: this.ed25519PublicKeyPem,
+      keyId: this.qrKeyId,
+      algorithm: 'Ed25519',
+      manifest,
+    };
+  }
+
   private async mapBookingRow(client: PoolClient | Pool, bookingId: string): Promise<BookingResponse> {
     const { rows } = await client.query<{
       id: string;
@@ -1065,10 +1152,12 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
         ? {
             ticketId: r.ticket_id,
             departureId: r.departure_id,
-            qrPayload: signQrPayload(
-              { ticketId: r.ticket_id, departureId: r.departure_id, expiresAt: r.expires_at, nonce: r.nonce },
-              this.qrSecret,
-            ).qrPayload,
+            qrPayload: this.signTicketQr({
+              ticketId: r.ticket_id,
+              departureId: r.departure_id,
+              expiresAt: r.expires_at,
+              nonce: r.nonce,
+            }).qrPayload,
             expiresAt: r.expires_at.toISOString(),
             status: r.ticket_status,
           }
@@ -1178,10 +1267,7 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       const ticketId = randomUUID();
       const nonce = randomUUID();
       const expiresAt = new Date(dep.ends_at.getTime() + 2 * 3600 * 1000);
-      const { hmacSig } = signQrPayload(
-        { ticketId, departureId: params.departureId, expiresAt, nonce },
-        this.qrSecret,
-      );
+      const { sig: hmacSig } = this.signTicketQr({ ticketId, departureId: params.departureId, expiresAt, nonce });
 
       await client.query(
         `INSERT INTO tickets (id, booking_id, departure_id, nonce, hmac_sig, status, expires_at)
@@ -1382,10 +1468,12 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       const newTicketId = randomUUID();
       const nonce = randomUUID();
       const expiresAt = new Date(depUpd.rows[0].ends_at.getTime() + 2 * 3600 * 1000);
-      const { hmacSig } = signQrPayload(
-        { ticketId: newTicketId, departureId: params.targetDepartureId, expiresAt, nonce },
-        this.qrSecret,
-      );
+      const { sig: hmacSig } = this.signTicketQr({
+        ticketId: newTicketId,
+        departureId: params.targetDepartureId,
+        expiresAt,
+        nonce,
+      });
 
       await client.query(
         `INSERT INTO bookings (id, departure_id, user_id, seats, total_inr, status, idempotency_key, rescheduled_from_booking_id)

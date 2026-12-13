@@ -84,6 +84,8 @@ services:
       PORT: 3001
       TRACKING_OPS_URL: http://tracking-ops:3002
       SHARE_BASE_URL: ${SHARE_BASE_URL:-http://localhost:5173}
+      QR_V2_ENABLED: ${QR_V2_ENABLED:-0}
+      QR_ED25519_PRIVATE_KEY_PEM: ${QR_ED25519_PRIVATE_KEY_PEM:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://excursions:change_me_postgres_dev@postgres:5432/excursions_db}
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017/excursions_nosql}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
@@ -105,6 +107,7 @@ services:
         PKG_DIR: services/tracking-ops
     environment:
       PORT: 3002
+      QR_ED25519_PUBLIC_KEY_PEM: ${QR_ED25519_PUBLIC_KEY_PEM:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://excursions:change_me_postgres_dev@postgres:5432/excursions_db}
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017/excursions_nosql}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
@@ -274,6 +277,18 @@ services:
       - "8083:8083"
     depends_on:
       postgres: { condition: service_healthy }
+      redpanda: { condition: service_healthy }
+
+  lag-exporter:
+    build:
+      context: ./infra/monitoring/lag-exporter
+    profiles: ["monitoring"]
+    environment:
+      RPK_KAFKA_BROKERS: redpanda:9092
+      LAG_EXPORTER_PORT: 9101
+    ports:
+      - "9101:9101"
+    depends_on:
       redpanda: { condition: service_healthy }
 
   prometheus:

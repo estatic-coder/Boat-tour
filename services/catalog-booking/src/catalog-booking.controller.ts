@@ -140,6 +140,21 @@ export class CatalogBookingController {
     return this.svc.getShareStatus(token);
   }
 
+  @Get('tickets/public-key')
+  publicKey() {
+    return this.svc.getPublicKey();
+  }
+
+  @Get('guide/offline-bundle')
+  offlineBundle(
+    @Query('userId') userId: string,
+    @Query('role') role: string,
+    @Query('guideId') guideId?: string,
+    @Query('departureId') departureId?: string,
+  ) {
+    return this.svc.getOfflineBundle({ userId: userId ?? '', role: role ?? '', guideId, departureId });
+  }
+
   @Post('waitlist')
   joinWaitlist(@Body() body: { userId?: string; departureId: string; seats: number }) {
     return this.svc.joinWaitlist({ userId: body.userId ?? '', departureId: body.departureId, seats: body.seats });

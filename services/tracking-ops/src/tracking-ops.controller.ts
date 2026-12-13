@@ -50,6 +50,23 @@ export class TrackingOpsController {
     return this.svc.verifyCheckin(parsed.data);
   }
 
+  @Post('guide/checkins/sync')
+  syncCheckins(
+    @Body() body: {
+      deviceId: string;
+      userId?: string;
+      role?: string;
+      entries: Array<{ ticketId: string; departureId: string; checkedInAt: string; kid: string; signature: string }>;
+    },
+  ) {
+    return this.svc.syncOfflineCheckins({
+      deviceId: body.deviceId ?? 'unknown-device',
+      userId: body.userId ?? '',
+      role: body.role ?? '',
+      entries: body.entries ?? [],
+    });
+  }
+
   @Post('demo/advance-clock')
   advanceClock(@Body() body: { minutes?: number }) {
     return this.svc.advanceDemoClockAndScan(Number(body?.minutes ?? 25));

@@ -13,8 +13,13 @@ import {
   StructuredLogger,
   createEventEnvelope,
   createPgPool,
+  derivePublicKeyPem,
+  ed25519KeyId,
   insertOutboxEvent,
+  normalizePem,
+  verifyEd25519Signature,
   verifyQrPayload,
+  verifyQrPayloadV2,
 } from '@excursions/observability';
 
 interface ActiveSim {
@@ -32,6 +37,13 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
   private mongoDb!: Db;
   private readonly outboxRelay = new OutboxRelay(this.pool, this.logger, 'tracking-ops-outbox');
   private readonly qrSecret = process.env.QR_HMAC_SECRET ?? 'change_me_qr_hmac_secret_at_least_32_chars';
+  private readonly ed25519PublicKeyPem: string | undefined = (() => {
+    const pub = normalizePem(process.env.QR_ED25519_PUBLIC_KEY_PEM);
+    if (pub) return pub;
+    const priv = normalizePem(process.env.QR_ED25519_PRIVATE_KEY_PEM);
+    return priv ? derivePublicKeyPem(priv) : undefined;
+  })();
+  private readonly qrKeyId = this.ed25519PublicKeyPem ? ed25519KeyId(this.ed25519PublicKeyPem) : '';
   private readonly activeSims = new Map<string, ActiveSim>();
   private simTimer: NodeJS.Timeout | null = null;
   private alertTimer: NodeJS.Timeout | null = null;
@@ -306,12 +318,170 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     return enriched;
   }
 
+  /** F8: dispatch v2 Ed25519 vs v1 HMAC verification by payload version. */
+  private verifyAnyQr(
+    qrPayload: string,
+    expectedDepartureId: string,
+  ):
+    | { valid: true; parsed: { t: string; d?: string; exp?: number; n?: string } }
+    | {
+        valid: false;
+        reason: 'INVALID_SIGNATURE' | 'EXPIRED' | 'WRONG_DEPARTURE';
+        parsed?: { t: string; d?: string; exp?: number; n?: string };
+      } {
+    try {
+      const peek = JSON.parse(Buffer.from(qrPayload, 'base64url').toString('utf8')) as { v?: number };
+      if (peek?.v === 2) {
+        if (!this.ed25519PublicKeyPem) return { valid: false, reason: 'INVALID_SIGNATURE' as const };
+        return verifyQrPayloadV2(qrPayload, expectedDepartureId, this.ed25519PublicKeyPem);
+      }
+    } catch {
+      /* fall through to v1 path (will fail closed there) */
+    }
+    return verifyQrPayload(qrPayload, expectedDepartureId, this.qrSecret);
+  }
+
+  /**
+   * F8: batch-sync offline queued check-ins (idempotent per ticket).
+   * Server re-verifies Ed25519 signature against DB ticket fields, then
+   * applies single-use transition transactionally. Emits checkin.synced.
+   */
+  async syncOfflineCheckins(params: {
+    deviceId: string;
+    userId: string;
+    role: string;
+    entries: Array<{ ticketId: string; departureId: string; checkedInAt: string; kid: string; signature: string }>;
+  }) {
+    const guideRes = await this.pool.query<{ id: string }>('SELECT id FROM guides WHERE user_id = $1', [params.userId]);
+    const fallbackGuide = await this.pool.query<{ id: string }>('SELECT id FROM guides LIMIT 1');
+    const guideId = guideRes.rows[0]?.id ?? fallbackGuide.rows[0]?.id;
+    const results: Array<{ ticketId: string; outcome: string; message?: string }> = [];
+    let accepted = 0;
+    let duplicate = 0;
+    let invalid = 0;
+    for (const entry of params.entries) {
+      const outcome = await this.processSyncEntry(entry, guideId, params.deviceId);
+      results.push(outcome);
+      if (outcome.outcome === 'ACCEPTED') accepted += 1;
+      else if (outcome.outcome === 'DUPLICATE') duplicate += 1;
+      else invalid += 1;
+    }
+    const emitClient = await this.pool.connect();
+    try {
+      await insertOutboxEvent(
+        emitClient,
+        createEventEnvelope('checkin.synced', 'tracking-ops', params.deviceId, {
+          deviceId: params.deviceId,
+          acceptedCount: accepted,
+          duplicateCount: duplicate,
+          invalidCount: invalid,
+          syncedAt: new Date().toISOString(),
+        }),
+      );
+    } finally {
+      emitClient.release();
+    }
+    return { results, syncedAt: new Date().toISOString() };
+  }
+
+  private async processSyncEntry(
+    entry: { ticketId: string; departureId: string; checkedInAt: string; kid: string; signature: string },
+    guideId: string | undefined,
+    deviceId: string,
+  ): Promise<{ ticketId: string; outcome: string; message?: string }> {
+    const logOutcome = async (outcome: string, message?: string) => {
+      await this.pool
+        .query(
+          `INSERT INTO offline_checkin_queue_log (id, device_id, ticket_id, departure_id, kid, outcome, device_checked_in_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [randomUUID(), deviceId, entry.ticketId, entry.departureId, entry.kid, outcome, entry.checkedInAt || null],
+        )
+        .catch(() => undefined);
+      return { ticketId: entry.ticketId, outcome, ...(message ? { message } : {}) };
+    };
+    const { rows } = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      nonce: string;
+      status: string;
+      expires_at: Date;
+      booking_id: string;
+      dep_status: string;
+    }>(
+      `SELECT tk.id, tk.departure_id, tk.nonce, tk.status, tk.expires_at, tk.booking_id, d.status AS dep_status
+       FROM tickets tk JOIN bookings b ON b.id = tk.booking_id JOIN departures d ON d.id = tk.departure_id
+       WHERE tk.id = $1`,
+      [entry.ticketId],
+    );
+    const ticket = rows[0];
+    if (!ticket) return logOutcome('UNKNOWN_TICKET', 'ticket not found');
+    if (!this.ed25519PublicKeyPem || entry.kid !== this.qrKeyId) {
+      return logOutcome('INVALID_SIGNATURE', 'unknown kid or Ed25519 not configured');
+    }
+    if (ticket.departure_id !== entry.departureId) {
+      return logOutcome('INVALID_SIGNATURE', 'departure mismatch');
+    }
+    const expSec = Math.floor(new Date(ticket.expires_at).getTime() / 1000);
+    const msg = `${entry.ticketId}.${ticket.departure_id}.${expSec}.${ticket.nonce}.${entry.kid}`;
+    if (!verifyEd25519Signature(msg, entry.signature, this.ed25519PublicKeyPem)) {
+      return logOutcome('INVALID_SIGNATURE', 'Ed25519 verification failed');
+    }
+    if (ticket.dep_status === 'CANCELLED') {
+      return logOutcome('INVALID_SIGNATURE', 'departure cancelled');
+    }
+    if (ticket.status === 'USED') return logOutcome('DUPLICATE', 'ticket already checked in');
+    if (new Date(ticket.expires_at) < new Date()) return logOutcome('EXPIRED', 'ticket expired');
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const upd = await client.query(
+        `UPDATE tickets SET status = 'USED' WHERE id = $1 AND status = 'ACTIVE'`,
+        [ticket.id],
+      );
+      if ((upd.rowCount ?? 0) === 0) {
+        await client.query('ROLLBACK');
+        return logOutcome('DUPLICATE', 'ticket already checked in');
+      }
+      await client.query(`UPDATE bookings SET status = 'CHECKED_IN' WHERE id = $1`, [ticket.booking_id]);
+      if (guideId) {
+        await client.query(
+          `INSERT INTO checkins (id, ticket_id, departure_id, guide_id, outcome)
+           VALUES ($1,$2,$3,$4,'VALID')`,
+          [randomUUID(), ticket.id, ticket.departure_id, guideId],
+        );
+      }
+      await client.query(
+        `INSERT INTO offline_checkin_queue_log (id, device_id, ticket_id, departure_id, kid, outcome, device_checked_in_at)
+         VALUES ($1,$2,$3,$4,$5,'ACCEPTED',$6)`,
+        [randomUUID(), deviceId, entry.ticketId, entry.departureId, entry.kid, entry.checkedInAt || null],
+      );
+      await insertOutboxEvent(
+        client,
+        createEventEnvelope('ticket.checked_in', 'tracking-ops', ticket.id, {
+          ticketId: ticket.id,
+          departureId: ticket.departure_id,
+          bookingId: ticket.booking_id,
+          guideId: guideId ?? '',
+          checkedInAt: entry.checkedInAt,
+        }),
+      );
+      await client.query('COMMIT');
+      return { ticketId: entry.ticketId, outcome: 'ACCEPTED' };
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   async verifyCheckin(params: {
     departureId: string;
     qrPayload: string;
     actorUserId: string;
   }): Promise<{ result: CheckinOutcome; ticketId: string | null; seats: number | null; checkedInAt: string | null }> {
-    const verification = verifyQrPayload(params.qrPayload, params.departureId, this.qrSecret);
+    const verification = this.verifyAnyQr(params.qrPayload, params.departureId);
     const guideRes = await this.pool.query<{ id: string }>('SELECT id FROM guides WHERE user_id = $1', [params.actorUserId]);
     const fallbackGuide = await this.pool.query<{ id: string }>('SELECT id FROM guides LIMIT 1');
     const guideId = guideRes.rows[0]?.id ?? fallbackGuide.rows[0]?.id;

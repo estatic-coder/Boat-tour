@@ -465,3 +465,33 @@ already shipped mock-mode UI for F5/F6/F7, annotated in task-list):
 
 Still NOT VERIFIED: F8 Ed25519 offline sync (next; key custody + issuance
 switch), human-narrated video, consumer-lag exporter, credential alignment.
+
+## Addendum 13 — F8 Ed25519 offline sync + lag exporter built (2026-12-13)
+
+Owner-directed continuation (“continue with everything”):
+
+- **F8 crypto** (observability `qr.ts`): `signQrPayloadV2` / `verifyQrPayloadV2`
+  / `verifyEd25519Signature` / `ed25519KeyId` (kid = first 16 hex of
+  SHA-256(**trimmed** PEM — canonicalisation fix after live kid mismatch
+  between derived/env PEMs). Catalog issues v2 tickets only when
+  `QR_V2_ENABLED=1` + private key configured (else v1 HMAC unchanged);
+  tracking verifies both (version dispatch). Private key env
+  `QR_ED25519_PRIVATE_KEY_PEM` (catalog only, gitignored `.env` locally);
+  public via bundle + `/tickets/public-key`.
+- **Sync** (tracking): per-entry re-verify (kid, canonical message from DB
+  fields, signature) → ACCEPTED tx (single-use + checkin + queue log +
+  `ticket.checked_in`) / DUPLICATE / INVALID_SIGNATURE / EXPIRED /
+  UNKNOWN_TICKET; batch emits `checkin.synced`. Live: v2 ticket issued →
+  bundle kid matches → sync ACCEPTED → replay DUPLICATE → tampered
+  INVALID_SIGNATURE → online v2 verify VALID → sync DUPLICATE. Unit tests
+  cover roundtrip + sync accept/duplicate/tamper (suite 49+).
+- **Lag exporter** (`infra/monitoring/lag-exporter/` sidecar: node + copied
+  rpk libexec binary, `--brokers` explicit): serves
+  `kafka_consumergroup_lag{group}` (TOTAL-LAG) + `excursions_lag_exporter_up`;
+  Prometheus job `lag-exporter` scrapes in-network. Live query returns
+  `excursions-connect=0`. (Host-gateway scrape path was firewall-blocked —
+  sidecar is the supported topology; host mode retained in script.)
+
+Still NOT VERIFIED: human-narrated video (TTS exists), credential alignment
+(multi-lane hardcoded emails; needs coordinated change). All F1–F9 features
+are now built in real mode.

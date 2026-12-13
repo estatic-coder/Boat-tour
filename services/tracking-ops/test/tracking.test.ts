@@ -114,3 +114,57 @@ describe('Tracking metrics exposition (prometheus gauges)', () => {
     expect(text).toContain('excursions_missing_guide_alerts_total 1');
   });
 });
+
+describe('V2 F8: offline check-in sync (Ed25519)', () => {
+  it('accepts valid sig, duplicates replay, rejects tampered sig', async () => {
+    const { generateKeyPairSync, sign } = await import('node:crypto');
+    const { ed25519KeyId } = await import('@excursions/observability');
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const pubPem = publicKey.export({ type: 'spki', format: 'pem' }) as string;
+    const kid = ed25519KeyId(pubPem);
+    const expiresAt = new Date(Date.now() + 3600_000);
+    const expSec = Math.floor(expiresAt.getTime() / 1000);
+    const msg = `t1.d1.${expSec}.n1.${kid}`;
+    const sig = sign(null, Buffer.from(msg), privateKey).toString('base64url');
+    const good = { ticketId: 't1', departureId: 'd1', checkedInAt: new Date().toISOString(), kid, signature: sig };
+    const badSig = sign(null, Buffer.from('other-message'), privateKey).toString('base64url');
+
+    const svc = Object.create(TrackingOpsService.prototype) as any;
+    svc.ed25519PublicKeyPem = pubPem;
+    svc.qrKeyId = kid;
+    svc.qrSecret = 'unused-in-sync-test';
+    let ticketStatus = 'ACTIVE';
+    const txClient = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes("UPDATE tickets SET status = 'USED'")) {
+          return { rows: [], rowCount: ticketStatus === 'ACTIVE' ? 1 : 0 };
+        }
+        return { rows: [] };
+      }),
+      release: vi.fn(),
+    };
+    svc.pool = {
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('FROM tickets tk')) {
+          return {
+            rows: [{
+              id: 't1', departure_id: 'd1', nonce: 'n1', status: ticketStatus,
+              expires_at: expiresAt, booking_id: 'b1', dep_status: 'SCHEDULED',
+            }],
+          };
+        }
+        if (sql.includes('FROM guides')) return { rows: [{ id: 'g1' }] };
+        return { rows: [] };
+      }),
+      connect: vi.fn(async () => txClient),
+    };
+
+    const r1 = await svc.syncOfflineCheckins({ deviceId: 'dev1', userId: 'u1', role: 'GUIDE', entries: [good] });
+    expect(r1.results[0].outcome).toBe('ACCEPTED');
+    ticketStatus = 'USED';
+    const r2 = await svc.syncOfflineCheckins({ deviceId: 'dev1', userId: 'u1', role: 'GUIDE', entries: [good] });
+    expect(r2.results[0].outcome).toBe('DUPLICATE');
+    const r3 = await svc.syncOfflineCheckins({ deviceId: 'dev1', userId: 'u1', role: 'GUIDE', entries: [{ ...good, signature: badSig }] });
+    expect(r3.results[0].outcome).toBe('INVALID_SIGNATURE');
+  });
+});

@@ -277,7 +277,7 @@ recomputation; receipts expose `chainValid` computed at read time.
   the issuing service (catalog-booking). Never in fixtures/logs/repos.
 - **Public key**: distributed via `GET /guide/offline-bundle` and
   `GET /tickets/public-key` (SPKI PEM). `kid` = first 16 hex chars of
-  `SHA-256(publicKeyPem)`. Guide devices verify offline; server re-verifies
+  `SHA-256(trimmed publicKeyPem)` (trimming makes env/derived/file PEMs agree). Guide devices verify offline; server re-verifies
   signature + single-use transactionally on POST `/guide/checkins/sync`.
 - **Rotation**: publish new pubkey+kid (both endpoints), issue new tickets
   with new kid, accept old kid during overlap window, then retire.
