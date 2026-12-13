@@ -3,14 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0B4F5C" />
-    <title>Kerala Excursions — Monsoon-Smart Tours, Live Pickup &amp; Weather AI</title>
+    <meta name="theme-color" content="#0B0807" />
+    <title>Malabar &amp; Backwaters — Copper Horizon Kerala Excursions</title>
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,500;0,600;0,700;1,600;1,700&family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
     <link
@@ -18,8 +18,39 @@
       href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
       crossorigin=""
     />
+    <style>
+      html, body { background: #0B0807; color: #F6EFE8; margin: 0; }
+      #ch-boot-loader {
+        position: fixed; inset: 0; z-index: 60;
+        display: flex; flex-direction: column; justify-content: flex-end;
+        background: linear-gradient(180deg, #0B0807 0%, #241008 42%, #8A2F0E 64%, #07161C 65%, #07161C 100%);
+        font-family: system-ui, sans-serif; color: #F6EFE8;
+      }
+      #ch-boot-loader .ch-boot-sky { flex: 1; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; }
+      #ch-boot-loader .ch-boot-water { height: 38vh; background: linear-gradient(180deg, #0E3A44, #07161C); border-top: 2px solid rgba(207,239,240,0.55); position: relative; }
+      #ch-boot-loader svg { position: absolute; top: -64px; left: 4vw; width: 180px; }
+    </style>
   </head>
-  <body class="antialiased">
+  <body class="antialiased bg-[#0B0807] text-[#F6EFE8]">
+    <div id="ch-boot-loader" aria-hidden="true">
+      <div class="ch-boot-sky">
+        <span style="font-size:12px;letter-spacing:0.2em;text-transform:uppercase;color:#CBBFB3">Malabar &amp; Backwaters</span>
+        <strong style="font-size:24px;font-style:italic">Loading your journey</strong>
+      </div>
+      <div class="ch-boot-water">
+        <svg viewBox="0 0 340 110" aria-hidden="true">
+          <path d="M22 64 L318 64 C308 82 292 94 276 96 L38 96 C26 90 22 76 22 64 Z" fill="#F6EFE8"/>
+          <path d="M24 74 L312 74 L309 78 L25 78 Z" fill="#E8743B"/>
+          <path d="M28 88 L300 88 C293 93 284 96 276 96 L38 96 C33 94 30 91 28 88 Z" fill="#0E3A44"/>
+        </svg>
+      </div>
+    </div>
+    <script>
+      if (sessionStorage.getItem('ke_v3_loader_seen') === '1') {
+        var b = document.getElementById('ch-boot-loader');
+        if (b && b.parentNode) b.parentNode.removeChild(b);
+      }
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

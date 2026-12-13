@@ -84,6 +84,7 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] V2.1 Track B real-mode backend (F10 route/trip + sail loop with phases; F11 campaigns/MOCK dialler/signed webhooks/consent — live-verified)
 - [x] V2.1 cut order respected (nothing cut: LIVE provider path built gated+allowlisted — stub-verified; retries/DTMF/wake all shipped)
 - [x] Switch `VITE_API_MODE=real` in Docker (`web-shell`, `mfe-tour-search`, `mfe-live-pickup`, `mfe-guide-checkin`) and verify live end-to-end flows against BFF `:3000/api/v1` (**11/11** live Playwright checks passed, 7 `real-live-*.png` screenshots verified; noted backend `reset-cli` clearing `departure_routes` in live DB) — [antigravity-v2-1-real-mode.md](docs/walkthroughs/antigravity-v2-1-real-mode.md)
+- [x] V3 "Copper Horizon" Theme Override across `ui-kit`, `web-shell`, and all 3 MFEs (`LandingPage`, `<4 KB` `ShipSvg` + `WaterLayer` + `SiteLoader`, `/dev/loader`, `.ch-dark-map` OSM filter, dark `BoardingPassTicket`, `docs/design-tokens.md`, zero V2 tokens remaining, **52/52** Vitest, **6/6** Playwright + Axe `0` serious/critical, `v3-loader-reveal.webm`) — [antigravity-v3-theme.md](docs/walkthroughs/antigravity-v3-theme.md)
 - [ ] Manual human-voiced 3-minute screen recording (mock silent WebM + TTS MP4 exist; live mic narration optional/manual)
 
 ## Codex — Backend and AI

@@ -4,12 +4,13 @@
 @tailwind utilities;
 
 .leaflet-container .leaflet-control-attribution {
-  background: rgba(255, 255, 255, 0.92);
-  color: #12202b;
+  background: var(--bg-glass-strong);
+  color: var(--text-secondary);
+  border-top-left-radius: 10px;
 }
 
 .leaflet-container .leaflet-control-attribution a {
-  color: #0b4f5c;
+  color: var(--accent-hover);
   text-decoration: underline;
   font-weight: 600;
 }

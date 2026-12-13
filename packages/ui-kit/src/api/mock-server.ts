@@ -17,6 +17,7 @@ import {
 } from '@excursions/shared-types';
 
 import { CONTRACT_FIXTURES } from './fixtures.generated.js';
+import { DESTINATION_ARTWORK } from '../assets/destinations.js';
 import { maskPhoneNumber } from '../v2-1-components.js';
 import type {
   CallResponse,
@@ -110,8 +111,7 @@ function buildInitialState(): MockState {
       languages: ['en', 'ml', 'hi', 'fr'],
       priceInr: 1850,
       durationMins: 180,
-      coverPhotoUrl:
-        'https://images.unsplash.com/photo-1602216056096-3b40cc0c9944?auto=format&fit=crop&w=1000&q=80',
+      coverPhotoUrl: DESTINATION_ARTWORK.alleppey,
       avgRating: 4.8,
       departures: [
         {
@@ -159,8 +159,7 @@ function buildInitialState(): MockState {
       languages: ['en', 'ml'],
       priceInr: 1400,
       durationMins: 210,
-      coverPhotoUrl:
-        'https://images.unsplash.com/photo-1593693411515-c20261bcad6e?auto=format&fit=crop&w=1000&q=80',
+      coverPhotoUrl: DESTINATION_ARTWORK.munnar,
       avgRating: 4.9,
       departures: [
         {
@@ -193,8 +192,7 @@ function buildInitialState(): MockState {
       languages: ['en', 'hi', 'fr'],
       priceInr: 950,
       durationMins: 120,
-      coverPhotoUrl:
-        'https://images.unsplash.com/photo-1582510003544-4d00b7f74220?auto=format&fit=crop&w=1000&q=80',
+      coverPhotoUrl: DESTINATION_ARTWORK.trivandrum,
       avgRating: 4.7,
       departures: [
         {

@@ -350,11 +350,11 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
 
   if (!token || (userRole !== 'GUIDE' && userRole !== 'ADMIN')) {
     return (
-      <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-10 text-center space-y-4 max-w-lg mx-auto shadow-[var(--shadow-soft)]">
-        <div className="w-12 h-12 rounded-2xl bg-[var(--go-surface)] text-[var(--primary)] flex items-center justify-center mx-auto">
+      <div className="rounded-3xl ch-glass p-10 text-center space-y-4 max-w-lg mx-auto shadow-[var(--shadow-glass)]">
+        <div className="w-12 h-12 rounded-2xl bg-[rgba(232,116,59,0.16)] border border-[var(--accent)]/40 text-[var(--accent-hover)] flex items-center justify-center mx-auto">
           <Icon name="shield" className="w-6 h-6" />
         </div>
-        <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Guide Boarding Gate</h2>
+        <h2 className="font-display-italic text-xl font-bold text-[var(--text-primary)]">Guide Boarding Gate</h2>
         <p className="text-sm text-[var(--text-muted)]">
           Server-side RBAC restricts QR check-in and guest manifests to authenticated Guide or Admin accounts.
         </p>
@@ -405,8 +405,8 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
         data-testid="f8-offline-bar"
         className={`rounded-3xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
           offlineMode
-            ? 'bg-[var(--watch-surface)] border-[var(--watch-fill)] text-[var(--watch-ink-on-surface)]'
-            : 'bg-[var(--bg-surface-card)] border-[var(--border-soft)] text-[var(--text-primary)]'
+            ? 'bg-[var(--watch-surface)] border-[var(--watch-border)] text-[var(--watch)]'
+            : 'ch-glass border-[var(--border-soft)] text-[var(--text-primary)]'
         }`}
       >
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
@@ -432,7 +432,7 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
       </div>
 
       {syncSummary && (
-        <div data-testid="f8-sync-summary" className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/40 px-4 py-3 text-xs font-bold text-[var(--go-ink-on-surface)]">
+        <div data-testid="f8-sync-summary" className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go-border)] px-4 py-3 text-xs font-bold text-[var(--go)]">
           {syncSummary}
         </div>
       )}
@@ -441,14 +441,14 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
       {alertsSummary && (
         <section
           data-testid="f11-guide-guests-alerted"
-          className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-sm space-y-3"
+          className="rounded-3xl ch-glass p-5 shadow-[var(--shadow-glass)] space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--lagoon-text)]">
+              <p className="text-[10px] font-mono font-bold uppercase tracking-widest text-[var(--accent-hover)]">
                 Arrival Call Blast · {alertsSummary.stopName}
               </p>
-              <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
+              <h3 className="font-display-italic text-base font-bold text-[var(--text-primary)]">
                 Guests Alerted (F11)
               </h3>
             </div>
@@ -462,13 +462,13 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
 
           {alertsSummary.needMoreTimeGuests.length > 0 ? (
             <div className="space-y-2 pt-1">
-              <p className="text-[11px] font-bold text-[var(--watch-ink-on-surface)]">
+              <p className="text-[11px] font-bold text-[var(--watch)]">
                 Guests requesting extra walking time (pressed 2):
               </p>
               {alertsSummary.needMoreTimeGuests.map((guest) => (
                 <div
                   key={guest.callId}
-                  className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
                 >
                   <div>
                     <p className="font-bold text-[var(--text-primary)]">
@@ -507,15 +507,15 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
         </section>
       )}
 
-      <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-5">
+      <section className="rounded-3xl ch-glass p-6 shadow-[var(--shadow-glass)] space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 text-[var(--primary)] flex items-center justify-center">
+            <div className="w-11 h-11 rounded-2xl bg-[rgba(232,116,59,0.16)] border border-[var(--accent)]/40 text-[var(--accent-hover)] flex items-center justify-center">
               <Icon name="qr" className="w-5 h-5" />
             </div>
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--lagoon-text)]">Guide Boarding Gate</p>
-              <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Camera &amp; Manual QR Check-In</h2>
+              <p className="text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--accent-hover)]">Guide Boarding Gate</p>
+              <h2 className="font-display-italic text-xl font-bold text-[var(--text-primary)]">Camera &amp; Manual QR Check-In</h2>
             </div>
           </div>
 
@@ -546,7 +546,7 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
             value={selectedDepId}
             onChange={(e) => setSelectedDepId(e.target.value)}
             disabled={departures.length === 0}
-            className="md:col-span-5 min-h-[44px] rounded-2xl border border-[var(--border-strong)] px-3.5 py-2.5 text-sm font-medium bg-[var(--bg-surface-subtle)] text-[var(--text-primary)] disabled:opacity-70"
+            className="md:col-span-5 min-h-[44px] rounded-2xl border border-[var(--border-strong)] px-3.5 py-2.5 text-sm font-medium bg-[var(--bg-raised)] text-[var(--text-primary)] disabled:opacity-70"
           >
             {departures.length === 0 ? (
               <option value="">Sign in as Guide or Admin to load departures</option>
@@ -564,7 +564,7 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
             value={qrInput}
             onChange={(e) => setQrInput(e.target.value)}
             placeholder="Scan camera QR or paste token manually..."
-            className="md:col-span-7 min-h-[44px] rounded-2xl border border-[var(--border-strong)] px-4 py-2.5 text-sm font-mono bg-[var(--bg-surface-card)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]"
+            className="md:col-span-7 min-h-[44px] rounded-2xl border border-[var(--border-strong)] px-4 py-2.5 text-sm font-mono bg-[var(--bg-raised)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
           />
         </div>
 
@@ -629,13 +629,13 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
         </div>
 
         {cameraMsg && (
-          <p className="text-xs font-medium text-[var(--watch-ink-on-surface)] bg-[var(--watch-surface)] border border-[var(--watch-fill)]/40 rounded-xl px-3.5 py-2.5">
+          <p className="text-xs font-medium text-[var(--watch)] bg-[var(--watch-surface)] border border-[var(--watch-border)] rounded-xl px-3.5 py-2.5">
             {cameraMsg}
           </p>
         )}
 
         {cameraOpen && (
-          <div className="rounded-2xl overflow-hidden border-2 border-[var(--primary)] bg-black max-w-sm">
+          <div className="rounded-2xl overflow-hidden border-2 border-[var(--accent)] bg-[var(--bg-base)] max-w-sm">
             <video ref={videoRef} className="w-full h-56 object-cover" muted playsInline />
           </div>
         )}
@@ -648,10 +648,10 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
             role="status"
             className={`rounded-2xl border-2 p-4 flex items-center justify-between gap-4 ${
               outcomeMeta.tone === 'emerald'
-                ? 'bg-[var(--go-surface)] border-[var(--go)] text-[var(--go-ink-on-surface)]'
+                ? 'bg-[var(--go-surface)] border-[var(--go)] text-[var(--go)]'
                 : outcomeMeta.tone === 'amber'
-                  ? 'bg-[var(--watch-surface)] border-[var(--watch-fill)] text-[var(--watch-ink-on-surface)]'
-                  : 'bg-[var(--danger-surface)] border-[var(--danger-graphic)] text-[var(--danger-ink-on-surface)]'
+                  ? 'bg-[var(--watch-surface)] border-[var(--watch)] text-[var(--watch)]'
+                  : 'bg-[var(--risk-surface)] border-[var(--risk)] text-[var(--risk)]'
             }`}
           >
             <div className="flex items-center gap-3">
@@ -686,10 +686,10 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
       ) : !selectedDep ? (
         <EmptyState title="No assigned departures" subtitle="Seed demo data or switch to Admin." />
       ) : (
-        <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-4">
+        <section className="rounded-3xl ch-glass p-6 shadow-[var(--shadow-glass)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Manifest · {selectedDep.tour_title}</h3>
+              <h3 className="font-display-italic text-lg font-bold text-[var(--text-primary)]">Manifest · {selectedDep.tour_title}</h3>
               <p className="text-xs text-[var(--text-muted)] mt-0.5">
                 {selectedDep.pickup_point_name} · Status: <strong>{selectedDep.status}</strong> · Guide Arrived:{' '}
                 {selectedDep.guide_arrived_at ? new Date(selectedDep.guide_arrived_at).toLocaleTimeString() : 'Pending'}
@@ -710,10 +710,10 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
                 return (
                   <div
                     key={m.booking_id}
-                    className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-surface-subtle)] p-4 flex items-center justify-between gap-3"
+                    className="rounded-2xl border border-[var(--border-soft)] bg-[var(--bg-raised)] p-4 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] text-xs font-extrabold flex items-center justify-center">
+                      <div className="w-9 h-9 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] text-xs font-extrabold flex items-center justify-center">
                         {m.guest_name
                           .split(' ')
                           .map((p) => p[0])

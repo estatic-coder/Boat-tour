@@ -266,15 +266,15 @@ export const Button: React.FC<
   }
 > = ({ variant = 'primary', size = 'md', loading = false, disabled, className = '', children, ...rest }) => {
   const base =
-    'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 font-bold rounded-2xl ke-ease focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--primary)] disabled:opacity-50 disabled:cursor-not-allowed';
+    'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 font-bold rounded-2xl ch-ease focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-base)] focus-visible:ring-[var(--accent)] disabled:opacity-50 disabled:cursor-not-allowed';
   const variants: Record<string, string> = {
-    primary: 'bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-ink)] shadow-sm',
-    secondary: 'bg-[var(--text-primary)] hover:opacity-90 text-[var(--bg-canvas)] shadow-sm',
+    primary: 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] ch-glow-pulse',
+    secondary: 'ch-glass hover:border-[var(--border-strong)] text-[var(--text-primary)]',
     outline:
-      'border border-[var(--border-strong)] bg-[var(--bg-surface-card)] hover:bg-[var(--bg-surface-warm)] text-[var(--text-primary)]',
-    danger: 'bg-[var(--danger-btn)] hover:opacity-90 text-[var(--danger-btn-ink)] shadow-sm',
-    ghost: 'bg-transparent hover:bg-[var(--bg-surface-warm)] text-[var(--text-primary)]',
-    accent: 'bg-[var(--accent)] hover:opacity-90 text-[var(--accent-ink)] shadow-sm',
+      'border border-[var(--border-strong)] bg-[var(--bg-raised)] hover:bg-[var(--bg-glass)] text-[var(--text-primary)]',
+    danger: 'bg-[var(--risk)] hover:opacity-90 text-[var(--accent-ink)]',
+    ghost: 'bg-transparent hover:bg-[var(--bg-glass)] text-[var(--text-primary)]',
+    accent: 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-ink)] shadow-[var(--shadow-glow)]',
   };
   const sizes: Record<string, string> = {
     sm: 'px-3.5 py-2 min-h-[44px] text-xs',
@@ -299,7 +299,7 @@ export const Button: React.FC<
 export const Card: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className = '', children, ...rest }) => (
   <div
     {...rest}
-    className={`rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] shadow-[var(--shadow-soft)] ${className}`}
+    className={`rounded-3xl ch-glass shadow-[var(--shadow-glass)] ${className}`}
   >
     {children}
   </div>
@@ -311,17 +311,17 @@ export const StatusChip: React.FC<{
   pulse?: boolean;
 }> = ({ label, tone = 'slate', pulse = false }) => {
   const styles: Record<string, string> = {
-    emerald: 'bg-[var(--go-surface)] text-[var(--go-ink-on-surface)] border-[var(--go)]/30',
-    amber: 'bg-[var(--watch-surface)] text-[var(--watch-ink-on-surface)] border-[var(--watch-fill)]/40',
-    rose: 'bg-[var(--danger-surface)] text-[var(--danger-ink-on-surface)] border-[var(--danger-graphic)]/40',
-    sky: 'bg-[var(--bg-surface-warm)] text-[var(--lagoon-text)] border-[var(--lagoon-accent)]/30',
-    slate: 'bg-[var(--bg-surface-warm)] text-[var(--text-primary)] border-[var(--border-soft)]',
+    emerald: 'bg-[var(--go-surface)] text-[var(--go)] border-[var(--go-border)]',
+    amber: 'bg-[var(--watch-surface)] text-[var(--watch)] border-[var(--watch-border)]',
+    rose: 'bg-[var(--risk-surface)] text-[var(--risk)] border-[var(--risk-border)]',
+    sky: 'bg-[var(--info-surface)] text-[var(--info)] border-[var(--info-border)]',
+    slate: 'bg-[var(--bg-glass)] text-[var(--text-secondary)] border-[var(--border-soft)]',
   };
   const dotStyles: Record<string, string> = {
     emerald: 'bg-[var(--go)]',
-    amber: 'bg-[var(--watch-fill)]',
-    rose: 'bg-[var(--danger-graphic)]',
-    sky: 'bg-[var(--lagoon-accent)]',
+    amber: 'bg-[var(--watch)]',
+    rose: 'bg-[var(--risk)]',
+    sky: 'bg-[var(--info)]',
     slate: 'bg-[var(--text-muted)]',
   };
   return (
@@ -376,9 +376,9 @@ export const SimulationBadge: React.FC<{ mode: 'GEMINI' | 'SIMULATION'; modelNam
     return (
       <span
         data-testid="ai-mode-badge"
-        className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-[var(--watch-surface)] text-[var(--watch-ink-on-surface)] border border-[var(--watch-fill)]/50 shadow-sm"
+        className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-[var(--watch-surface)] text-[var(--watch)] border border-[var(--watch-border)]"
       >
-        <span className="h-2 w-2 rounded-full bg-[var(--watch-fill)]" />
+        <span className="h-2 w-2 rounded-full bg-[var(--watch)]" />
         {label ?? `SIMULATION${modelName ? ` · ${modelName}` : ''}`}
       </span>
     );
@@ -386,7 +386,7 @@ export const SimulationBadge: React.FC<{ mode: 'GEMINI' | 'SIMULATION'; modelNam
   return (
     <span
       data-testid="ai-mode-badge"
-      className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-[var(--go-surface)] text-[var(--go-ink-on-surface)] border border-[var(--go)]/40 shadow-sm"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-1 rounded-full text-xs font-bold bg-[var(--go-surface)] text-[var(--go)] border border-[var(--go-border)]"
     >
       <Icon name="sparkles" className="w-3.5 h-3.5" />
       GEMINI LIVE {modelName ? `· ${modelName}` : ''}
@@ -407,12 +407,12 @@ export const StatusStepper: React.FC<{
         return (
           <li key={step.key} className="flex items-center gap-2.5 flex-1">
             <span
-              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 border ke-ease ${
+              className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold shrink-0 border ch-ease ${
                 current
-                  ? 'bg-[var(--primary)] text-[var(--primary-ink)] border-[var(--primary)] ring-4 ring-[var(--lagoon-accent)]/20'
+                  ? 'bg-[var(--accent)] text-[var(--accent-ink)] border-[var(--accent)] ring-4 ring-[var(--glow)]'
                   : done
-                    ? 'bg-[var(--go-btn)] text-[var(--go-btn-ink)] border-[var(--go-btn)]'
-                    : 'bg-[var(--bg-surface-warm)] text-[var(--text-muted)] border-[var(--border-strong)]'
+                    ? 'bg-[var(--go-surface)] text-[var(--go)] border-[var(--go-border)]'
+                    : 'bg-[var(--bg-raised)] text-[var(--text-muted)] border-[var(--border-strong)]'
               }`}
             >
               {done ? '✓' : idx + 1}
@@ -454,16 +454,16 @@ export const Modal: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-[var(--bg-surface-card)] border border-[var(--border-soft)] rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-6 shadow-[var(--shadow-elevated)] space-y-4 max-h-[90vh] overflow-y-auto">
+      <div className="bg-[var(--bg-raised)] border border-[var(--border-strong)] rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-6 shadow-[var(--shadow-glass)] space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">{title}</h2>
-            {subtitle && <p className="text-xs text-[var(--text-muted)] mt-0.5">{subtitle}</p>}
+            {subtitle && <p className="text-xs text-[var(--text-secondary)] mt-0.5">{subtitle}</p>}
           </div>
           <Button variant="ghost" size="sm" onClick={onClose} aria-label="Close modal">
             Close
@@ -484,26 +484,26 @@ export interface ToastItem {
 
 export const Toast: React.FC<{ item: ToastItem; onDismiss: (id: string) => void }> = ({ item, onDismiss }) => {
   const toneStyles: Record<string, string> = {
-    info: 'bg-slate-900 text-white border-slate-700',
-    success: 'bg-emerald-900 text-white border-emerald-700',
-    warning: 'bg-amber-100 text-amber-950 border-amber-300',
-    error: 'bg-rose-900 text-white border-rose-700',
+    info: 'ch-glass-strong text-[var(--info)] border-[var(--info-border)]',
+    success: 'ch-glass-strong text-[var(--go)] border-[var(--go-border)]',
+    warning: 'ch-glass-strong text-[var(--watch)] border-[var(--watch-border)]',
+    error: 'ch-glass-strong text-[var(--risk)] border-[var(--risk-border)]',
   };
   return (
     <div
       role="status"
-      className={`rounded-2xl border px-4 py-3 shadow-xl flex items-start justify-between gap-3 max-w-sm ${
+      className={`rounded-2xl border px-4 py-3 shadow-[var(--shadow-glass)] flex items-start justify-between gap-3 max-w-sm ${
         toneStyles[item.tone ?? 'info']
       }`}
     >
       <div>
         <p className="text-xs font-extrabold">{item.title}</p>
-        {item.body && <p className="text-[11px] opacity-90 mt-0.5">{item.body}</p>}
+        {item.body && <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">{item.body}</p>}
       </div>
       <button
         type="button"
         onClick={() => onDismiss(item.id)}
-        className="text-[11px] font-bold opacity-80 hover:opacity-100"
+        className="text-[11px] font-bold text-[var(--text-muted)] hover:text-[var(--text-primary)]"
       >
         ✕
       </button>
@@ -526,7 +526,7 @@ export const ToastStack: React.FC<{ items: ToastItem[]; onDismiss: (id: string) 
 };
 
 export const Skeleton: React.FC<{ className?: string }> = ({ className = 'h-32 w-full' }) => (
-  <div className={`rounded-3xl ke-shimmer border border-[var(--border-soft)] ${className}`} aria-hidden="true" />
+  <div className={`rounded-3xl ch-shimmer border border-[var(--border-soft)] ${className}`} aria-hidden="true" />
 );
 
 export const BottomSheet: React.FC<{
@@ -558,19 +558,19 @@ export const BottomSheet: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         style={{ transform: dragOffset > 0 ? `translateY(${dragOffset}px)` : undefined }}
-        className={`w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] shadow-[var(--shadow-elevated)] ke-ease overflow-hidden flex flex-col ${
+        className={`w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl bg-[var(--bg-raised)] border border-[var(--border-strong)] shadow-[var(--shadow-glass)] ch-ease overflow-hidden flex flex-col ${
           snap === 'expanded' ? 'max-h-[92vh]' : 'max-h-[76vh]'
         }`}
       >
         <div
-          className="px-5 pt-2.5 pb-3 border-b border-[var(--border-soft)] bg-[var(--bg-glass)] backdrop-blur-md cursor-grab active:cursor-grabbing select-none"
+          className="px-5 pt-2.5 pb-3 border-b border-[var(--border-soft)] ch-glass cursor-grab active:cursor-grabbing select-none"
           onPointerDown={(e) => {
             dragStartY.current = e.clientY;
           }}
@@ -635,10 +635,10 @@ export const LanguagePicker: React.FC<{
           key={o.key || 'all'}
           type="button"
           onClick={() => onChange(o.key)}
-          className={`px-3.5 py-2 min-h-[44px] rounded-2xl text-xs font-bold ke-ease focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
+          className={`px-3.5 py-2 min-h-[44px] rounded-2xl text-xs font-bold leading-relaxed ch-ease focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
             value === o.key
-              ? 'bg-[var(--primary)] text-[var(--primary-ink)] shadow-sm'
-              : 'bg-[var(--bg-surface-warm)] text-[var(--text-primary)] hover:opacity-85 border border-[var(--border-soft)]'
+              ? 'bg-[var(--accent)] text-[var(--accent-ink)] shadow-[var(--shadow-glow)]'
+              : 'ch-glass text-[var(--text-primary)] hover:border-[var(--border-strong)]'
           }`}
         >
           {compact ? o.shortLabel : o.label}
@@ -658,12 +658,6 @@ export const TourCard: React.FC<{
   onJoinWaitlist?: (tour: TourSummary, dep: DepartureSummary) => void;
 }> = ({ tour, healthScore, healthVerdict, onInspectReviews, onOpenPickup, onBookDeparture, onJoinWaitlist }) => {
   const [imgBroken, setImgBroken] = useState(false);
-  const fallbackBg =
-    tour.category === 'BOAT'
-      ? 'from-[#073B3A] via-[#0B4F5C] to-[#1B8A8F]'
-      : tour.category === 'HIKE'
-        ? 'from-[#143628] via-[#2E7D4F] to-[#1B8A8F]'
-        : 'from-[#3B2618] via-[#8D5B10] to-[#B7791F]';
   const fallbackIcon = tour.category === 'BOAT' ? 'boat' : tour.category === 'HIKE' ? 'mountain' : 'walk';
 
   const totalCapacity = Math.max(
@@ -676,11 +670,11 @@ export const TourCard: React.FC<{
   return (
     <article
       data-testid={`tour-card-${tour.slug}`}
-      className="group rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] shadow-[var(--shadow-soft)] hover:shadow-[var(--shadow-elevated)] hover:-translate-y-0.5 ke-ease overflow-hidden flex flex-col"
+      className="group rounded-3xl ch-glass shadow-[var(--shadow-glass)] hover:border-[var(--accent)] hover:shadow-[var(--shadow-glow)] hover:-translate-y-0.5 ch-ease overflow-hidden flex flex-col"
     >
       <div
-        style={{ viewTransitionName: `tour-hero-${tour.slug}` }}
-        className={`relative h-52 bg-gradient-to-br ${fallbackBg} overflow-hidden`}
+        style={{ viewTransitionName: `tour-hero-${tour.slug}`, background: 'var(--ember-gradient)' }}
+        className="relative h-52 overflow-hidden"
       >
         {tour.coverPhotoUrl && !imgBroken ? (
           <img
@@ -688,16 +682,19 @@ export const TourCard: React.FC<{
             alt={tour.title}
             loading="lazy"
             onError={() => setImgBroken(true)}
-            className="w-full h-full object-cover group-hover:scale-105 ke-ease"
+            className="w-full h-full object-cover group-hover:scale-105 ch-ease"
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center opacity-25 text-white">
+          <div className="w-full h-full flex items-center justify-center opacity-35 text-[var(--accent-ink)]">
             <Icon name={fallbackIcon} className="w-24 h-24" />
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#12202B]/85 via-[#12202B]/25 to-transparent" />
+        <div
+          className="absolute inset-0"
+          style={{ background: 'linear-gradient(180deg, rgba(11,8,7,0.12) 0%, rgba(11,8,7,0.88) 100%)' }}
+        />
         <div className="absolute top-3.5 left-3.5 flex flex-wrap gap-2">
-          <span className="px-2.5 py-1 rounded-full bg-[#FBF7F0]/95 text-[11px] font-bold text-[#12202B] shadow-sm">
+          <span className="px-2.5 py-1 rounded-full ch-glass-strong text-[11px] font-bold text-[var(--text-primary)]">
             {tour.category.replace('_', ' ')}
           </span>
           {typeof healthScore === 'number' && (
@@ -705,14 +702,14 @@ export const TourCard: React.FC<{
           )}
         </div>
         <div className="absolute top-3.5 right-3.5">
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#12202B]/90 text-[11px] font-bold text-[#F2A93B]">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full ch-glass-strong text-[11px] font-bold text-[var(--watch)]">
             <Icon name="star" className="w-3 h-3" />
             {tour.avgRating}
           </span>
         </div>
-        <div className="absolute bottom-3.5 left-4 right-4 text-white">
-          <p className="text-[11px] font-semibold text-[#F1E8D8] flex items-center gap-1">
-            <Icon name="pin" className="w-3 h-3" />
+        <div className="absolute bottom-3.5 left-4 right-4 text-[var(--text-primary)]">
+          <p className="text-[11px] font-semibold text-[var(--text-secondary)] flex items-center gap-1">
+            <Icon name="pin" className="w-3 h-3 text-[var(--accent-hover)]" />
             {tour.locationName}
           </p>
           <h3 className="font-display text-xl font-bold leading-snug mt-0.5 line-clamp-2">{tour.title}</h3>
@@ -721,19 +718,18 @@ export const TourCard: React.FC<{
 
       <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
         <div className="space-y-2.5">
-          <p className="text-xs text-[var(--text-muted)] line-clamp-2 leading-relaxed">{tour.description}</p>
+          <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">{tour.description}</p>
 
-          {/* Seat capacity meter */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-[11px] font-semibold">
               <span className="text-[var(--text-muted)]">Today&apos;s seat availability</span>
-              <span className={totalSeatsLeft <= 3 ? 'text-[var(--danger)] font-bold' : 'text-[var(--go)] font-bold'}>
+              <span className={totalSeatsLeft <= 3 ? 'text-[var(--risk)] font-bold' : 'text-[var(--go)] font-bold'}>
                 {totalSeatsLeft} seat(s) left
               </span>
             </div>
-            <div className="h-1.5 w-full rounded-full bg-[var(--bg-surface-warm)] overflow-hidden">
+            <div className="h-1.5 w-full rounded-full bg-[var(--bg-raised)] border border-[var(--border-soft)] overflow-hidden">
               <div
-                className={`h-full rounded-full ke-ease ${totalSeatsLeft <= 3 ? 'bg-[var(--danger-graphic)]' : 'bg-[var(--lagoon-accent)]'}`}
+                className={`h-full rounded-full ch-ease ${totalSeatsLeft <= 3 ? 'bg-[var(--risk)]' : 'bg-[var(--accent)]'}`}
                 style={{ width: `${Math.max(8, fillPct)}%` }}
               />
             </div>
@@ -741,7 +737,7 @@ export const TourCard: React.FC<{
 
           <div className="flex items-center justify-between text-xs pt-1 gap-2">
             <span className="inline-flex items-center gap-1 text-[var(--text-muted)] font-medium min-w-0 truncate">
-              <Icon name="clock" className="w-3.5 h-3.5 text-[var(--lagoon-text)] shrink-0" />
+              <Icon name="clock" className="w-3.5 h-3.5 text-[var(--accent-hover)] shrink-0" />
               <span className="truncate">
                 {tour.durationMins} mins · {tour.pickupPointName}
               </span>
@@ -750,7 +746,7 @@ export const TourCard: React.FC<{
               <button
                 type="button"
                 onClick={() => onInspectReviews(tour.id)}
-                className="min-h-[44px] px-2 text-[var(--lagoon-text)] font-bold hover:underline shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded-xl"
+                className="min-h-[44px] px-2 text-[var(--accent-hover)] font-bold hover:underline shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-xl"
               >
                 Details &amp; 48h Weather
               </button>
@@ -764,7 +760,7 @@ export const TourCard: React.FC<{
               <span className="font-display text-2xl font-bold text-[var(--text-primary)]">₹{tour.priceInr}</span>
               <span className="text-xs text-[var(--text-muted)] ml-1">/ guest</span>
             </div>
-            <span className="text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+            <span className="text-[11px] font-mono text-[var(--text-muted)] uppercase tracking-wider">
               {tour.departures.length} departure(s)
             </span>
           </div>
@@ -773,14 +769,14 @@ export const TourCard: React.FC<{
             {tour.departures.map((dep) => (
               <div
                 key={dep.id}
-                className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3 flex items-center justify-between gap-2 text-xs"
+                className="rounded-2xl bg-[var(--bg-raised)] border border-[var(--border-soft)] p-3 flex items-center justify-between gap-2 text-xs"
               >
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-bold text-[var(--text-primary)]">
                       {new Date(dep.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
-                    <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface-card)] border border-[var(--border-soft)] text-[10px] font-bold text-[var(--text-primary)]">
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--bg-glass)] border border-[var(--border-soft)] text-[10px] font-bold text-[var(--text-secondary)]">
                       {dep.language.toUpperCase()}
                     </span>
                     <SeatBadge seatsRemaining={dep.seatsRemaining} status={dep.status} />
@@ -794,7 +790,7 @@ export const TourCard: React.FC<{
                       type="button"
                       onClick={() => onOpenPickup(dep.id)}
                       aria-label={`Open live pickup map for ${tour.title}`}
-                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface-card)] hover:bg-[var(--bg-surface-warm)] text-[var(--text-primary)] ke-ease focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[var(--border-strong)] ch-glass hover:border-[var(--accent)] text-[var(--text-primary)] ch-ease focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                     >
                       <Icon name="bus" className="w-4 h-4" />
                     </button>
@@ -841,7 +837,7 @@ export const BoardingPassTicket: React.FC<{
     void QRCode.toDataURL(ticket.qrPayload, {
       width: 240,
       margin: 1,
-      color: { dark: '#0B4F5C', light: '#FFFFFF' },
+      color: { dark: '#1A0D06', light: '#FFFFFF' },
     })
       .then(setSvgDataUrl)
       .catch(() => undefined);
@@ -857,38 +853,38 @@ export const BoardingPassTicket: React.FC<{
   return (
     <div
       data-testid="qr-ticket-card"
-      className="ke-ticket-drop bg-[var(--bg-surface-card)] rounded-3xl border border-[var(--border-soft)] shadow-[var(--shadow-elevated)] overflow-hidden max-w-md w-full"
+      className="ch-ticket-drop ch-glass rounded-3xl shadow-[var(--shadow-glass)] overflow-hidden max-w-md w-full"
     >
-      <div className="bg-gradient-to-br from-[#0B4F5C] via-[#0F6D72] to-[#1B8A8F] text-white px-6 py-5">
+      <div className="px-6 py-5 bg-[var(--bg-raised)] border-b border-[var(--border-soft)]" style={{ backgroundImage: 'var(--ember-radial)' }}>
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-[#F1E8D8] text-[11px] font-bold uppercase tracking-widest">
+          <div className="flex items-center gap-2 text-[var(--accent-hover)] text-[11px] font-bold uppercase tracking-widest">
             <Icon name="qr" className="w-3.5 h-3.5" />
             <span>Boarding Pass · Offline Ready</span>
           </div>
           <StatusChip label={ticket.status} tone={tone} pulse={ticket.status === 'ACTIVE'} />
         </div>
-        <h3 className="font-display text-xl font-bold leading-snug mt-2 tracking-tight">
+        <h3 className="font-display text-xl font-bold leading-snug mt-2 tracking-tight text-[var(--text-primary)]">
           {tourTitle ?? 'Confirmed Kerala Excursion'}
         </h3>
       </div>
 
-      <div className="relative bg-[var(--bg-surface-card)] px-6 pt-5 pb-2">
-        <div className="absolute -left-3 -top-3 w-6 h-6 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-soft)]" />
-        <div className="absolute -right-3 -top-3 w-6 h-6 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-soft)]" />
-        <div className="border-t-2 border-dashed border-[var(--border-soft)] -mt-5 mb-5" />
+      <div className="relative bg-[var(--bg-raised)] px-6 pt-5 pb-2">
+        <div className="absolute -left-3 -top-3 w-6 h-6 rounded-full bg-[var(--bg-base)] border border-[var(--border-soft)]" />
+        <div className="absolute -right-3 -top-3 w-6 h-6 rounded-full bg-[var(--bg-base)] border border-[var(--border-soft)]" />
+        <div className="border-t-2 border-dashed border-[var(--accent)]/60 -mt-5 mb-5" />
 
         <div className="flex flex-col items-center gap-4">
           <div
-            className={`p-4 rounded-2xl border ke-ease ${
+            className={`p-4 rounded-2xl border ch-ease bg-white ${
               brighten
-                ? 'bg-white border-[#1B8A8F] ring-4 ring-[#F2A93B]/35 brightness-110 contrast-125 shadow-lg'
-                : 'bg-[#FBF7F0] border-[var(--border-soft)]'
+                ? 'border-[var(--accent)] ring-4 ring-[var(--glow)] brightness-110 contrast-125 shadow-[var(--shadow-glow)]'
+                : 'border-[var(--border-strong)]'
             }`}
           >
             {svgDataUrl ? (
               <img src={svgDataUrl} alt="Boarding QR Code" className="w-48 h-48 rounded-lg" />
             ) : (
-              <div className="w-48 h-48 flex items-center justify-center text-xs text-[#4A5B68]">
+              <div className="w-48 h-48 flex items-center justify-center text-xs text-[var(--accent-ink)]">
                 Generating QR...
               </div>
             )}
@@ -899,14 +895,14 @@ export const BoardingPassTicket: React.FC<{
               type="button"
               aria-pressed={brighten}
               onClick={() => setBrighten((b) => !b)}
-              className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-[var(--bg-surface-warm)] text-[var(--text-primary)] border border-[var(--border-soft)] text-xs font-bold inline-flex items-center gap-1.5"
+              className="min-h-[44px] px-3.5 py-2 rounded-2xl ch-glass text-[var(--text-primary)] text-xs font-bold inline-flex items-center gap-1.5"
             >
-              <Icon name="sun" className="w-3.5 h-3.5 text-[var(--watch-text)]" />
+              <Icon name="sun" className="w-3.5 h-3.5 text-[var(--watch)]" />
               {brighten ? 'Screen Boosted for Scanner' : 'Brighten Pass for Scanner'}
             </button>
           </div>
 
-          <div className="w-full grid grid-cols-2 gap-3 bg-[var(--bg-surface-subtle)] rounded-2xl p-4 border border-[var(--border-soft)] text-xs">
+          <div className="w-full grid grid-cols-2 gap-3 ch-glass rounded-2xl p-4 text-xs">
             <div>
               <p className="text-[var(--text-muted)] uppercase tracking-wider text-[10px] font-bold">Pickup Point</p>
               <p className="font-semibold text-[var(--text-primary)] mt-0.5 leading-snug">
@@ -931,27 +927,27 @@ export const BoardingPassTicket: React.FC<{
             </div>
           </div>
 
-          <div className="w-full rounded-xl bg-[#12202B] text-[#F1E8D8] p-3 text-[11px] font-mono">
+          <div className="w-full rounded-xl bg-[var(--bg-base)] border border-[var(--border-soft)] text-[var(--text-secondary)] p-3 text-[11px] font-mono">
             <div className="flex items-center justify-between mb-1.5 gap-2">
-              <span className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[#F2A93B] flex items-center gap-1">
+              <span className="font-sans text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-hover)] flex items-center gap-1">
                 <Icon name="shield" className="w-3 h-3" />
                 Signed QR · Zero PII
               </span>
               <button
                 type="button"
                 onClick={copyToken}
-                className="font-sans text-[11px] font-semibold text-white bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg ke-ease"
+                className="font-sans text-[11px] font-semibold text-[var(--text-primary)] ch-glass hover:border-[var(--border-strong)] px-3 py-1.5 rounded-lg ch-ease"
               >
                 {copied ? 'Copied!' : 'Copy token'}
               </button>
             </div>
-            <p className="break-all text-[10px] text-[#F1E8D8]/85 leading-relaxed">{ticket.qrPayload}</p>
+            <p className="break-all text-[10px] text-[var(--text-muted)] leading-relaxed">{ticket.qrPayload}</p>
           </div>
         </div>
       </div>
 
       {(onTrackPickup || onSharePickup) && (
-        <div className="px-6 pb-6 pt-3 flex flex-col sm:flex-row gap-2.5">
+        <div className="px-6 pb-6 pt-3 bg-[var(--bg-raised)] flex flex-col sm:flex-row gap-2.5">
           {onTrackPickup && (
             <Button className="w-full" onClick={onTrackPickup}>
               <Icon name="bus" className="w-4 h-4" />
@@ -981,35 +977,38 @@ export const WeatherSkyCard: React.FC<{
   healthScore?: number;
   outlook?: Array<{ timeLabel: string; condition: string; rainMm: number; score?: number }>;
 }> = ({ scenario = 'CLEAR', title, summary, healthScore, outlook }) => {
-  const sky =
+  const accentTint =
     scenario === 'CLEAR'
-      ? 'from-[#0B4F5C] via-[#1B8A8F] to-[#2E7D4F]'
+      ? 'border-[var(--go-border)]'
       : scenario === 'RAIN'
-        ? 'from-[#12202B] via-[#1D3549] to-[#4A5B68]'
+        ? 'border-[var(--info-border)]'
         : scenario === 'HIGH_WIND'
-          ? 'from-[#12202B] via-[#5E3B06] to-[#B7791F]'
-          : 'from-[#12202B] via-[#7A210D] to-[#D9583B]';
+          ? 'border-[var(--watch-border)]'
+          : 'border-[var(--risk-border)]';
   return (
-    <div className={`rounded-3xl bg-gradient-to-br ${sky} text-white p-5 space-y-4 shadow-[var(--shadow-soft)]`}>
+    <div
+      className={`rounded-3xl bg-[var(--bg-raised)] border ${accentTint} p-5 space-y-4 shadow-[var(--shadow-glass)]`}
+      style={{ backgroundImage: 'var(--ember-radial)' }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-[#F2A93B]">Monsoon &amp; Backwater Outlook</p>
-          <h3 className="font-display text-lg font-bold mt-0.5">{title}</h3>
+          <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--accent-hover)]">Monsoon &amp; Backwater Outlook</p>
+          <h3 className="font-display text-lg font-bold mt-0.5 text-[var(--text-primary)]">{title}</h3>
         </div>
         {typeof healthScore === 'number' && (
-          <span className="px-3 py-1 rounded-full bg-[#FBF7F0] text-[#12202B] text-xs font-extrabold">
+          <span className="px-3 py-1 rounded-full ch-glass-strong border border-[var(--border-strong)] text-[var(--text-primary)] text-xs font-extrabold">
             Health {healthScore}/100
           </span>
         )}
       </div>
-      <p className="text-xs text-[#F1E8D8] leading-relaxed">{summary}</p>
+      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{summary}</p>
       {outlook && outlook.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {outlook.map((slot) => (
-            <div key={slot.timeLabel} className="shrink-0 rounded-2xl bg-black/25 px-3 py-2 text-xs min-w-[96px]">
-              <p className="font-bold text-[#F2A93B]">{slot.timeLabel}</p>
-              <p className="text-[11px] text-white mt-0.5">{slot.condition}</p>
-              <p className="text-[10px] text-[#F1E8D8] font-mono mt-0.5">{slot.rainMm} mm/h</p>
+            <div key={slot.timeLabel} className="shrink-0 rounded-2xl ch-glass px-3 py-2 text-xs min-w-[96px]">
+              <p className="font-bold text-[var(--accent-hover)]">{slot.timeLabel}</p>
+              <p className="text-[11px] text-[var(--text-primary)] mt-0.5">{slot.condition}</p>
+              <p className="text-[10px] text-[var(--text-muted)] font-mono mt-0.5">{slot.rainMm} mm/h</p>
             </div>
           ))}
         </div>
@@ -1025,7 +1024,7 @@ export const RecoveryStat: React.FC<{ label: string; value: string; caption?: st
   tone = 'go',
 }) => {
   const accentBar =
-    tone === 'go' ? 'bg-[var(--go)]' : tone === 'accent' ? 'bg-[var(--accent)]' : 'bg-[var(--lagoon-accent)]';
+    tone === 'go' ? 'bg-[var(--go)]' : tone === 'accent' ? 'bg-[var(--accent)]' : 'bg-[var(--info)]';
   return (
     <Card className="p-4 space-y-1.5">
       <div className={`w-8 h-1 rounded-full ${accentBar}`} />
@@ -1059,7 +1058,7 @@ export const DecisionReceipt: React.FC<{
         )}
       </div>
     </div>
-    <p className="text-xs text-[var(--text-primary)] bg-[var(--bg-surface-subtle)] rounded-2xl p-3 border border-[var(--border-soft)]">
+    <p className="text-xs text-[var(--text-secondary)] bg-[var(--bg-raised)] rounded-2xl p-3 border border-[var(--border-soft)]">
       {rationale}
     </p>
     {hash && (
@@ -1129,14 +1128,14 @@ export const MapFallback: React.FC<{
   return (
     <div
       data-testid="pickup-fallback-card"
-      className="rounded-3xl border-2 border-dashed border-[var(--watch-fill)] bg-[var(--bg-surface-card)] p-6 space-y-4 h-full"
+      className="rounded-3xl border-2 border-dashed border-[var(--watch-border)] ch-glass p-6 space-y-4 h-full"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
             Coordinate &amp; Waterway Fallback View
           </h3>
-          <p className="text-xs text-[var(--text-muted)]">
+          <p className="text-xs text-[var(--text-secondary)]">
             Map tiles unavailable — curved route SVG, coordinates &amp; live status remain active.
           </p>
         </div>
@@ -1146,8 +1145,11 @@ export const MapFallback: React.FC<{
         </div>
       </div>
 
-      {/* Water-toned SVG route & boat replay (F10 offline tile parity) */}
-      <div className="rounded-2xl overflow-hidden border border-[#1B8A8F]/40 bg-gradient-to-br from-[#073640] to-[#0B4F5C] p-3">
+      {/* Deep-water fallback route & copper boat replay (F10 offline tile parity) */}
+      <div
+        className="rounded-2xl overflow-hidden border border-[var(--water-foam)]/25 p-3"
+        style={{ background: 'linear-gradient(135deg, var(--water-deep) 0%, var(--water-mid) 100%)' }}
+      >
         <svg
           data-testid="map-fallback-svg"
           viewBox="0 0 400 220"
@@ -1155,20 +1157,25 @@ export const MapFallback: React.FC<{
           aria-label="Fallback waterway route map"
           className="w-full h-48"
         >
-          <path d={fullPathStr} fill="none" stroke="#99D3D6" strokeOpacity="0.45" strokeWidth="5" strokeDasharray="6 6" />
-          <path d={travelledPathStr} fill="none" stroke="#F2A93B" strokeWidth="5" strokeLinecap="round" />
+          <path d={fullPathStr} fill="none" stroke="var(--water-foam)" strokeOpacity="0.38" strokeWidth="5" strokeDasharray="6 6" />
+          <path d={travelledPathStr} fill="none" stroke="var(--accent)" strokeWidth="5" strokeLinecap="round" />
           {(stops ?? []).map((stop, idx) => {
             const p = project(stop.lng, stop.lat);
             return (
               <g key={stop.id} transform={`translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`}>
-                <circle r="7" fill={stop.completed ? '#2E7D4F' : '#FBF7F0'} stroke="#0B4F5C" strokeWidth="2.5" />
+                <circle
+                  r="7"
+                  fill={stop.completed ? 'var(--go)' : 'var(--bg-raised)'}
+                  stroke="var(--water-foam)"
+                  strokeWidth="2.5"
+                />
                 <text
                   x="0"
                   y="3"
                   textAnchor="middle"
                   fontSize="8"
                   fontWeight="bold"
-                  fill={stop.completed ? '#FFFFFF' : '#12202B'}
+                  fill={stop.completed ? 'var(--accent-ink)' : 'var(--text-primary)'}
                 >
                   {stop.completed ? '✓' : idx + 1}
                 </text>
@@ -1176,24 +1183,24 @@ export const MapFallback: React.FC<{
             );
           })}
           <g transform={`translate(${activeBoatPt.x.toFixed(1)}, ${activeBoatPt.y.toFixed(1)})`}>
-            {!reducedMotion && <circle r="16" fill="#F2A93B" fillOpacity="0.25" className="ke-boat-ripple" />}
+            {!reducedMotion && <circle r="16" fill="var(--accent)" fillOpacity="0.28" className="ke-boat-ripple" />}
             <g transform={`rotate(${(boatPos?.bearingDeg ?? 45).toFixed(0)})`}>
-              <path d="M0,-12 L7,6 L0,3 L-7,6 Z" fill="#F2A93B" stroke="#12202B" strokeWidth="1.5" />
+              <path d="M0,-12 L7,6 L0,3 L-7,6 Z" fill="var(--accent)" stroke="var(--accent-ink)" strokeWidth="1.5" />
             </g>
           </g>
         </svg>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-        <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 p-3.5">
-          <p className="font-bold text-[var(--go-ink-on-surface)] uppercase text-[10px]">Pickup Address &amp; Pin</p>
+        <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go-border)] p-3.5">
+          <p className="font-bold text-[var(--go)] uppercase text-[10px]">Pickup Address &amp; Pin</p>
           <p className="font-bold text-[var(--text-primary)] mt-1">{snapshot.pickupPoint.label}</p>
           <p className="font-mono text-[var(--text-muted)] mt-0.5">
             {snapshot.pickupPoint.lat.toFixed(4)}, {snapshot.pickupPoint.lng.toFixed(4)}
           </p>
         </div>
-        <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/35 p-3.5">
-          <p className="font-bold text-[var(--watch-ink-on-surface)] uppercase text-[10px]">Last Reported Position</p>
+        <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-border)] p-3.5">
+          <p className="font-bold text-[var(--watch)] uppercase text-[10px]">Last Reported Position</p>
           {snapshot.lastReportedLocation ? (
             <>
               <p className="font-bold text-[var(--text-primary)] mt-1">
@@ -1213,10 +1220,10 @@ export const MapFallback: React.FC<{
         {snapshot.routeWaypoints.map((wp, idx) => (
           <li
             key={wp.label}
-            className="flex items-center justify-between rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] px-4 py-2.5 text-xs"
+            className="flex items-center justify-between rounded-2xl bg-[var(--bg-raised)] border border-[var(--border-soft)] px-4 py-2.5 text-xs"
           >
             <div className="flex items-center gap-2.5">
-              <span className="w-6 h-6 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] font-bold flex items-center justify-center">
+              <span className="w-6 h-6 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] font-bold flex items-center justify-center">
                 {idx + 1}
               </span>
               <span className="font-semibold text-[var(--text-primary)]">{wp.label}</span>
@@ -1236,12 +1243,12 @@ export const EmptyState: React.FC<{ title: string; subtitle: string; action?: Re
   subtitle,
   action,
 }) => (
-  <div className="rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface-card)] p-10 text-center flex flex-col items-center">
-    <div className="w-12 h-12 rounded-2xl bg-[var(--go-surface)] text-[var(--primary)] flex items-center justify-center mb-3">
+  <div className="rounded-3xl border border-dashed border-[var(--border-strong)] ch-glass p-10 text-center flex flex-col items-center">
+    <div className="w-12 h-12 rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-border)] text-[var(--accent-hover)] flex items-center justify-center mb-3">
       <Icon name="compass" className="w-6 h-6" />
     </div>
     <p className="font-display text-base font-bold text-[var(--text-primary)]">{title}</p>
-    <p className="text-sm text-[var(--text-muted)] mt-1 max-w-md">{subtitle}</p>
+    <p className="text-sm text-[var(--text-secondary)] mt-1 max-w-md">{subtitle}</p>
     {action && <div className="mt-4">{action}</div>}
   </div>
 );
@@ -1253,13 +1260,13 @@ export const ErrorState: React.FC<{
 }> = ({ title = 'Something went wrong', message, onRetry }) => (
   <div
     role="alert"
-    className="rounded-3xl border-2 border-[var(--danger-graphic)]/50 bg-[var(--danger-surface)] p-6 flex flex-wrap items-center justify-between gap-4"
+    className="rounded-3xl border-2 border-[var(--risk-border)] bg-[var(--risk-surface)] p-6 flex flex-wrap items-center justify-between gap-4"
   >
     <div className="flex items-start gap-3">
-      <Icon name="alert" className="w-5 h-5 text-[var(--danger-graphic)] shrink-0 mt-0.5" />
+      <Icon name="alert" className="w-5 h-5 text-[var(--risk)] shrink-0 mt-0.5" />
       <div>
-        <p className="text-sm font-extrabold text-[var(--danger-ink-on-surface)]">{title}</p>
-        <p className="text-xs text-[var(--danger-ink-on-surface)] mt-0.5">{message}</p>
+        <p className="text-sm font-extrabold text-[var(--risk)]">{title}</p>
+        <p className="text-xs text-[var(--text-primary)] mt-0.5">{message}</p>
       </div>
     </div>
     {onRetry && (
@@ -1273,9 +1280,9 @@ export const ErrorState: React.FC<{
 
 export const LoadingCard: React.FC<{ label?: string }> = ({ label = 'Loading live Kerala experiences...' }) => (
   <div className="space-y-4">
-    <div className="rounded-3xl border border-[var(--border-soft)] bg-[var(--bg-surface-card)] p-6 text-center shadow-sm">
+    <div className="rounded-3xl ch-glass p-6 text-center shadow-[var(--shadow-glass)]">
       <div className="inline-flex items-center gap-3 text-sm font-semibold text-[var(--text-primary)]">
-        <span className="w-4 h-4 rounded-full border-2 border-[var(--primary)] border-t-transparent animate-spin" />
+        <span className="w-4 h-4 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin" />
         <span>{label}</span>
       </div>
     </div>

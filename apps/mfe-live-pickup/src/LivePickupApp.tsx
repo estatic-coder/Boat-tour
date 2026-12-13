@@ -233,12 +233,12 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   // Helper to build top-down SVG boat hull with optional ripple & bobbing
   const buildBoatHtml = (bearingDeg: number, reduced: boolean) => `
     <div style="position:relative;width:40px;height:40px;display:flex;align-items:center;justify-content:center;" data-testid="f10-boat-marker">
-      ${reduced ? '' : '<span class="ke-boat-ripple" style="position:absolute;inset:2px;border-radius:9999px;border:2px solid #F2A93B;pointer-events:none;"></span>'}
+      ${reduced ? '' : '<span class="ke-boat-ripple" style="position:absolute;inset:2px;border-radius:9999px;border:2px solid #E8743B;pointer-events:none;"></span>'}
       <div class="ke-boat-hull ${reduced ? '' : 'ke-boat-bob'}" style="transform:rotate(${bearingDeg.toFixed(1)}deg);transform-origin:center;">
         <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
-          <path d="M16 2 C21 9 23 18 21 28 L16 25 L11 28 C9 18 11 9 16 2 Z" fill="#F2A93B" stroke="#0B4F5C" stroke-width="2" />
-          <rect x="14" y="11" width="4" height="8" rx="1.5" fill="#0B4F5C" />
-          <path d="M16 6 L22 9 L16 11 Z" fill="#D9583B" />
+          <path d="M16 2 C21 9 23 18 21 28 L16 25 L11 28 C9 18 11 9 16 2 Z" fill="#E8743B" stroke="#F6EFE8" stroke-width="1.8" />
+          <rect x="14" y="11" width="4" height="8" rx="1.5" fill="#1A0D06" />
+          <path d="M16 6 L22 9 L16 11 Z" fill="#FFB27A" />
         </svg>
       </div>
     </div>
@@ -278,7 +278,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
     fullRouteLayerRef.current?.remove();
     fullRouteLayerRef.current = L.polyline(
       routeProfile.coordinates.map(([lng, lat]) => [lat, lng] as [number, number]),
-      { color: '#65A3A6', opacity: 0.55, dashArray: '6, 8', weight: 4 },
+      { color: '#FFB27A', opacity: 0.42, dashArray: '6, 8', weight: 4 },
     ).addTo(map);
     if (fittedRouteRef.current !== departureId) {
       fittedRouteRef.current = departureId;
@@ -286,12 +286,12 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
     }
 
     if (!travelledRouteLayerRef.current) {
-      travelledRouteLayerRef.current = L.polyline([], { color: '#0B4F5C', opacity: 0.95, weight: 5 }).addTo(map);
+      travelledRouteLayerRef.current = L.polyline([], { color: '#E8743B', opacity: 0.96, weight: 5 }).addTo(map);
     }
     if (!wakeTrailLayerRef.current) {
       wakeTrailLayerRef.current = L.polyline([], {
-        color: '#F2A93B',
-        opacity: 0.75,
+        color: '#FFB27A',
+        opacity: 0.85,
         dashArray: '2, 6',
         weight: 3,
       }).addTo(map);
@@ -314,9 +314,9 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
       const done = targetSample.completedStopIds.includes(stop.id);
       return L.circleMarker([stop.lat, stop.lng], {
         radius: stop.kind === 'pickup' ? 10 : 7,
-        color: done ? '#2E7D4F' : '#0B4F5C',
+        color: done ? '#5FCB8A' : '#E8743B',
         weight: 2.5,
-        fillColor: done ? '#2E7D4F' : stop.kind === 'pickup' ? '#F2A93B' : '#FBF7F0',
+        fillColor: done ? '#5FCB8A' : stop.kind === 'pickup' ? '#FFB27A' : '#F6EFE8',
         fillOpacity: 1,
       })
         .bindPopup(`<strong>${done ? '✓ ' : ''}${stop.label}</strong> (${stop.kind})`)
@@ -330,9 +330,9 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
     if (!pickupMarkerRef.current) {
       pickupMarkerRef.current = L.circleMarker([pickupLat, pickupLng], {
         radius: 12,
-        color: '#065f46',
+        color: '#E8743B',
         weight: 2.5,
-        fillColor: '#10b981',
+        fillColor: '#FFB27A',
         fillOpacity: 0.35,
       })
         .bindPopup(`<strong>Fixed Pickup Point</strong><br/>${pickupLabel}`)
@@ -445,13 +445,13 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
           [guestLocation.lat, guestLocation.lng],
           [snapshot.pickupPoint.lat, snapshot.pickupPoint.lng],
         ],
-        { color: '#1B8A8F', dashArray: '4, 8', weight: 3 },
+        { color: '#7FB7FF', dashArray: '4, 8', weight: 3 },
       ).addTo(map);
       guestMarkerRef.current = L.circleMarker([guestLocation.lat, guestLocation.lng], {
         radius: 8,
-        color: '#0B4F5C',
-        weight: 3,
-        fillColor: '#4CC3C8',
+        color: '#F6EFE8',
+        weight: 2.5,
+        fillColor: '#7FB7FF',
         fillOpacity: 1,
       })
         .bindPopup('<strong>Your Device Location</strong><br/>Stays private on your phone')
@@ -576,10 +576,10 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
   const renderCanIMakeItCard = () => (
     <div
       data-testid="f4-can-i-make-it"
-      className="rounded-2xl bg-[var(--bg-surface-warm)] border border-[var(--border-soft)] p-4 space-y-2.5"
+      className="rounded-2xl bg-[var(--bg-raised)] border border-[var(--border-soft)] p-4 space-y-2.5"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--primary)]">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--accent-hover)]">
           &ldquo;Can I Make It?&rdquo; Walking Check
         </span>
         <StatusChip label="On-Device Only" tone="sky" />
@@ -588,9 +588,9 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
         Your GPS coordinates stay strictly inside this browser and are never sent to any server.
       </p>
       {walkEstimate ? (
-        <div className="rounded-xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-3 space-y-1.5">
+        <div className="rounded-xl ch-glass p-3 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-display text-sm font-bold text-[var(--text-primary)]">
+            <span className="font-display-italic text-sm font-bold text-[var(--text-primary)]">
               {walkEstimate.verdict === 'COMFORTABLE'
                 ? `Leave in ${walkEstimate.leaveInMinutes} min`
                 : walkEstimate.verdict === 'LEAVE_NOW'
@@ -606,7 +606,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
           <button
             type="button"
             onClick={() => setGuestLocation(null)}
-            className="text-[11px] font-bold text-[var(--lagoon-text)] underline"
+            className="text-[11px] font-bold text-[var(--accent-hover)] underline"
           >
             Clear device location
           </button>
@@ -633,26 +633,26 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
           )}
         </div>
       )}
-      {geoError && <p className="text-[11px] font-semibold text-[var(--danger)]">{geoError}</p>}
+      {geoError && <p className="text-[11px] font-semibold text-[var(--risk)]">{geoError}</p>}
     </div>
   );
 
   return (
     <div className="space-y-5">
       {/* Header Toolbar */}
-      <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-[var(--shadow-soft)] flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-3xl ch-glass p-5 shadow-[var(--shadow-glass)] flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 text-[var(--primary)] flex items-center justify-center shrink-0">
+          <div className="w-11 h-11 rounded-2xl bg-[rgba(232,116,59,0.16)] border border-[var(--accent)]/40 text-[var(--accent-hover)] flex items-center justify-center shrink-0">
             <Icon name="bus" className="w-5 h-5" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[11px] uppercase tracking-widest text-[var(--lagoon-text)] font-bold">
+              <p className="text-[11px] font-mono uppercase tracking-widest text-[var(--accent-hover)] font-bold">
                 Live Shuttle &amp; Guide Tracking
               </p>
               <SimulationBadge mode="SIMULATION" label="SIMULATED GPS STREAM" />
             </div>
-            <h2 className="font-display text-xl font-bold text-[var(--text-primary)] leading-tight mt-0.5">
+            <h2 className="font-display-italic text-xl font-bold text-[var(--text-primary)] leading-tight mt-0.5">
               {snapshot?.pickupPoint.label ?? 'Kerala Pickup Point'}
             </h2>
           </div>
@@ -666,7 +666,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
               setTilesFailed(false);
               setDepartureId(e.target.value);
             }}
-            className="min-h-[44px] text-xs font-semibold rounded-xl border border-[var(--border-strong)] px-3.5 py-2 bg-[var(--bg-surface-subtle)] text-[var(--text-primary)]"
+            className="min-h-[44px] text-xs font-semibold rounded-xl border border-[var(--border-strong)] px-3.5 py-2 bg-[var(--bg-raised)] text-[var(--text-primary)]"
           >
             <option value={DEMO_IDS.departures.alleppeyMorning}>Alleppey Boat (Morning)</option>
             <option value={DEMO_IDS.departures.alleppeyCoveredAlt}>Alleppey Boat (Afternoon)</option>
@@ -691,7 +691,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
 
       {/* 5-Stage V2.1 TripPhase Stepper & Horizontal Voyage Line */}
       {snapshot && (
-        <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-sm space-y-4">
+        <div className="rounded-3xl ch-glass p-5 shadow-[var(--shadow-glass)] space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <StatusChip label={`Phase: ${activePhase}`} tone={activePhase === 'COMPLETED' || activePhase === 'ARRIVED' ? 'emerald' : activePhase === 'APPROACHING' ? 'amber' : 'sky'} />
@@ -727,7 +727,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
         <div
           role="status"
           data-testid="f10-approaching-banner"
-          className="rounded-2xl bg-[var(--watch-surface)] border-2 border-[var(--watch-fill)] px-4 py-3 text-xs font-bold text-[var(--watch-ink-on-surface)] flex flex-wrap items-center justify-between gap-2"
+          className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-border)] px-4 py-3 text-xs font-bold text-[var(--watch)] flex flex-wrap items-center justify-between gap-2"
         >
           <span>
             Your boat is about {Math.max(1, snapshot.etaMinutes ?? 4)} minutes away from {snapshot.pickupPoint.label}.
@@ -763,8 +763,8 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
           </Button>
         </div>
       ) : activePhase === 'COMPLETED' && snapshot && dismissCompletedOverlay ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--go)]/40 bg-[var(--go-surface)] px-4 py-2.5 text-xs">
-          <span className="font-bold text-[var(--go-ink-on-surface)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--go-border)] bg-[var(--go-surface)] px-4 py-2.5 text-xs">
+          <span className="font-bold text-[var(--go)]">
             Voyage completed along {mappedStops[0]?.label} → {mappedStops[mappedStops.length - 1]?.label}.
           </span>
           <Button size="sm" variant="primary" onClick={() => setDismissCompletedOverlay(false)}>
@@ -776,7 +776,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
       {connectionLost && (
         <div
           role="alert"
-          className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3 text-xs font-bold text-amber-950 flex items-center justify-between gap-2"
+          className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-border)] px-4 py-3 text-xs font-bold text-[var(--watch)] flex items-center justify-between gap-2"
         >
           <span>Connection lost — showing last known position. Retrying SSE stream automatically...</span>
           <Button size="sm" variant="outline" onClick={() => void loadSnapshot(departureId)}>
@@ -791,11 +791,11 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-8">
           {!tilesFailed ? (
-            <div className="relative rounded-3xl border border-slate-200 shadow-md overflow-hidden bg-[#DCECEF] h-[28rem]">
+            <div className="ch-dark-map relative rounded-3xl border border-[var(--border-soft)] shadow-[var(--shadow-glass)] overflow-hidden bg-[var(--water-deep)] h-[28rem]">
               <div
                 ref={mapContainerRef}
                 data-testid="leaflet-map"
-                style={{ backgroundColor: '#DCECEF' }}
+                style={{ backgroundColor: 'var(--water-deep)' }}
                 className="w-full h-full z-0"
               />
               {snapshot && (
@@ -815,10 +815,10 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
                 </div>
               )}
               {snapshot && (
-                <div className="absolute bottom-4 left-4 right-4 sm:right-auto sm:min-w-[270px] z-[400] rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 p-3.5 shadow-lg flex items-center justify-between gap-4">
+                <div className="absolute bottom-4 left-4 right-4 sm:right-auto sm:min-w-[270px] z-[400] rounded-2xl ch-glass-strong border border-[var(--border-strong)] p-3.5 shadow-[var(--shadow-glass)] flex items-center justify-between gap-4">
                   <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-600">Live ETA · {activePhase}</p>
-                    <p className="text-lg font-black text-slate-900">
+                    <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)]">Live ETA · {activePhase}</p>
+                    <p className="text-lg font-black text-[var(--text-primary)]">
                       {snapshot.pickupStatus === 'ARRIVED'
                         ? 'At Pickup Point'
                         : snapshot.etaMinutes !== null
@@ -851,7 +851,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
 
         {/* Distinct Telemetry States + F4 Assistant */}
         {snapshot && (
-          <div className="lg:col-span-4 rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-[var(--shadow-soft)] flex flex-col justify-between space-y-4">
+          <div className="lg:col-span-4 rounded-3xl ch-glass p-5 shadow-[var(--shadow-glass)] flex flex-col justify-between space-y-4">
             <div className="space-y-3.5">
               <h3 className="text-sm font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
                 Position Breakdown
@@ -859,8 +859,8 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
 
               {renderCanIMakeItCard()}
 
-              <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/30 p-4 space-y-1">
-                <div className="flex items-center gap-2 text-[var(--go-ink-on-surface)] text-xs font-extrabold uppercase">
+              <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go-border)] p-4 space-y-1">
+                <div className="flex items-center gap-2 text-[var(--go)] text-xs font-extrabold uppercase">
                   <Icon name="pin" className="w-4 h-4" />
                   <span>Pickup Point (Fixed Pin)</span>
                 </div>
@@ -870,14 +870,14 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
                 </p>
               </div>
 
-              <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/35 p-4 space-y-1">
+              <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-border)] p-4 space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-[var(--watch-ink-on-surface)] text-xs font-extrabold uppercase">
+                  <span className="flex items-center gap-1.5 text-[var(--watch)] text-xs font-extrabold uppercase">
                     <Icon name="bus" className="w-4 h-4" />
                     Last Reported Location
                   </span>
                   {secondsAgo !== null && (
-                    <span className="text-[11px] font-bold text-[var(--watch-ink-on-surface)]">{secondsAgo}s ago</span>
+                    <span className="text-[11px] font-bold text-[var(--watch)]">{secondsAgo}s ago</span>
                   )}
                 </div>
                 {snapshot.lastReportedLocation ? (
@@ -888,7 +888,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
                     <p className="text-xs font-mono text-[var(--text-muted)]">
                       {snapshot.lastReportedLocation.lat.toFixed(4)}, {snapshot.lastReportedLocation.lng.toFixed(4)}
                     </p>
-                    <p className="text-[11px] text-[var(--watch-ink-on-surface)]">
+                    <p className="text-[11px] text-[var(--watch)]">
                       Timestamp: {new Date(snapshot.lastReportedLocation.reportedAt).toLocaleTimeString()}
                     </p>
                   </>
@@ -900,8 +900,8 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
               <div
                 className={`rounded-2xl border p-4 space-y-1 ${
                   snapshot.confirmedArrivalAt
-                    ? 'bg-[var(--go-btn)] text-[var(--go-btn-ink)] border-[var(--go)] shadow-md'
-                    : 'bg-[var(--bg-surface-subtle)] text-[var(--text-primary)] border-[var(--border-soft)]'
+                    ? 'bg-[var(--go-surface)] text-[var(--go)] border-[var(--go)] shadow-[var(--shadow-glow)]'
+                    : 'bg-[var(--bg-raised)] text-[var(--text-primary)] border-[var(--border-soft)]'
                 }`}
               >
                 <div className="flex items-center gap-2 text-xs font-extrabold uppercase">
@@ -944,7 +944,7 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
             reducedMotion={prefersReducedMotion}
           />
           {renderCanIMakeItCard()}
-          <div className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-4 text-xs space-y-1">
+          <div className="rounded-2xl bg-[var(--bg-raised)] border border-[var(--border-soft)] p-4 text-xs space-y-1">
             <p className="font-bold text-[var(--text-primary)]">
               Status: {statusMeta.label} {snapshot.etaMinutes !== null ? `· ETA ${snapshot.etaMinutes} min` : ''}
             </p>
