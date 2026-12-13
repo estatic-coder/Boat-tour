@@ -5,15 +5,17 @@ import { expect, test } from '@playwright/test';
 
 const SCREENSHOTS_DIR = join(process.cwd(), 'docs', 'screenshots');
 const RECORDINGS_DIR = join(process.cwd(), 'docs', 'recordings');
+const TMP_VIDEO_DIR = join('/tmp', 'ke-playwright-videos');
 
 mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 mkdirSync(RECORDINGS_DIR, { recursive: true });
+mkdirSync(TMP_VIDEO_DIR, { recursive: true });
 
 test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
   test('Workflow 1 (Desktop 1280px & Mobile 390px): Search -> Book -> QR Ticket + Axe Audit', async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      recordVideo: { dir: RECORDINGS_DIR, size: { width: 1280, height: 800 } },
+      recordVideo: { dir: TMP_VIDEO_DIR, size: { width: 1280, height: 800 } },
     });
     const page = await context.newPage();
 
@@ -257,7 +259,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
   test('V2.1 F10 10x Curved Sail + F11 Arrival Call Blast + RBAC + Axe + Video', async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      recordVideo: { dir: RECORDINGS_DIR, size: { width: 1280, height: 800 } },
+      recordVideo: { dir: TMP_VIDEO_DIR, size: { width: 1280, height: 800 } },
     });
     const page = await context.newPage();
 
