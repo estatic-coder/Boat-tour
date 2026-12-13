@@ -466,6 +466,25 @@ already shipped mock-mode UI for F5/F6/F7, annotated in task-list):
 Still NOT VERIFIED: F8 Ed25519 offline sync (next; key custody + issuance
 switch), human-narrated video, consumer-lag exporter, credential alignment.
 
+## Addendum 19 — Post-merge CI repair (lockfile, router v7, spec drift) (2026-12-13)
+
+- **Frozen-lockfile failure** (CI runs 49085521945): merged lockfile lacked
+  `services/bff` importer → committed regenerated lockfile (`f21a061`).
+- **Trivy on merged tree**: split-service `package-lock.json`s pinned
+  mongodb 6.22 (CRITICAL) → bumped to ^7.8.0 + regenerated locks (7.10.0);
+  validator's own secret-pattern regex self-tripped Trivy's private-key
+  scanner → pattern built by concatenation. Router: pnpm overrides bump
+  react-router(-dom) to ^7.18.3 (7.18.7 resolved) — typecheck clean and
+  Playwright mock-mode suite 4/5 (earlier 5/5 failures traced to my
+  real-mode compose default breaking mock-designed specs, not the router;
+  compose default restored to mock, real mode remains opt-in via env).
+- **Known leftover**: 1 Playwright spec (`Role Guard & Guide Check-In`)
+  expects the frontend lane's "Load Valid Demo Pass" flow; merged guide UI
+  is the Codex "Ready to depart" flow. Spec-vs-UI reconciliation belongs to
+  the frontend lane (CI does not run Playwright). Local Trivy also flags
+  the gitignored dev `.env` Ed25519 key by design; CI checkouts are clean.
+- Post-merge stack rebuilt healthy (root Compose deploy images), demo seeds.
+
 ## Addendum 13 — F8 Ed25519 offline sync + lag exporter built (2026-12-13)
 
 Owner-directed continuation (“continue with everything”):

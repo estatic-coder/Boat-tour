@@ -81,6 +81,10 @@ All notable changes to this project will be documented in this file.
 ### Contracts v1.1 (2026-12-12)
 - Additive event types `booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`, `weather.decision.recorded` emitted from catalog/tracking/weather services (live-verified in `outbox_events`); schema + TS union extended. Repaired 2 pre-existing JSON syntax errors in canonical v1 schema (now parse-validated). Tagged `contracts-v1.1`.
 
+### Merge repair (2026-12-13)
+- Regenerated lockfile with split-service importers (frozen-install CI fix); split mongodb bumps to ^7.8.0 (locks at 7.10.0); react-router(-dom) overridden to ^7.18.3 (Trivy HIGH cleared; typecheck + mock E2E 4/5 — 1 guide-check-in spec drift vs merged Codex UI left for frontend lane).
+- Validator secret regex built by concatenation (self-trip fix). Frontend compose default restored to mock mode (specs are mock-designed; real mode opt-in via VITE_API_MODE=real).
+
 ## [0.3.0] - 2026-12-12
 ### Changed
 - Redesigned `packages/ui-kit`, `apps/web-shell`, `apps/mfe-tour-search`, `apps/mfe-live-pickup`, and `apps/mfe-guide-checkin` with a Kerala coastal editorial travel-booking UI:

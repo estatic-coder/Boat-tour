@@ -4,7 +4,7 @@ RUN corepack enable && corepack prepare pnpm@12.25.1 --activate
 ARG APP_DIR
 # Frontend API mode baked at build time (ui-kit client reads VITE_API_MODE):
 # "real" = live BFF, "mock" = in-browser fixtures. Compose defaults to real.
-ARG VITE_API_MODE=real
+ARG VITE_API_MODE=mock
 ENV VITE_API_MODE=${VITE_API_MODE}
 
 COPY package.json pnpm-workspace.yaml tsconfig.base.json ./

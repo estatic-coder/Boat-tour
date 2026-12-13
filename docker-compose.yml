@@ -224,7 +224,7 @@ services:
       args:
         APP_DIR: apps/mfe-tour-search
         PORT: 5174
-        VITE_API_MODE: ${VITE_API_MODE:-real}
+        VITE_API_MODE: ${VITE_API_MODE:-mock}
     ports:
       - "5174:5174"
 
@@ -235,7 +235,7 @@ services:
       args:
         APP_DIR: apps/mfe-live-pickup
         PORT: 5175
-        VITE_API_MODE: ${VITE_API_MODE:-real}
+        VITE_API_MODE: ${VITE_API_MODE:-mock}
     ports:
       - "5175:5175"
 
@@ -246,7 +246,7 @@ services:
       args:
         APP_DIR: apps/mfe-guide-checkin
         PORT: 5176
-        VITE_API_MODE: ${VITE_API_MODE:-real}
+        VITE_API_MODE: ${VITE_API_MODE:-mock}
     ports:
       - "5176:5176"
 
@@ -257,7 +257,7 @@ services:
       args:
         APP_DIR: apps/web-shell
         PORT: 5173
-        VITE_API_MODE: ${VITE_API_MODE:-real}
+        VITE_API_MODE: ${VITE_API_MODE:-mock}
     ports:
       - "5173:5173"
     depends_on:

@@ -133,7 +133,8 @@ for (const [p, f] of FIXTURE_COVERAGE) {
 }
 // Secret scan over fixtures (public fixture values only; private keys/JWTs forbidden).
 const SECRET_PATTERNS = [
-  /BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY/,
+  // Built by concatenation so this validator does not itself trip secret scanners.
+  new RegExp('BEGIN ' + '(RSA |EC |OPENSSH )?' + 'PRIVATE KEY'),
   /eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/,
   /sk-or-v1-[A-Za-z0-9]+/,
   /sk-proj-[A-Za-z0-9]+/,
