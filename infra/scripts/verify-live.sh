@@ -43,7 +43,7 @@ fi
 echo "== 3. SQL seed x2 idempotency + warm-up =="
 # Entrypoint init.sql is migration 001 only; apply 002/003 explicitly so the
 # v2 seed section (waitlist/hash-chain/share tables) exists on clean volumes.
-for f in infra/db/migrations/002_prompt_tables.sql infra/db/migrations/003_v2_tables.sql; do
+for f in infra/db/migrations/002_prompt_tables.sql infra/db/migrations/003_v2_tables.sql infra/db/migrations/004_v21_tables.sql infra/db/migrations/005_voice_duration.sql; do
   docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$f" >/dev/null 2>&1 || true
 done
 seed_once() {

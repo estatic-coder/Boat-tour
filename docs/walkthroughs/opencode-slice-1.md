@@ -580,3 +580,34 @@ Owner-directed continuation (“continue with everything”):
 
 Still NOT VERIFIED: human-narrated video (TTS shipped). Credential alignment
 closed; all platform-lane items complete.
+
+## Addendum 17 — LIVE voice provider path (gated) + final regression (2026-12-13)
+
+Owner-directed continuation (“continue with everything”):
+
+- **LIVE dialling** (tracking): when `VOICE_LIVE_ENABLED=true` **and**
+  `VOICE_PROVIDER_URL` set, campaigns dial via HTTP provider
+  (`POST {to,from,language,bookingId,stopLabel}` → `{callId,status,response}`),
+  honoring per-campaign/daily caps; non-production additionally requires the
+  `VOICE_TEST_ALLOWLIST` (empty/unlisted → FAILED, never dialled). Retry loop
+  and retry-failed endpoint share the same path. Webhooks for `LIVE`
+  campaigns now require valid HMAC (`sha256(message:secret)`); MOCK stays
+  lenient for demo. A real call is only ever recorded with the
+  provider-returned call id.
+- **Live proof** (local stub provider on compose network, labelled test
+  double — not a real telephony vendor): campaign `providerMode=LIVE`,
+  stub received 2 dials and returned call ids (`stub-live-1/2`), both calls
+  ANSWERED with those ids; signed DTMF `2` → NEED_MORE_TIME (guide-visible +
+  VOICE_RESPONSE alert); bad signature → **403**. Stub removed afterwards
+  and tracking restored to MOCK default (`VOICE_LIVE_ENABLED=false`).
+- **Avg time-to-answer**: `duration_seconds` (migration 005, stored from
+  status webhooks) + `excursions_voice_avg_time_to_answer_seconds` gauge +
+  Grafana panel 19.
+- **Script fixes**: verify-live now applies migrations 002–005 before
+  seeding on clean volumes + demo.test-first credential order; demo-story
+  gained the F10 sail + F11 auto-campaign beats
+  (`make demo-story` COMPLETED incl. trip COMPLETED + campaign labelled).
+
+Still NOT VERIFIED: human-narrated video (TTS shipped), actual vendor
+telephony (operator supplies VOICE_PROVIDER_URL/credentials/allowlist).
+All platform-lane engineering is complete and verified.

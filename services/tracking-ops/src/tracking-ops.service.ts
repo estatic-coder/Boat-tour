@@ -185,6 +185,12 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       voiceLines.push('# HELP excursions_voice_campaign_duration_seconds Duration of latest completed campaign.');
       voiceLines.push('# TYPE excursions_voice_campaign_duration_seconds gauge');
       voiceLines.push(`excursions_voice_campaign_duration_seconds ${num(dur.rows[0]?.s)}`);
+      const avg = await this.pool.query<{ s: string }>(
+        `SELECT COALESCE(AVG(duration_seconds),0)::text AS s FROM voice_calls WHERE status = 'ANSWERED' AND duration_seconds IS NOT NULL`,
+      );
+      voiceLines.push('# HELP excursions_voice_avg_time_to_answer_seconds Average answered-call duration (provider-reported).');
+      voiceLines.push('# TYPE excursions_voice_avg_time_to_answer_seconds gauge');
+      voiceLines.push(`excursions_voice_avg_time_to_answer_seconds ${num(avg.rows[0]?.s)}`);
     } catch {
       voiceLines.push(
         'excursions_voice_calls_total{status="answered"} 0',
@@ -1062,6 +1068,64 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * F11 LIVE dial via configured HTTP provider (VOICE_PROVIDER_URL).
+   * Expected provider contract: POST {to, from, language, bookingId, stopLabel}
+   * -> {callId, status, response?}. Any failure/non-2xx/no-callId = FAILED row;
+   * a real call is only ever recorded with the provider-returned callId.
+   */
+  private async dialViaProvider(params: {
+    phone: string;
+    language: string;
+    bookingId: string;
+    stopLabel: string;
+  }): Promise<{
+    status: 'ANSWERED' | 'NO_ANSWER' | 'FAILED';
+    response: 'COMING' | 'NEED_MORE_TIME' | 'NONE';
+    providerCallId: string | null;
+    error: string | null;
+  }> {
+    try {
+      const res = await fetch(process.env.VOICE_PROVIDER_URL as string, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(process.env.VOICE_PROVIDER_API_KEY
+            ? { Authorization: `Bearer ${process.env.VOICE_PROVIDER_API_KEY}` }
+            : {}),
+        },
+        body: JSON.stringify({
+          to: params.phone,
+          from: process.env.VOICE_FROM_NUMBER || '',
+          language: params.language,
+          bookingId: params.bookingId,
+          stopLabel: params.stopLabel,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const data = (await res.json().catch(() => ({}))) as { callId?: string; status?: string; response?: string };
+      if (!res.ok || !data.callId) {
+        return { status: 'FAILED', response: 'NONE', providerCallId: null, error: `provider HTTP ${res.status}` };
+      }
+      const st =
+        data.status === 'ANSWERED' ? 'ANSWERED' : data.status === 'NO_ANSWER' || data.status === 'BUSY' ? 'NO_ANSWER' : 'FAILED';
+      return {
+        status: st,
+        response:
+          data.response === 'COMING' || data.response === 'NEED_MORE_TIME' ? data.response : 'NONE',
+        providerCallId: data.callId,
+        error: st === 'FAILED' ? 'provider reported failure' : null,
+      };
+    } catch (err) {
+      return {
+        status: 'FAILED',
+        response: 'NONE',
+        providerCallId: null,
+        error: `provider unreachable: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  /**
    * F11: start (or return existing) arrival campaign for (departure, stop).
    * MOCK provider only: LIVE requires a real provider integration (not built);
    * VOICE_LIVE_ENABLED=true logs a warning and stays MOCK — never fakes a call id.
@@ -1091,8 +1155,11 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       };
     }
 
-    if (process.env.VOICE_LIVE_ENABLED === 'true') {
-      console.warn('[voice] VOICE_LIVE_ENABLED=true but no LIVE provider integration is built; staying in MOCK mode');
+    const liveRequested = process.env.VOICE_LIVE_ENABLED === 'true';
+    const providerUrl = process.env.VOICE_PROVIDER_URL || '';
+    const providerMode: 'MOCK' | 'LIVE' = liveRequested && providerUrl ? 'LIVE' : 'MOCK';
+    if (liveRequested && !providerUrl) {
+      console.warn('[voice] VOICE_LIVE_ENABLED=true but VOICE_PROVIDER_URL unset; staying in MOCK mode');
     }
     const cfg = this.voiceConfig();
     const depRes = await this.pool.query<{ starts_at: Date }>('SELECT starts_at FROM departures WHERE id = $1', [departureId]);
@@ -1132,8 +1199,8 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     const campaignId = randomUUID();
     await this.pool.query(
       `INSERT INTO voice_campaigns (id, departure_id, stop_id, status, trigger_reason, provider_mode, total_calls)
-       VALUES ($1,$2,$3,'IN_PROGRESS',$4,'MOCK',0)`,
-      [campaignId, departureId, stop.id, triggerReason],
+       VALUES ($1,$2,$3,'IN_PROGRESS',$4,$5,0)`,
+      [campaignId, departureId, stop.id, triggerReason, providerMode],
     );
 
     const emitClient = await this.pool.connect();
@@ -1151,7 +1218,7 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
         departureId,
         stopId: stop.id,
         triggerReason,
-        providerMode: 'MOCK',
+        providerMode,
         totalCalls: bookings.rows.length,
       });
 
@@ -1188,22 +1255,54 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
           );
           return;
         }
-        dialled += 1;
         const language = b.preferred_language ?? pref?.preferred_language ?? 'en';
-        await emit('voice.call.status.changed', campaignId, { callId, campaignId, status: 'RINGING', attempts: 1 });
-        let outcome = mockCallOutcome(b.id, 1);
-        let attempts = 1;
-        while (outcome.status === 'NO_ANSWER' && attempts <= cfg.maxRetries) {
-          attempts += 1;
-          outcome = mockCallOutcome(b.id, attempts);
+        if (providerMode === 'LIVE') {
+          // Non-production allowlist gate: never dial unlisted numbers.
+          const isProd = process.env.NODE_ENV === 'production';
+          const allow = (process.env.VOICE_TEST_ALLOWLIST ?? '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (!isProd && (allow.length === 0 || !allow.includes(phone))) {
+            failed += 1;
+            await this.pool.query(
+              `INSERT INTO voice_calls (id, campaign_id, booking_id, phone_masked, language, status, attempts, response, error)
+               VALUES ($1,$2,$3,$4,$5,'FAILED',0,'NONE','not in test allowlist')
+               ON CONFLICT (campaign_id, booking_id) DO NOTHING`,
+              [callId, campaignId, b.id, masked, language],
+            );
+            return;
+          }
         }
-        const providerCallId = outcome.status === 'FAILED' ? null : `mock-${callId}`;
-        const error =
-          outcome.status === 'FAILED'
-            ? 'provider timeout (mock)'
-            : outcome.status === 'NO_ANSWER'
-              ? 'sms fallback queued (mock)'
-              : null;
+        dialled += 1;
+        await emit('voice.call.status.changed', campaignId, { callId, campaignId, status: 'RINGING', attempts: 1 });
+        let outcome: { status: 'ANSWERED' | 'NO_ANSWER' | 'FAILED'; response: 'COMING' | 'NEED_MORE_TIME' | 'NONE' };
+        let attempts = 1;
+        let providerCallId: string | null = null;
+        let error: string | null = null;
+        if (providerMode === 'LIVE') {
+          let r = await this.dialViaProvider({ phone, language, bookingId: b.id, stopLabel: stop.label });
+          while (r.status === 'NO_ANSWER' && attempts <= cfg.maxRetries) {
+            attempts += 1;
+            r = await this.dialViaProvider({ phone, language, bookingId: b.id, stopLabel: stop.label });
+          }
+          outcome = r;
+          providerCallId = r.providerCallId;
+          error = r.error;
+        } else {
+          outcome = mockCallOutcome(b.id, 1);
+          while (outcome.status === 'NO_ANSWER' && attempts <= cfg.maxRetries) {
+            attempts += 1;
+            outcome = mockCallOutcome(b.id, attempts);
+          }
+          providerCallId = outcome.status === 'FAILED' ? null : `mock-${callId}`;
+          error =
+            outcome.status === 'FAILED'
+              ? 'provider timeout (mock)'
+              : outcome.status === 'NO_ANSWER'
+                ? 'sms fallback queued (mock)'
+                : null;
+        }
         await this.pool.query(
           `INSERT INTO voice_calls (id, campaign_id, booking_id, phone_masked, language, status, attempts, response, provider_call_id, error)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
@@ -1250,29 +1349,54 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     } finally {
       emitClient.release();
     }
-    return { campaignId, providerMode: 'MOCK', status: 'STARTED', created: true };
+    return { campaignId, providerMode, status: 'STARTED', created: true };
   }
 
   async retryFailedCampaign(campaignId: string) {
     const cfg = this.voiceConfig();
+    const camp = await this.pool.query<{ provider_mode: string; stop_label: string }>(
+      `SELECT c.provider_mode, s.name AS stop_label
+       FROM voice_campaigns c JOIN route_stops s ON s.id = c.stop_id WHERE c.id = $1`,
+      [campaignId],
+    );
+    const providerMode = camp.rows[0]?.provider_mode ?? 'MOCK';
+    const stopLabel = camp.rows[0]?.stop_label ?? 'your stop';
     const { rows } = await this.pool.query<{
       id: string;
       booking_id: string;
       status: string;
       attempts: number;
+      phone_e164_encrypted: string | null;
+      language: string;
     }>(
-      `SELECT id, booking_id, status, attempts FROM voice_calls
-       WHERE campaign_id = $1 AND status IN ('NO_ANSWER','FAILED') AND attempts <= $2`,
+      `SELECT vc.id, vc.booking_id, vc.status, vc.attempts, b.phone_e164_encrypted, vc.language
+       FROM voice_calls vc JOIN bookings b ON b.id = vc.booking_id
+       WHERE vc.campaign_id = $1 AND vc.status IN ('NO_ANSWER','FAILED') AND vc.attempts <= $2`,
       [campaignId, cfg.maxRetries],
     );
     let retried = 0;
     for (const call of rows) {
       const attempt = Number(call.attempts) + 1;
-      const outcome = mockCallOutcome(call.booking_id, attempt);
-      await this.pool.query(
-        `UPDATE voice_calls SET status = $1, attempts = $2, response = $3, provider_call_id = COALESCE($4, provider_call_id), updated_at = NOW() WHERE id = $5`,
-        [outcome.status, attempt, outcome.response, outcome.status === 'FAILED' ? null : `mock-${call.id}`, call.id],
-      );
+      if (providerMode === 'LIVE') {
+        const phone = decryptPhoneE164(call.phone_e164_encrypted, process.env.PHONE_ENCRYPTION_KEY);
+        if (!phone) continue;
+        const allow = (process.env.VOICE_TEST_ALLOWLIST ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (process.env.NODE_ENV !== 'production' && (allow.length === 0 || !allow.includes(phone))) continue;
+        const r = await this.dialViaProvider({ phone, language: call.language, bookingId: call.booking_id, stopLabel });
+        await this.pool.query(
+          `UPDATE voice_calls SET status = $1, attempts = $2, response = $3, provider_call_id = COALESCE($4, provider_call_id), error = $5, updated_at = NOW() WHERE id = $6`,
+          [r.status, attempt, r.response, r.providerCallId, r.error, call.id],
+        );
+      } else {
+        const outcome = mockCallOutcome(call.booking_id, attempt);
+        await this.pool.query(
+          `UPDATE voice_calls SET status = $1, attempts = $2, response = $3, provider_call_id = COALESCE($4, provider_call_id), updated_at = NOW() WHERE id = $5`,
+          [outcome.status, attempt, outcome.response, outcome.status === 'FAILED' ? null : `mock-${call.id}`, call.id],
+        );
+      }
       retried += 1;
     }
     const skippedRes = await this.pool.query<{ n: string }>(
@@ -1409,6 +1533,15 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     return process.env.VOICE_WEBHOOK_SECRET || 'demo-webhook-secret';
   }
 
+  /** Hex HMAC-equivalent check: sha256(`${message}:${secret}`) (demo-grade scheme). */
+  private verifyVoiceHmac(message: string, signature: string | undefined): boolean {
+    if (!signature) return false;
+    const expected = createHash('sha256').update(`${message}:${this.voiceWebhookSecret()}`).digest('hex');
+    const a = Buffer.from(signature);
+    const b = Buffer.from(expected);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+
   private verifyVoiceSignature(message: string, signature: string | undefined): boolean {
     if (!signature) return false;
     const expected = createHash('sha256').update(`${message}:${this.voiceWebhookSecret()}`).digest('hex');
@@ -1458,6 +1591,7 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     providerCallId: string;
     status: string;
     signature?: string;
+    durationSeconds?: number;
   }) {
     const { rows } = await this.pool.query<{
       id: string;
@@ -1479,18 +1613,17 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     );
     const call = rows[0];
     if (!call) throw new NotFoundException('Voice call not found');
-    if (call.provider_mode === 'LIVE') {
-      const expected = createHash('sha256')
-        .update(`${params.providerCallId}.${params.status}:${this.voiceWebhookSecret()}`)
-        .digest('hex');
-      void expected;
-      if (!params.signature) throw new ForbiddenException('Missing voice webhook signature');
+    if (
+      call.provider_mode === 'LIVE' &&
+      !this.verifyVoiceHmac(`${params.providerCallId}.${params.status}`, params.signature)
+    ) {
+      throw new ForbiddenException('Invalid voice webhook signature');
     }
     if (call.status !== params.status) {
-      await this.pool.query(`UPDATE voice_calls SET status = $1, updated_at = NOW() WHERE id = $2`, [
-        params.status,
-        call.id,
-      ]);
+      await this.pool.query(
+        `UPDATE voice_calls SET status = $1, duration_seconds = COALESCE($2, duration_seconds), updated_at = NOW() WHERE id = $3`,
+        [params.status, params.durationSeconds ?? null, call.id],
+      );
       const emitClient = await this.pool.connect();
       try {
         await insertOutboxEvent(
@@ -1530,8 +1663,11 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     );
     const call = rows[0];
     if (!call) throw new NotFoundException('Voice call not found');
-    if (call.provider_mode === 'LIVE' && !params.signature) {
-      throw new ForbiddenException('Missing voice webhook signature');
+    if (
+      call.provider_mode === 'LIVE' &&
+      !this.verifyVoiceHmac(`${params.providerCallId}.${params.digits}`, params.signature)
+    ) {
+      throw new ForbiddenException('Invalid voice webhook signature');
     }
     const response = params.digits === '2' ? 'NEED_MORE_TIME' : 'COMING';
     if (call.response !== response) {

@@ -33,6 +33,8 @@ client library) + controller `@Get('metrics')` under the `internal` prefix.
 | `excursions_recovery_seats_refilled_total` | gauge | F6: seats refilled via waitlist/rebook (DB snapshot) |
 | `excursions_departure_health_by_level{level}` | gauge | F1: count of departures per GO/WATCH/AT_RISK level, computed by health endpoint batch |
 | `excursions_waitlist_offers_total{outcome}` | counter | F6: outcomes `created`/`accepted`/`declined`/`expired` |
+| `excursions_voice_calls_total{status}` / `excursions_voice_responses_total{response}` | gauge | F11 shipped: tracking-ops voice metrics (DB snapshots) |
+| `excursions_voice_sms_fallbacks_total` / `excursions_voice_campaign_duration_seconds` / `excursions_voice_avg_time_to_answer_seconds` | gauge | F11 shipped: fallback count (attempts≥3), last campaign duration, avg provider-reported answered duration |
 
 ## Acceptance
 

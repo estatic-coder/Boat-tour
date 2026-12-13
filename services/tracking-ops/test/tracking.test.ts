@@ -168,3 +168,81 @@ describe('V2 F8: offline check-in sync (Ed25519)', () => {
     expect(r3.results[0].outcome).toBe('INVALID_SIGNATURE');
   });
 });
+
+describe('V2.1 F11 LIVE provider path (allowlist-gated)', () => {
+  it('dials allowlisted numbers via provider and blocks others without dialling', async () => {
+    const saved = {
+      live: process.env.VOICE_LIVE_ENABLED,
+      url: process.env.VOICE_PROVIDER_URL,
+      allow: process.env.VOICE_TEST_ALLOWLIST,
+      nodeEnv: process.env.NODE_ENV,
+      fetch: globalThis.fetch,
+    };
+    process.env.VOICE_LIVE_ENABLED = 'true';
+    process.env.VOICE_PROVIDER_URL = 'http://provider.test/call';
+    process.env.VOICE_TEST_ALLOWLIST = '+910000010001';
+    process.env.NODE_ENV = 'development';
+    const fetchCalls: unknown[] = [];
+    globalThis.fetch = vi.fn(async (url: unknown, init?: unknown) => {
+      fetchCalls.push([url, init]);
+      return new Response(JSON.stringify({ callId: 'live-42', status: 'ANSWERED', response: 'COMING' }), { status: 200 });
+    }) as any;
+    try {
+      const svc = Object.create(TrackingOpsService.prototype) as any;
+      const inserts: string[] = [];
+      const insertParams: unknown[][] = [];
+      svc.pool = {
+        query: vi.fn(async (sql: string, params?: unknown[]) => {
+          if (sql.includes('INSERT INTO voice_calls')) {
+            inserts.push(sql);
+            insertParams.push(params ?? []);
+            return { rows: [] };
+          }
+          if (sql.includes('INSERT INTO voice_campaigns')) return { rows: [] };
+          if (sql.includes('FROM routes r')) {
+            return {
+              rows: [{
+                route_id: 'route1',
+                geojson: { type: 'LineString', coordinates: [[76.3, 9.49], [76.4, 9.56]] },
+                total_distance_m: 12000,
+              }],
+            };
+          }
+          if (sql.includes('FROM route_stops')) {
+            return { rows: [{ id: 'stop1', label: 'Dock', kind: 'DOCK', lat: 9.56, lng: 76.4, distance_along_m: 12000 }] };
+          }
+          if (sql.includes('FROM voice_campaigns WHERE')) return { rows: [] };
+          if (sql.includes('SELECT starts_at FROM departures')) {
+            return { rows: [{ starts_at: new Date('2026-12-13T10:00:00Z') }] };
+          }
+          if (sql.includes('FROM bookings b WHERE')) {
+            return {
+              rows: [
+                { id: 'b-ok', user_id: 'u1', seats: 1, phone_e164_encrypted: 'DEMO:+910000010001', voice_call_consent: true, preferred_language: 'en' },
+                { id: 'b-no', user_id: 'u2', seats: 1, phone_e164_encrypted: 'DEMO:+910000099999', voice_call_consent: true, preferred_language: 'en' },
+              ],
+            };
+          }
+          if (sql.includes('FROM user_voice_preferences')) return { rows: [] };
+          if (sql.includes('date_trunc')) return { rows: [{ n: '0' }] };
+          return { rows: [] };
+        }),
+        connect: vi.fn(async () => ({ query: vi.fn(async () => ({ rows: [] })), release: vi.fn() })),
+      };
+      const res = await svc.startArrivalCampaign('dep1', 'stop1', 'MANUAL');
+      expect(res.providerMode).toBe('LIVE');
+      expect(res.created).toBe(true);
+      expect(fetchCalls).toHaveLength(1);
+      const okInsert = insertParams.find((p) => p[2] === 'b-ok') as any[];
+      expect(okInsert[5]).toBe('ANSWERED');
+      expect(okInsert[8]).toBe('live-42');
+      expect(inserts.some((s) => s.includes('not in test allowlist'))).toBe(true);
+    } finally {
+      if (saved.live === undefined) delete process.env.VOICE_LIVE_ENABLED; else process.env.VOICE_LIVE_ENABLED = saved.live;
+      if (saved.url === undefined) delete process.env.VOICE_PROVIDER_URL; else process.env.VOICE_PROVIDER_URL = saved.url;
+      if (saved.allow === undefined) delete process.env.VOICE_TEST_ALLOWLIST; else process.env.VOICE_TEST_ALLOWLIST = saved.allow;
+      if (saved.nodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = saved.nodeEnv;
+      globalThis.fetch = saved.fetch;
+    }
+  });
+});

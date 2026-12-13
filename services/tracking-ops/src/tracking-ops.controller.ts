@@ -130,7 +130,9 @@ export class TrackingOpsController {
   }
 
   @Post('webhooks/voice/status')
-  voiceStatusWebhook(@Body() body: { providerCallId: string; status: string; signature?: string }) {
+  voiceStatusWebhook(
+    @Body() body: { providerCallId: string; status: string; signature?: string; durationSeconds?: number },
+  ) {
     return this.svc.handleVoiceStatusWebhook(body);
   }
 

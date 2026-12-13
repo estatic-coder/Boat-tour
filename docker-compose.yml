@@ -113,6 +113,8 @@ services:
       PHONE_ENCRYPTION_KEY: ${PHONE_ENCRYPTION_KEY:-}
       VOICE_WEBHOOK_SECRET: ${VOICE_WEBHOOK_SECRET:-demo-webhook-secret}
       VOICE_LIVE_ENABLED: ${VOICE_LIVE_ENABLED:-false}
+      VOICE_PROVIDER_URL: ${VOICE_PROVIDER_URL:-}
+      VOICE_TEST_ALLOWLIST: ${VOICE_TEST_ALLOWLIST:-}
       DATABASE_URL: ${DATABASE_URL:-postgresql://excursions:change_me_postgres_dev@postgres:5432/excursions_db}
       MONGO_URI: ${MONGO_URI:-mongodb://mongodb:27017/excursions_nosql}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}

@@ -68,6 +68,9 @@ All notable changes to this project will be documented in this file.
 - Frontends bake `VITE_API_MODE` at build (compose default `real`); real-mode walkthrough recorded (`docs/submission/demo-real-mode.webm`, 65.7s, LIVE detected).
 ### Credential alignment (2026-12-13)
 - Demo emails `@keralatours.demo` → `@demo.test` everywhere (shared-types consts, catalog seed, AdminOpsViews fallback, BFF auth tests, ui-kit mock/client); catalog seed honors `DEMO_PASSWORD` env override. Live-verified: new logins 201, old domain 401, alt-password seed flow 201/401 as expected. Playwright suite 5/5 (mock mode by spec design).
+### V2.1 LIVE voice path + avg-TTA (2026-12-13)
+- LIVE provider dialling behind `VOICE_LIVE_ENABLED` + `VOICE_PROVIDER_URL` (HTTP contract `{to,from,language,bookingId,stopLabel} -> {callId,status,response}`), non-prod allowlist gate, HMAC-verified webhooks for LIVE campaigns; MOCK remains default and labelled SIMULATION. Verified end-to-end against a local stub provider (real call ids recorded; bad-signature DTMF → 403).
+- `duration_seconds` (migration 005) + avg-time-to-answer gauge/panel; verify-live applies migrations 002–005 on clean volumes; demo-story gained sail + auto-campaign beats.
 ### V2.1 features F10/F11 (2026-12-13)
 - F10: GeoJSON routes + trip state endpoints; sail loop along route with phase events (BOARDING→COMPLETED), GPS simulator parity upgrade (progressPct/tripPhase, pause/resume signals).
 - F11: arrival campaigns (unique per departure+stop, dual ETA/geofence trigger, consent/quiet-hours/caps, deterministic MOCK dialler with retries→SMS fallback), signed status/DTMF webhooks, guide responses/summary/wait-grace, consent preferences (encrypted phone storage). Live-verified end-to-end; LIVE provider stays unbuilt (MOCK labelled SIMULATION).

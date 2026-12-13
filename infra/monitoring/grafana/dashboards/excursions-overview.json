@@ -191,6 +191,16 @@
         { "expr": "excursions_voice_sms_fallbacks_total", "legendFormat": "sms fallbacks", "refId": "A" },
         { "expr": "excursions_voice_campaign_duration_seconds", "legendFormat": "last duration s", "refId": "B" }
       ]
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "V2.1 F11: average time-to-answer (provider-reported answered duration, DB snapshot).",
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 80 },
+      "id": 19,
+      "title": "Avg time-to-answer (F11)",
+      "type": "timeseries",
+      "targets": [{ "expr": "excursions_voice_avg_time_to_answer_seconds", "legendFormat": "avg s", "refId": "A" }]
     }
   ],
   "schemaVersion": 39,
