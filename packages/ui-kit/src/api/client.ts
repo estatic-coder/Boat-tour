@@ -63,6 +63,57 @@ export function getBffBaseUrl(override?: string): string {
   return 'http://localhost:3000/api/v1';
 }
 
+function mapCampaignDetail(
+  detail: OpenApiVoiceCampaignDetailDto & {
+    campaign: OpenApiVoiceCampaignDto & {
+      campaignKind?: 'ARRIVAL' | 'WEATHER_CANCELLATION';
+      cancellationReason?: string | null;
+      tourTitle?: string;
+      stopName?: string;
+    };
+  },
+): VoiceCampaignDto {
+  const camp = detail.campaign;
+  const campaignKind = camp.campaignKind ?? (String(camp.triggerReason) === 'WEATHER_UNCLEAR' ? 'WEATHER_CANCELLATION' : 'ARRIVAL');
+  return {
+    campaignId: camp.id,
+    departureId: camp.departureId,
+    tourTitle: camp.tourTitle ?? 'Kerala Excursion',
+    stopId: camp.stopId,
+    stopName: camp.stopName ?? 'Pickup Jetty',
+    campaignKind,
+    triggerReason: camp.triggerReason,
+    cancellationReason: camp.cancellationReason ?? null,
+    mode: camp.mode ?? camp.providerMode,
+    startedAt: camp.startedAt,
+    completedAt: camp.completedAt ?? null,
+    totalTargeted: detail.calls.length,
+    answeredCount: detail.calls.filter((c) => c.status === 'ANSWERED').length,
+    comingCount: detail.calls.filter((c) => c.response === 'COMING').length,
+    needMoreTimeCount: detail.calls.filter((c) => c.response === 'NEED_MORE_TIME').length,
+    failedCount: detail.calls.filter((c) => ['NO_ANSWER', 'BUSY', 'FAILED'].includes(c.status)).length,
+    scriptTemplates: {
+      en: detail.templatePreview?.en ?? '',
+      ml: detail.templatePreview?.ml ?? '',
+      hi: detail.templatePreview?.hi ?? '',
+      fr: detail.templatePreview?.fr ?? '',
+    },
+    calls: detail.calls.map((c) => ({
+      callId: c.id,
+      bookingId: c.bookingId,
+      userId: '',
+      guestName: `Booking ${c.bookingId.slice(0, 6)}`,
+      maskedPhone: c.phoneMasked,
+      language: c.language,
+      status: c.status,
+      attempts: c.attempts,
+      response: c.response,
+      fallbackChannel: ['NO_ANSWER', 'BUSY', 'FAILED', 'OPTED_OUT'].includes(c.status) ? 'SMS' : 'NONE',
+      updatedAt: camp.startedAt,
+    })),
+  };
+}
+
 export class ApiClientError extends Error {
   constructor(
     message: string,
@@ -584,44 +635,27 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
       const detail = await realFetch<OpenApiVoiceCampaignDetailDto>(`${base}/admin/voice-campaigns/${started.campaignId}`, {
         headers: authHeaders,
       });
-      const answered = detail.calls.filter((c) => c.status === 'ANSWERED').length;
-      const coming = detail.calls.filter((c) => c.response === 'COMING').length;
-      const needMore = detail.calls.filter((c) => c.response === 'NEED_MORE_TIME').length;
-      const failed = detail.calls.filter((c) => ['NO_ANSWER', 'BUSY', 'FAILED'].includes(c.status)).length;
-      return {
-        campaignId: detail.campaign.id,
-        departureId: detail.campaign.departureId,
-        tourTitle: 'Kerala Excursion',
-        stopId: detail.campaign.stopId,
-        stopName: 'Pickup Jetty',
-        mode: detail.campaign.mode ?? detail.campaign.providerMode,
-        startedAt: detail.campaign.startedAt,
-        completedAt: detail.campaign.completedAt ?? null,
-        totalTargeted: detail.calls.length,
-        answeredCount: answered,
-        comingCount: coming,
-        needMoreTimeCount: needMore,
-        failedCount: failed,
-        scriptTemplates: {
-          en: detail.templatePreview?.en ?? '',
-          ml: detail.templatePreview?.ml ?? '',
-          hi: detail.templatePreview?.hi ?? '',
-          fr: detail.templatePreview?.fr ?? '',
+      return mapCampaignDetail(detail);
+    },
+
+    async triggerWeatherCancellationCalls(
+      departureId: string,
+      reason = 'Cancelled due to unclear and unsafe weather conditions',
+      cancelTrip = true,
+    ): Promise<VoiceCampaignDto> {
+      if (mode === 'mock') return mockBackend.triggerWeatherCancellationCalls(departureId, reason, cancelTrip);
+      const started = await realFetch<{ campaignId: string }>(
+        `${base}/admin/departures/${departureId}/weather-cancellation-calls`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders },
+          body: JSON.stringify({ reason, cancelTrip }),
         },
-        calls: detail.calls.map((c) => ({
-          callId: c.id,
-          bookingId: c.bookingId,
-          userId: '',
-          guestName: `Booking ${c.bookingId.slice(0, 6)}`,
-          maskedPhone: c.phoneMasked,
-          language: c.language,
-          status: c.status,
-          attempts: c.attempts,
-          response: c.response,
-          fallbackChannel: ['NO_ANSWER', 'BUSY', 'FAILED', 'OPTED_OUT'].includes(c.status) ? 'SMS' : 'NONE',
-          updatedAt: detail.campaign.startedAt,
-        })),
-      };
+      );
+      const detail = await realFetch<OpenApiVoiceCampaignDetailDto>(`${base}/admin/voice-campaigns/${started.campaignId}`, {
+        headers: authHeaders,
+      });
+      return mapCampaignDetail(detail);
     },
 
     async getIncomingCallPreview(): Promise<IncomingCallPreviewDto | null> {
@@ -655,40 +689,7 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
       );
       return details
         .filter((d): d is OpenApiVoiceCampaignDetailDto => Boolean(d))
-        .map((detail) => ({
-          campaignId: detail.campaign.id,
-          departureId: detail.campaign.departureId,
-          tourTitle: 'Kerala Excursion',
-          stopId: detail.campaign.stopId,
-          stopName: 'Pickup Jetty',
-          mode: detail.campaign.mode ?? detail.campaign.providerMode,
-          startedAt: detail.campaign.startedAt,
-          completedAt: detail.campaign.completedAt ?? null,
-          totalTargeted: detail.calls.length,
-          answeredCount: detail.calls.filter((c) => c.status === 'ANSWERED').length,
-          comingCount: detail.calls.filter((c) => c.response === 'COMING').length,
-          needMoreTimeCount: detail.calls.filter((c) => c.response === 'NEED_MORE_TIME').length,
-          failedCount: detail.calls.filter((c) => ['NO_ANSWER', 'BUSY', 'FAILED'].includes(c.status)).length,
-          scriptTemplates: {
-            en: detail.templatePreview?.en ?? '',
-            ml: detail.templatePreview?.ml ?? '',
-            hi: detail.templatePreview?.hi ?? '',
-            fr: detail.templatePreview?.fr ?? '',
-          },
-          calls: detail.calls.map((c) => ({
-            callId: c.id,
-            bookingId: c.bookingId,
-            userId: '',
-            guestName: `Booking ${c.bookingId.slice(0, 6)}`,
-            maskedPhone: c.phoneMasked,
-            language: c.language,
-            status: c.status,
-            attempts: c.attempts,
-            response: c.response,
-            fallbackChannel: ['NO_ANSWER', 'BUSY', 'FAILED', 'OPTED_OUT'].includes(c.status) ? 'SMS' : 'NONE',
-            updatedAt: detail.campaign.startedAt,
-          })),
-        }));
+        .map((detail) => mapCampaignDetail(detail));
     },
 
     async retryFailedVoiceCalls(campaignId: string): Promise<VoiceCampaignDto> {

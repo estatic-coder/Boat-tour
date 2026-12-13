@@ -43,6 +43,9 @@ export const AdminOpsViews: React.FC<{
   const [selectedCampaignId, setSelectedCampaignId] = useState<string>('');
   const [scriptPreviewLang, setScriptPreviewLang] = useState<'en' | 'ml' | 'hi' | 'fr'>('en');
   const [retryBusy, setRetryBusy] = useState(false);
+  const [massCallDepId, setMassCallDepId] = useState<string>(DEMO_IDS.departures.alleppeyMorning);
+  const [massCallReason, setMassCallReason] = useState('Unclear squall forecast & reduced visibility — unsafe to sail');
+  const [massCallResult, setMassCallResult] = useState<VoiceCampaignDto | null>(null);
 
   const loadAll = useCallback(async () => {
     setError(null);
@@ -127,6 +130,93 @@ export const AdminOpsViews: React.FC<{
     }
   };
 
+  const launchWeatherMassCall = async (departureId: string, reason: string) => {
+    setBusyMsg('Cancelling trip & launching multilingual weather cancellation mass call...');
+    setError(null);
+    try {
+      const camp = await api.triggerWeatherCancellationCalls(
+        departureId,
+        reason.trim() || 'Unclear and unsafe weather conditions',
+        true,
+      );
+      setMassCallResult(camp);
+      setSelectedCampaignId(camp.campaignId);
+      setBusyMsg(null);
+      await loadAll();
+      onDataChanged();
+    } catch (err) {
+      setBusyMsg(null);
+      setError(err instanceof Error ? err.message : 'Failed to trigger weather cancellation mass call');
+    }
+  };
+
+  const renderWeatherMassCallCard = () => (
+    <section
+      data-testid="admin-weather-mass-call-panel"
+      className="rounded-3xl border border-[var(--risk-border)] bg-[var(--risk-surface)] p-5 shadow-[var(--shadow-glass)] space-y-4"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-[var(--risk)] text-white flex items-center justify-center shrink-0">
+            <Icon name="rain" className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--risk)]">
+              Unclear Weather Emergency Action
+            </p>
+            <h3 className="font-display-italic text-base font-bold text-[var(--text-primary)]">
+              Cancel Trip &amp; Mass Call Guests
+            </h3>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              Cancels the departure idempotently and places localized voice calls to consented guests explaining the cancellation and 1-tap swap/refund options.
+            </p>
+          </div>
+        </div>
+        {massCallResult && (
+          <StatusChip
+            label={`Mass Call Sent (${massCallResult.totalTargeted} guests)`}
+            tone="rose"
+          />
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+        <label className="lg:col-span-4 block text-xs font-semibold text-[var(--text-secondary)] space-y-1">
+          <span>Target Departure</span>
+          <select
+            aria-label="Target departure for weather mass call"
+            value={massCallDepId}
+            onChange={(e) => setMassCallDepId(e.target.value)}
+            className="w-full min-h-[44px] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-raised)] px-3 py-2 text-xs text-[var(--text-primary)]"
+          >
+            <option value={DEMO_IDS.departures.alleppeyMorning}>Alleppey Backwater Boat Tour</option>
+            <option value={DEMO_IDS.departures.munnarSunrise}>Munnar Tea Ridge &amp; Shola Hike</option>
+            <option value={DEMO_IDS.departures.trivandrumMissingGuide}>Trivandrum Heritage Fort &amp; Spice Walk</option>
+          </select>
+        </label>
+        <label className="lg:col-span-5 block text-xs font-semibold text-[var(--text-secondary)] space-y-1">
+          <span>Unclear Weather Reason (spoken in call &amp; notice)</span>
+          <input
+            aria-label="Unclear weather cancellation reason"
+            value={massCallReason}
+            onChange={(e) => setMassCallReason(e.target.value)}
+            className="w-full min-h-[44px] rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-raised)] px-3 py-2 text-xs text-[var(--text-primary)]"
+          />
+        </label>
+        <div className="lg:col-span-3">
+          <Button
+            variant="danger"
+            data-testid="admin-weather-mass-call-btn"
+            onClick={() => void launchWeatherMassCall(massCallDepId, massCallReason)}
+            className="w-full justify-center"
+          >
+            Cancel &amp; Mass Call Guests
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+
   if (tab === 'weather') {
     const cancelledCount = decisions.filter((d) => d.executed_action === 'CANCELLED').length;
     const pendingCount = decisions.filter((d) => d.recommended_action !== 'PROCEED' && d.executed_action === 'NONE').length;
@@ -163,6 +253,8 @@ export const AdminOpsViews: React.FC<{
             </Button>
           </div>
         </div>
+
+        {renderWeatherMassCallCard()}
 
         {/* F6 Smart Waitlist & Revenue Recovery Dashboard */}
         {recovery && (
@@ -366,6 +458,18 @@ export const AdminOpsViews: React.FC<{
                       <Button variant="danger" size="sm" onClick={() => void overrideDecision(dec.id, 'APPROVE_CANCEL')}>
                         Approve / Force Cancel
                       </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          void launchWeatherMassCall(
+                            dec.departure_id,
+                            dec.rationale ?? 'Unclear and unsafe weather forecast',
+                          )
+                        }
+                      >
+                        Cancel &amp; Mass Call
+                      </Button>
                     </div>
                   </div>
                 </article>
@@ -545,15 +649,18 @@ export const AdminOpsViews: React.FC<{
             </div>
             <div>
               <p className="text-[11px] font-mono font-bold uppercase tracking-widest text-[var(--accent-hover)]">
-                Arrival Voice Campaigns (F11)
+                Automated Voice Campaigns (F11)
               </p>
               <h2 className="font-display-italic text-xl font-bold text-[var(--text-primary)]">
-                Automated Arrival Call Blast Console
+                Arrival &amp; Weather Cancellation Call Blast Console
               </h2>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {activeCamp?.campaignKind === 'WEATHER_CANCELLATION' && (
+              <StatusChip label="WEATHER CANCELLATION MASS CALL" tone="rose" />
+            )}
             <SimulationBadge
               mode={activeCamp?.mode === 'LIVE' ? 'GEMINI' : 'SIMULATION'}
               label={activeCamp?.mode === 'LIVE' ? 'LIVE VOICE PROVIDER' : 'MOCK · SIMULATION'}
@@ -579,10 +686,12 @@ export const AdminOpsViews: React.FC<{
           </div>
         </div>
 
+        {renderWeatherMassCallCard()}
+
         {!activeCamp ? (
           <EmptyState
-            title="No arrival voice campaigns triggered yet"
-            subtitle="Open the Demo Control Panel and click Trigger Arrival Calls or Start Boat Sail (auto-fires <=5 min ETA)."
+            title="No voice campaigns triggered yet"
+            subtitle="Use Cancel & Mass Call Guests above, or Trigger Arrival Calls in the Demo Control Panel."
           />
         ) : (
           <>
@@ -595,9 +704,18 @@ export const AdminOpsViews: React.FC<{
                     variant={c.campaignId === activeCamp.campaignId ? 'primary' : 'outline'}
                     onClick={() => setSelectedCampaignId(c.campaignId)}
                   >
-                    {c.tourTitle} · {c.stopName}
+                    {c.campaignKind === 'WEATHER_CANCELLATION' ? 'Weather Cancel' : 'Arrival'} · {c.tourTitle}
                   </Button>
                 ))}
+              </div>
+            )}
+
+            {activeCamp.campaignKind === 'WEATHER_CANCELLATION' && activeCamp.cancellationReason && (
+              <div className="rounded-2xl border border-[var(--risk-border)] bg-[var(--risk-surface)] px-4 py-3 text-xs text-[var(--text-primary)] flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong className="text-[var(--risk)]">Cancellation Notice Broadcast:</strong> {activeCamp.cancellationReason}
+                </span>
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">Consent &amp; SMS/Push fallbacks enforced</span>
               </div>
             )}
 
@@ -605,8 +723,18 @@ export const AdminOpsViews: React.FC<{
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
               <RecoveryStat label="Total Targeted" value={`${activeCamp.totalTargeted}`} caption={activeCamp.stopName} tone="primary" />
               <RecoveryStat label="Answered Rate" value={`${answeredPct}%`} caption={`${activeCamp.answeredCount} answered`} tone="go" />
-              <RecoveryStat label="1: Coming" value={`${activeCamp.comingCount}`} caption="Confirmed walking" tone="go" />
-              <RecoveryStat label="2: Need Time" value={`${activeCamp.needMoreTimeCount}`} caption="Notified guide" tone="accent" />
+              <RecoveryStat
+                label={activeCamp.campaignKind === 'WEATHER_CANCELLATION' ? '1: Acknowledged' : '1: Coming'}
+                value={`${activeCamp.comingCount}`}
+                caption={activeCamp.campaignKind === 'WEATHER_CANCELLATION' ? 'Heard cancel notice' : 'Confirmed walking'}
+                tone="go"
+              />
+              <RecoveryStat
+                label={activeCamp.campaignKind === 'WEATHER_CANCELLATION' ? '2: Need Callback' : '2: Need Time'}
+                value={`${activeCamp.needMoreTimeCount}`}
+                caption={activeCamp.campaignKind === 'WEATHER_CANCELLATION' ? 'Support alerted' : 'Notified guide'}
+                tone="accent"
+              />
               <RecoveryStat label="Failed / Retries" value={`${activeCamp.failedCount}`} caption="Auto SMS/Push fallback" tone="primary" />
             </div>
 

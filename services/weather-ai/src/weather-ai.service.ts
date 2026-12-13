@@ -433,6 +433,16 @@ export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
     return { decisionId, action, reason };
   }
 
+  async cancelDepartureManual(departureId: string, reason: string, actorId?: string) {
+    const result = await this.cancelDepartureIdempotent(departureId, reason, 'ADMIN_MANUAL');
+    await this.pool.query(
+      `INSERT INTO audit_logs (id, actor_id, actor_role, action, target_type, target_id, metadata)
+       VALUES ($1, $2, 'ADMIN', 'ADMIN_WEATHER_CANCEL_CALL', 'DEPARTURE', $3, $4::jsonb)`,
+      [randomUUID(), actorId ?? '11111111-1111-4111-8111-111111111199', departureId, JSON.stringify({ reason, ...result })],
+    );
+    return { departureId, reason, ...result };
+  }
+
   private decisionCanonicalRow(row: {
     id: string;
     departure_id: string;

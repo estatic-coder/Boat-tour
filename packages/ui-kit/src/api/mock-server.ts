@@ -557,6 +557,15 @@ function buildVoiceTemplates(tourTitle: string, stopName: string, etaMinutes: nu
   };
 }
 
+function buildWeatherCancellationTemplates(tourTitle: string, reason: string): Record<LanguageCode, string> {
+  return {
+    en: `Important TideWatch weather notice: Your ${tourTitle} trip has been cancelled due to unclear and unsafe weather (${reason}). Open your TideWatch pass to reschedule or claim a full refund in one tap. Press 1 to confirm, or 2 for callback help.`,
+    ml: `പ്രധാന TideWatch കാലാവസ്ഥാ അറിയിപ്പ്: അനിശ്ചിതവും സുരക്ഷിതമല്ലാത്തതുമായ കാലാവസ്ഥ (${reason}) കാരണം നിങ്ങളുടെ ${tourTitle} യാത്ര റദ്ദാക്കിയിരിക്കുന്നു. മറ്റൊരു സമയത്തേക്ക് മാറ്റാനോ റീഫണ്ടിനോ TideWatch തുറക്കുക. സ്ഥിരീകരിക്കാൻ 1 അമർത്തുക, സഹായത്തിനായി 2 അമർത്തുക.`,
+    hi: `महत्वपूर्ण TideWatch मौसम सूचना: अनिश्चित और असुरक्षित मौसम (${reason}) के कारण आपकी ${tourTitle} यात्रा रद्द कर दी गई है। रीशेड्यूल या तुरंत रिफंड के लिए TideWatch खोलें। पुष्टि के लिए 1 दबाएँ, सहायता के लिए 2 दबाएँ।`,
+    fr: `Avis météo TideWatch important : votre excursion ${tourTitle} est annulée en raison d'une météo incertaine (${reason}). Ouvrez TideWatch pour reprogrammer ou obtenir un remboursement immédiat. Tapez 1 pour confirmer, 2 pour demander de l'aide.`,
+  };
+}
+
 function recomputeCampaignCounts(campaign: VoiceCampaignDto): VoiceCampaignDto {
   const answered = campaign.calls.filter((c) => c.status === 'ANSWERED').length;
   const coming = campaign.calls.filter((c) => c.response === 'COMING').length;
@@ -1845,6 +1854,191 @@ export const mockBackend = {
       title: `Arrival Call Preview (${ananyaConsented ? 'SIMULATION RINGING' : 'NO CONSENT FALLBACK'})`,
       body: templates[ananyaPref.preferredLanguage],
       created_at: nowIso,
+    });
+
+    notifyVoiceListeners();
+    return campaign;
+  },
+
+  triggerWeatherCancellationCalls(
+    departureId: string,
+    reason = 'Unclear and unsafe weather conditions',
+    cancelTrip = true,
+  ): VoiceCampaignDto {
+    const existing = STATE.voiceCampaigns.find(
+      (c) => c.departureId === departureId && c.campaignKind === 'WEATHER_CANCELLATION',
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const found = findTourAndDep(departureId);
+    const tourTitle = found?.tour.title ?? 'Alleppey Backwater Boat Tour';
+    const stopId = CONTRACT_FIXTURES.departureRoute.stops[0]?.id ?? '13131313-1313-4131-8131-131313131301';
+    const stopName = found?.tour.pickupPointName ?? 'Punnamada Finishing Point';
+    const templates = buildWeatherCancellationTemplates(tourTitle, reason);
+    const nowIso = new Date().toISOString();
+
+    if (cancelTrip && found) {
+      found.dep.status = 'CANCELLED';
+      for (const bk of STATE.bookings) {
+        if (bk.departureId === departureId && (bk.status === 'CONFIRMED' || bk.status === 'PENDING_PAYMENT')) {
+          bk.status = 'CANCELLED';
+          if (bk.ticket) bk.ticket.status = 'REVOKED';
+        }
+      }
+      STATE.notifications.unshift({
+        id: crypto.randomUUID(),
+        user_id: DEMO_IDS.users.touristAnanya,
+        title: `Trip Cancelled (Unclear Weather) — ${tourTitle}`,
+        body: `${reason}. Tap to reschedule to an alternate departure or claim an instant refund.`,
+        created_at: nowIso,
+      });
+      STATE.auditLogs.unshift({
+        id: crypto.randomUUID(),
+        actor_role: 'ADMIN',
+        action: 'ADMIN_WEATHER_CANCEL_CALL',
+        target_type: 'DEPARTURE',
+        target_id: departureId,
+        created_at: nowIso,
+      });
+    }
+
+    const ananyaPref = this.getVoicePreferences(DEMO_IDS.users.touristAnanya);
+    const ananyaConsented = Boolean(ananyaPref.voiceCallConsent && ananyaPref.phoneE164);
+    const ananyaCallId = `call-${crypto.randomUUID().slice(0, 8)}`;
+
+    const calls: VoiceCampaignCallRowDto[] = [
+      {
+        callId: ananyaCallId,
+        bookingId:
+          STATE.bookings.find((b) => b.userId === DEMO_IDS.users.touristAnanya && b.departureId === departureId)?.id ??
+          DEMO_IDS.bookings.ananyaMunnarConfirmed,
+        userId: DEMO_IDS.users.touristAnanya,
+        guestName: 'Ananya Nair',
+        maskedPhone: ananyaPref.maskedPhone,
+        language: ananyaPref.preferredLanguage,
+        status: ananyaConsented ? 'RINGING' : 'SKIPPED_NO_CONSENT',
+        attempts: ananyaConsented ? 1 : 0,
+        response: 'NONE',
+        fallbackChannel: ananyaConsented ? 'NONE' : 'SMS',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-wx-chloe',
+        userId: '11111111-1111-4111-8111-111111111103',
+        guestName: 'Chloe Dubois',
+        maskedPhone: '+33*****1009',
+        language: 'fr',
+        status: 'ANSWERED',
+        attempts: 1,
+        response: 'COMING',
+        fallbackChannel: 'NONE',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-wx-kavya',
+        userId: 'u-seed-meera',
+        guestName: 'Kavya Menon',
+        maskedPhone: '+91*****7821',
+        language: 'ml',
+        status: 'ANSWERED',
+        attempts: 1,
+        response: 'NEED_MORE_TIME',
+        fallbackChannel: 'NONE',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-wx-rohan',
+        userId: 'u-seed-rohan',
+        guestName: 'Rohan Sharma',
+        maskedPhone: '+91*****9012',
+        language: 'hi',
+        status: 'NO_ANSWER',
+        attempts: 2,
+        response: 'NONE',
+        fallbackChannel: 'SMS',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-wx-liam',
+        userId: DEMO_IDS.users.touristLiam,
+        guestName: 'Liam Mercer',
+        maskedPhone: '+91*****1008',
+        language: 'en',
+        status: 'SKIPPED_NO_CONSENT',
+        attempts: 0,
+        response: 'NONE',
+        fallbackChannel: 'PUSH',
+        updatedAt: nowIso,
+      },
+    ];
+
+    const campaignId = `camp-${crypto.randomUUID().slice(0, 8)}`;
+    const campaign = recomputeCampaignCounts({
+      campaignId,
+      departureId,
+      tourTitle,
+      stopId,
+      stopName,
+      campaignKind: 'WEATHER_CANCELLATION',
+      triggerReason: 'WEATHER_UNCLEAR',
+      cancellationReason: reason,
+      mode: 'MOCK',
+      startedAt: nowIso,
+      completedAt: nowIso,
+      totalTargeted: calls.length,
+      answeredCount: 0,
+      comingCount: 0,
+      needMoreTimeCount: 0,
+      failedCount: 0,
+      scriptTemplates: templates,
+      calls,
+    });
+    STATE.voiceCampaigns.unshift(campaign);
+
+    STATE.alerts.unshift({
+      id: crypto.randomUUID(),
+      departure_id: departureId,
+      alert_type: 'WEATHER_MASS_CALL',
+      severity: 'WARNING',
+      message: `Admin launched Weather Cancellation Mass Call for ${tourTitle} (${reason}).`,
+      created_at: nowIso,
+    });
+
+    if (ananyaConsented) {
+      STATE.incomingCall = {
+        callId: ananyaCallId,
+        campaignId,
+        departureId,
+        stopId,
+        stopName,
+        tourTitle,
+        etaMinutes: 0,
+        callKind: 'WEATHER_CANCELLATION',
+        cancellationReason: reason,
+        mode: 'MOCK',
+        providerCallId: null,
+        maskedPhone: ananyaPref.maskedPhone,
+        language: ananyaPref.preferredLanguage,
+        transcript: templates[ananyaPref.preferredLanguage],
+        status: 'RINGING',
+        response: 'NONE',
+        createdAt: nowIso,
+      };
+    }
+
+    STATE.sinkMessages.unshift({
+      id: crypto.randomUUID(),
+      channel: 'MOCK_SMS',
+      recipient: '+91*****9012',
+      subject: `SIMULATION Weather Cancellation Notice — ${tourTitle}`,
+      body: templates.hi,
+      sentAt: nowIso,
     });
 
     notifyVoiceListeners();

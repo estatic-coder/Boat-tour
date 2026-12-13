@@ -437,4 +437,46 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
       copyFileSync(v3Video, join(RECORDINGS_DIR, 'v3-loader-reveal.webm'));
     }
   });
+
+  test('Admin Weather Cancellation Mass Call: unclear weather cancels trip and blasts localized calls', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 820 } });
+    const page = await context.newPage();
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Tourist · Ananya Nair/i }).click();
+    await page.goto('/account');
+    await page.getByTestId('f11-voice-consent-checkbox').check();
+    await page.getByRole('button', { name: 'Save Voice Alert Settings' }).click();
+    await expect(page.getByTestId('f11-account-voice-saved')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Admin · Priya Varma/i }).click();
+
+    await page.getByTestId('admin-weather-mass-call-btn').click();
+    await expect(page.getByTestId('admin-weather-mass-call-panel')).toContainText(/Mass Call Sent/i);
+
+    await page.getByRole('button', { name: 'Calls', exact: true }).click();
+    const callsView = page.getByTestId('f11-admin-calls-view');
+    await expect(callsView).toContainText('WEATHER CANCELLATION MASS CALL');
+    await expect(callsView).toContainText('1: Acknowledged');
+    await expect(callsView).toContainText('2: Need Callback');
+    await expect(callsView).toContainText(/cancelled due to unclear and unsafe weather/i);
+    await expect(page.getByTestId('f11-campaign-table')).toContainText('Chloe Dubois');
+    const axeMass = await new AxeBuilder({ page }).analyze();
+    expect(axeMass.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'admin-weather-mass-call.png'), fullPage: true });
+
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Tourist · Ananya Nair/i }).click();
+    const callModal = page.getByTestId('f11-incoming-call-modal');
+    await expect(callModal).toBeVisible();
+    await expect(callModal).toContainText(/WEATHER CANCEL CALL/i);
+    await callModal.getByRole('button', { name: /1: Acknowledge notice/i }).click();
+    await expect(callModal).toBeHidden();
+
+    await context.close();
+  });
 });

@@ -422,6 +422,27 @@ export class BffController implements OnModuleDestroy {
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('admin/departures/:departureId/weather-cancellation-calls')
+  async triggerWeatherCancellationCalls(
+    @Param('departureId') departureId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: { reason?: string; cancelTrip?: boolean },
+  ) {
+    const reason = body?.reason?.trim() || 'Cancelled due to unclear and unsafe weather conditions';
+    if (body?.cancelTrip !== false) {
+      await this.proxy(`${this.waiUrl}/internal/weather/cancel/${departureId}`, {
+        method: 'POST',
+        body: JSON.stringify({ reason, actorId: req.user.sub }),
+      });
+    }
+    return this.proxy(`${this.toUrl}/internal/admin/departures/${departureId}/weather-cancellation-calls`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('GUIDE', 'ADMIN')
   @Get('guide/departures/:departureId/call-responses')
   guideCallResponses(@Param('departureId') departureId: string) {

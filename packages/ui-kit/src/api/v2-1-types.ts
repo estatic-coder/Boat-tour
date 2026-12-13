@@ -35,6 +35,8 @@ export interface IncomingCallPreviewDto {
   stopName: string;
   tourTitle: string;
   etaMinutes: number;
+  callKind?: 'ARRIVAL' | 'WEATHER_CANCELLATION';
+  cancellationReason?: string;
   mode: VoiceProviderMode;
   providerCallId: string | null;
   maskedPhone: string;
@@ -82,6 +84,9 @@ export interface VoiceCampaignDto {
   tourTitle: string;
   stopId: string;
   stopName: string;
+  campaignKind?: 'ARRIVAL' | 'WEATHER_CANCELLATION';
+  triggerReason?: string;
+  cancellationReason?: string | null;
   mode: VoiceProviderMode;
   startedAt: string;
   completedAt: string | null;

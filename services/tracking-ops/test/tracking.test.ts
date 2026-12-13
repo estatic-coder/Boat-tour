@@ -245,4 +245,64 @@ describe('V2.1 F11 LIVE provider path (allowlist-gated)', () => {
       globalThis.fetch = saved.fetch;
     }
   });
+
+  it('starts idempotent weather cancellation mass call under unclear weather (targets cancelled & confirmed guests)', async () => {
+    const svc = new TrackingOpsService();
+    const campaignInserts: unknown[][] = [];
+    const callInserts: unknown[][] = [];
+    let existingCampaign: any = null;
+    (svc as any).pool = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        if (sql.includes('FROM voice_campaigns')) {
+          return { rows: existingCampaign ? [existingCampaign] : [] };
+        }
+        if (sql.includes('INSERT INTO voice_campaigns')) {
+          campaignInserts.push(params ?? []);
+          existingCampaign = { id: params?.[0], provider_mode: 'MOCK', status: 'IN_PROGRESS' };
+          return { rows: [] };
+        }
+        if (sql.includes('INSERT INTO voice_calls')) {
+          callInserts.push(params ?? []);
+          return { rows: [] };
+        }
+        if (sql.includes('FROM routes r')) {
+          return {
+            rows: [{
+              route_id: 'route1',
+              geojson: { type: 'LineString', coordinates: [[76.3, 9.49], [76.4, 9.56]] },
+              total_distance_m: 12000,
+            }],
+          };
+        }
+        if (sql.includes('FROM route_stops')) {
+          return { rows: [{ id: 'stop1', label: 'Punnamada Jetty', kind: 'PICKUP', lat: 9.49, lng: 76.3, distance_along_m: 0 }] };
+        }
+        if (sql.includes('SELECT starts_at FROM departures')) {
+          return { rows: [{ starts_at: new Date('2026-12-13T10:00:00Z') }] };
+        }
+        if (sql.includes('FROM bookings b WHERE')) {
+          return {
+            rows: [
+              { id: 'b-wx-1', user_id: 'u1', seats: 2, phone_e164_encrypted: 'DEMO:+919876541234', voice_call_consent: true, preferred_language: 'en' },
+              { id: 'b-wx-2', user_id: 'u2', seats: 1, phone_e164_encrypted: null, voice_call_consent: false, preferred_language: 'ml' },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+      connect: vi.fn(async () => ({ query: vi.fn(async () => ({ rows: [] })), release: vi.fn() })),
+    };
+
+    const first = await svc.startWeatherCancellationCampaign('dep-1', 'Unclear storm cloudbank');
+    expect(first.created).toBe(true);
+    expect(first.providerMode).toBe('MOCK');
+    expect(campaignInserts[0]?.[3]).toBe('WEATHER_UNCLEAR');
+    expect(campaignInserts[0]?.[5]).toBe('WEATHER_CANCELLATION');
+    expect(callInserts).toHaveLength(2);
+    expect(callInserts.some((c) => c[5] === 'SKIPPED_NO_CONSENT')).toBe(true);
+
+    const dup = await svc.startWeatherCancellationCampaign('dep-1', 'Unclear storm cloudbank');
+    expect(dup.created).toBe(false);
+    expect(dup.status).toBe('ALREADY_RUNNING');
+  });
 });

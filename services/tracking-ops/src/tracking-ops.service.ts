@@ -122,11 +122,42 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     await this.mongoClient.connect();
     this.mongoDb = this.mongoClient.db('excursions_nosql');
+    await this.ensureVoiceCancellationSchema();
     await this.outboxRelay.start();
     // 3-second GPS simulator tick
     this.simTimer = setInterval(() => void this.tickSimulators(), 3000);
     // Check missing-guide 30-min alerts every 5 seconds
     this.alertTimer = setInterval(() => void this.scanMissingGuides(), 5000);
+  }
+
+  private async ensureVoiceCancellationSchema(): Promise<void> {
+    try {
+      await this.pool.query(`
+        ALTER TABLE voice_campaigns ADD COLUMN IF NOT EXISTS campaign_kind TEXT NOT NULL DEFAULT 'ARRIVAL';
+        ALTER TABLE voice_campaigns ADD COLUMN IF NOT EXISTS cancellation_reason TEXT;
+        ALTER TABLE voice_campaigns DROP CONSTRAINT IF EXISTS voice_campaigns_trigger_reason_check;
+        ALTER TABLE voice_campaigns ADD CONSTRAINT voice_campaigns_trigger_reason_check
+          CHECK (trigger_reason IN ('ETA', 'GEOFENCE', 'MANUAL', 'WEATHER_UNCLEAR'));
+        ALTER TABLE voice_campaigns DROP CONSTRAINT IF EXISTS voice_campaigns_campaign_kind_check;
+        ALTER TABLE voice_campaigns ADD CONSTRAINT voice_campaigns_campaign_kind_check
+          CHECK (campaign_kind IN ('ARRIVAL', 'WEATHER_CANCELLATION'));
+        ALTER TABLE voice_campaigns DROP CONSTRAINT IF EXISTS voice_campaigns_departure_id_stop_id_key;
+        ALTER TABLE voice_campaigns DROP CONSTRAINT IF EXISTS voice_campaigns_departure_stop_kind_key;
+        ALTER TABLE voice_campaigns ADD CONSTRAINT voice_campaigns_departure_stop_kind_key
+          UNIQUE (departure_id, stop_id, campaign_kind);
+        ALTER TABLE admin_alerts DROP CONSTRAINT IF EXISTS admin_alerts_alert_type_check;
+        ALTER TABLE admin_alerts ADD CONSTRAINT admin_alerts_alert_type_check
+          CHECK (alert_type IN ('MISSING_GUIDE_30M', 'WEATHER_RISK', 'LEGACY_DEAD_LETTER', 'VOICE_RESPONSE', 'WEATHER_MASS_CALL'));
+        INSERT INTO voice_templates (id, language, key, text, version) VALUES
+          ('22222222-2222-4222-8222-222222222211', 'en', 'weather_cancellation', 'Important TideWatch weather notice: Hello {{firstName}}, your {{tour}} trip has been cancelled due to unclear and unsafe weather ({{reason}}). Open your TideWatch pass to reschedule or claim a full refund in one tap. Press 1 to confirm you heard this notice, or 2 to request callback help.', 1),
+          ('22222222-2222-4222-8222-222222222212', 'ml', 'weather_cancellation', 'പ്രധാന TideWatch കാലാവസ്ഥാ അറിയിപ്പ്: നമസ്കാരം {{firstName}}, അനിശ്ചിതവും സുരക്ഷിതമല്ലാത്തതുമായ കാലാവസ്ഥ ({{reason}}) കാരണം നിങ്ങളുടെ {{tour}} യാത്ര റദ്ദാക്കിയിരിക്കുന്നു. മറ്റൊരു സമയത്തേക്ക് മാറ്റാനോ റീഫണ്ടിനോ TideWatch തുറക്കുക. സ്ഥിരീകരിക്കാൻ 1 അമർത്തുക, സഹായത്തിനായി 2 അമർത്തുക.', 1),
+          ('22222222-2222-4222-8222-222222222213', 'hi', 'weather_cancellation', 'महत्वपूर्ण TideWatch मौसम सूचना: नमस्ते {{firstName}}, अनिश्चित और असुरक्षित मौसम ({{reason}}) के कारण आपकी {{tour}} यात्रा रद्द कर दी गई है। रीशेड्यूल या तुरंत रिफंड के लिए TideWatch खोलें। पुष्टि के लिए 1 दबाएँ, सहायता के लिए 2 दबाएँ।', 1),
+          ('22222222-2222-4222-8222-222222222214', 'fr', 'weather_cancellation', 'Avis météo TideWatch important : Bonjour {{firstName}}, votre excursion {{tour}} est annulée en raison d''une météo incertaine ({{reason}}). Ouvrez TideWatch pour reprogrammer ou obtenir un remboursement immédiat. Tapez 1 pour confirmer, 2 pour demander de l''aide.', 1)
+        ON CONFLICT (language, key, version) DO NOTHING;
+      `);
+    } catch {
+      // Safe when DB pool is mocked in unit tests or read-only
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -1023,6 +1054,10 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     status: string;
     trigger_reason: string;
     provider_mode: string;
+    campaign_kind?: string | null;
+    cancellation_reason?: string | null;
+    tour_title?: string | null;
+    stop_name?: string | null;
     started_at: Date;
     completed_at: Date | null;
     total_calls: number;
@@ -1035,6 +1070,10 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       triggerReason: r.trigger_reason,
       providerMode: r.provider_mode,
       mode: r.provider_mode,
+      campaignKind: (r.campaign_kind ?? 'ARRIVAL') as 'ARRIVAL' | 'WEATHER_CANCELLATION',
+      cancellationReason: r.cancellation_reason ?? null,
+      tourTitle: r.tour_title ?? undefined,
+      stopName: r.stop_name ?? undefined,
       startedAt: new Date(r.started_at).toISOString(),
       completedAt: r.completed_at ? new Date(r.completed_at).toISOString() : null,
       totalCalls: Number(r.total_calls),
@@ -1138,14 +1177,71 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       : (route.stops[route.stops.length - 1] ?? route.stops[0]);
     if (!stop) throw new NotFoundException('Route stop not found');
 
+    return this.executeVoiceCampaign({
+      departureId,
+      stopId: stop.id,
+      stopLabel: stop.label,
+      triggerReason,
+      campaignKind: 'ARRIVAL',
+      bookingStatuses: ['CONFIRMED'],
+    });
+  }
+
+  /** Admin emergency mass call under unclear weather to notify guests their trip is cancelled. */
+  async startWeatherCancellationCampaign(departureId: string, reason: string) {
+    const route = await this.loadRouteForDeparture(departureId);
+    const stop = route?.stops[0] ?? null;
+    const stopId =
+      stop?.id ??
+      (
+        await this.pool.query<{ id: string }>(
+          `SELECT rs.id FROM route_stops rs JOIN routes r ON r.id = rs.route_id
+           WHERE r.departure_id = $1 OR r.tour_id = (SELECT tour_id FROM departures WHERE id = $1)
+           ORDER BY rs.position ASC LIMIT 1`,
+          [departureId],
+        )
+      ).rows[0]?.id;
+    if (!stopId) throw new NotFoundException('Route stop not found for departure');
+
+    const res = await this.executeVoiceCampaign({
+      departureId,
+      stopId,
+      stopLabel: stop?.label ?? 'Pickup Point',
+      triggerReason: 'WEATHER_UNCLEAR',
+      campaignKind: 'WEATHER_CANCELLATION',
+      cancellationReason: reason,
+      bookingStatuses: ['CONFIRMED', 'PENDING_PAYMENT', 'CANCELLED', 'RESCHEDULED'],
+    });
+
+    if (res.created) {
+      await this.pool.query(
+        `INSERT INTO admin_alerts (id, departure_id, alert_type, severity, message)
+         VALUES ($1,$2,'WEATHER_MASS_CALL','WARN',$3)`,
+        [randomUUID(), departureId, `Admin initiated weather cancellation mass call (${reason})`],
+      );
+    }
+    return res;
+  }
+
+  private async executeVoiceCampaign(params: {
+    departureId: string;
+    stopId: string;
+    stopLabel: string;
+    triggerReason: 'ETA' | 'GEOFENCE' | 'MANUAL' | 'WEATHER_UNCLEAR';
+    campaignKind: 'ARRIVAL' | 'WEATHER_CANCELLATION';
+    cancellationReason?: string;
+    bookingStatuses: string[];
+  }) {
+    const { departureId, stopId, stopLabel, triggerReason, campaignKind, cancellationReason, bookingStatuses } = params;
     const existing = await this.pool.query<{
       id: string;
       provider_mode: string;
       status: string;
-    }>('SELECT id, provider_mode, status FROM voice_campaigns WHERE departure_id = $1 AND stop_id = $2', [
-      departureId,
-      stop.id,
-    ]);
+    }>(
+      `SELECT id, provider_mode, status FROM voice_campaigns
+       WHERE departure_id = $1 AND stop_id = $2 AND COALESCE(campaign_kind, 'ARRIVAL') = $3`,
+      [departureId, stopId, campaignKind],
+    );
     if (existing.rows[0]) {
       return {
         campaignId: existing.rows[0].id,
@@ -1164,7 +1260,8 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     const cfg = this.voiceConfig();
     const depRes = await this.pool.query<{ starts_at: Date }>('SELECT starts_at FROM departures WHERE id = $1', [departureId]);
     const depStarts = depRes.rows[0]?.starts_at ? new Date(depRes.rows[0].starts_at) : new Date();
-    const quietNow = this.inQuietWindow(new Date()) && !this.inQuietWindow(depStarts);
+    const quietNow =
+      campaignKind === 'WEATHER_CANCELLATION' ? false : this.inQuietWindow(new Date()) && !this.inQuietWindow(depStarts);
 
     const bookings = await this.pool.query<{
       id: string;
@@ -1175,8 +1272,8 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       preferred_language: string | null;
     }>(
       `SELECT b.id, b.user_id, b.seats, b.phone_e164_encrypted, b.voice_call_consent, b.preferred_language
-       FROM bookings b WHERE b.departure_id = $1 AND b.status = 'CONFIRMED' ORDER BY b.created_at ASC`,
-      [departureId],
+       FROM bookings b WHERE b.departure_id = $1 AND b.status = ANY($2::text[]) ORDER BY b.created_at ASC`,
+      [departureId, bookingStatuses],
     );
     const prefs = await this.pool.query<{
       user_id: string;
@@ -1198,9 +1295,9 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
 
     const campaignId = randomUUID();
     await this.pool.query(
-      `INSERT INTO voice_campaigns (id, departure_id, stop_id, status, trigger_reason, provider_mode, total_calls)
-       VALUES ($1,$2,$3,'IN_PROGRESS',$4,$5,0)`,
-      [campaignId, departureId, stop.id, triggerReason, providerMode],
+      `INSERT INTO voice_campaigns (id, departure_id, stop_id, status, trigger_reason, provider_mode, campaign_kind, cancellation_reason, total_calls)
+       VALUES ($1,$2,$3,'IN_PROGRESS',$4,$5,$6,$7,0)`,
+      [campaignId, departureId, stopId, triggerReason, providerMode, campaignKind, cancellationReason ?? null],
     );
 
     const emitClient = await this.pool.connect();
@@ -1216,8 +1313,9 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       await emit('voice.campaign.started', departureId, {
         campaignId,
         departureId,
-        stopId: stop.id,
+        stopId,
         triggerReason,
+        campaignKind,
         providerMode,
         totalCalls: bookings.rows.length,
       });
@@ -1257,7 +1355,6 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
         }
         const language = b.preferred_language ?? pref?.preferred_language ?? 'en';
         if (providerMode === 'LIVE') {
-          // Non-production allowlist gate: never dial unlisted numbers.
           const isProd = process.env.NODE_ENV === 'production';
           const allow = (process.env.VOICE_TEST_ALLOWLIST ?? '')
             .split(',')
@@ -1281,10 +1378,10 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
         let providerCallId: string | null = null;
         let error: string | null = null;
         if (providerMode === 'LIVE') {
-          let r = await this.dialViaProvider({ phone, language, bookingId: b.id, stopLabel: stop.label });
+          let r = await this.dialViaProvider({ phone, language, bookingId: b.id, stopLabel });
           while (r.status === 'NO_ANSWER' && attempts <= cfg.maxRetries) {
             attempts += 1;
-            r = await this.dialViaProvider({ phone, language, bookingId: b.id, stopLabel: stop.label });
+            r = await this.dialViaProvider({ phone, language, bookingId: b.id, stopLabel });
           }
           outcome = r;
           providerCallId = r.providerCallId;
@@ -1318,7 +1415,13 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
               await this.pool.query(
                 `INSERT INTO admin_alerts (id, departure_id, alert_type, severity, message)
                  VALUES ($1,$2,'VOICE_RESPONSE','WARN',$3)`,
-                [randomUUID(), departureId, `Guest pressed 2 (needs more time) at ${stop.label} — booking ${b.id.slice(0, 8)}…`],
+                [
+                  randomUUID(),
+                  departureId,
+                  campaignKind === 'WEATHER_CANCELLATION'
+                    ? `Guest pressed 2 (callback assistance needed for weather cancellation) — booking ${b.id.slice(0, 8)}…`
+                    : `Guest pressed 2 (needs more time) at ${stopLabel} — booking ${b.id.slice(0, 8)}…`,
+                ],
               );
             }
           }
@@ -1340,7 +1443,7 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       await emit('voice.campaign.completed', departureId, {
         campaignId,
         departureId,
-        stopId: stop.id,
+        stopId,
         answeredCount: answered,
         noAnswerCount: noAnswer,
         failedCount: failed,
@@ -1349,7 +1452,7 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
     } finally {
       emitClient.release();
     }
-    return { campaignId, providerMode, status: 'STARTED', created: true };
+    return { campaignId, providerMode, campaignKind, status: 'STARTED', created: true };
   }
 
   async retryFailedCampaign(campaignId: string) {
@@ -1414,10 +1517,21 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       status: string;
       trigger_reason: string;
       provider_mode: string;
+      campaign_kind: string | null;
+      cancellation_reason: string | null;
+      tour_title: string | null;
+      stop_name: string | null;
       started_at: Date;
       completed_at: Date | null;
       total_calls: number;
-    }>('SELECT * FROM voice_campaigns ORDER BY started_at DESC LIMIT 50');
+    }>(
+      `SELECT vc.*, t.title AS tour_title, rs.name AS stop_name
+       FROM voice_campaigns vc
+       LEFT JOIN departures d ON d.id = vc.departure_id
+       LEFT JOIN tours t ON t.id = d.tour_id
+       LEFT JOIN route_stops rs ON rs.id = vc.stop_id
+       ORDER BY vc.started_at DESC LIMIT 50`,
+    );
     return rows.map((r) => this.voiceCampaignShape(r));
   }
 
@@ -1429,10 +1543,22 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       status: string;
       trigger_reason: string;
       provider_mode: string;
+      campaign_kind: string | null;
+      cancellation_reason: string | null;
+      tour_title: string | null;
+      stop_name: string | null;
       started_at: Date;
       completed_at: Date | null;
       total_calls: number;
-    }>('SELECT * FROM voice_campaigns WHERE id = $1', [campaignId]);
+    }>(
+      `SELECT vc.*, t.title AS tour_title, rs.name AS stop_name
+       FROM voice_campaigns vc
+       LEFT JOIN departures d ON d.id = vc.departure_id
+       LEFT JOIN tours t ON t.id = d.tour_id
+       LEFT JOIN route_stops rs ON rs.id = vc.stop_id
+       WHERE vc.id = $1`,
+      [campaignId],
+    );
     const campaign = cRes.rows[0];
     if (!campaign) throw new NotFoundException('Voice campaign not found');
     const callsRes = await this.pool.query<{
@@ -1447,11 +1573,18 @@ export class TrackingOpsService implements OnModuleInit, OnModuleDestroy {
       provider_call_id: string | null;
       error: string | null;
     }>('SELECT * FROM voice_calls WHERE campaign_id = $1 ORDER BY created_at ASC', [campaignId]);
+    const templateKey = campaign.campaign_kind === 'WEATHER_CANCELLATION' ? 'weather_cancellation' : 'arrival_eta';
     const tplRes = await this.pool.query<{ language: string; text: string }>(
-      `SELECT DISTINCT ON (language) language, text FROM voice_templates WHERE key = 'arrival_eta' ORDER BY language, version DESC`,
+      `SELECT DISTINCT ON (language) language, text FROM voice_templates WHERE key = $1 ORDER BY language, version DESC`,
+      [templateKey],
     );
     const templatePreview: Record<string, string> = {};
-    for (const t of tplRes.rows) templatePreview[t.language] = t.text;
+    for (const t of tplRes.rows) {
+      templatePreview[t.language] = t.text
+        .replaceAll('{{tour}}', campaign.tour_title ?? 'Kerala Excursion')
+        .replaceAll('{{reason}}', campaign.cancellation_reason ?? 'Unclear and unsafe weather conditions')
+        .replaceAll('{{stop}}', campaign.stop_name ?? 'Pickup Jetty');
+    }
     return {
       campaign: this.voiceCampaignShape(campaign),
       calls: callsRes.rows.map((r) => this.voiceCallShape(r)),

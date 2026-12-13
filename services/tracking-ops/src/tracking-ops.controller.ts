@@ -88,6 +88,17 @@ export class TrackingOpsController {
     return { campaignId: r.campaignId, providerMode: r.providerMode, status: r.status };
   }
 
+  @Post('admin/departures/:departureId/weather-cancellation-calls')
+  async triggerWeatherCancellationCalls(
+    @Param('departureId') departureId: string,
+    @Body() body: { reason?: string },
+  ) {
+    return this.svc.startWeatherCancellationCampaign(
+      departureId,
+      body.reason ?? 'Unclear and unsafe weather conditions',
+    );
+  }
+
   @Get('admin/voice-campaigns')
   voiceCampaigns() {
     return this.svc.getVoiceCampaigns();

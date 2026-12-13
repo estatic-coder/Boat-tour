@@ -362,6 +362,8 @@ export const IncomingCallModal: React.FC<{
   tourTitle: string;
   stopName: string;
   etaMinutes: number;
+  callKind?: 'ARRIVAL' | 'WEATHER_CANCELLATION';
+  cancellationReason?: string;
   maskedPhone: string;
   language: LanguageCode;
   transcript: string;
@@ -374,6 +376,8 @@ export const IncomingCallModal: React.FC<{
   tourTitle,
   stopName,
   etaMinutes,
+  callKind = 'ARRIVAL',
+  cancellationReason,
   maskedPhone,
   language,
   transcript,
@@ -382,19 +386,32 @@ export const IncomingCallModal: React.FC<{
   onDismiss,
 }) => {
   if (!open) return null;
+  const isWeatherCancel = callKind === 'WEATHER_CANCELLATION';
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Incoming boat arrival voice call"
+      aria-label={isWeatherCancel ? 'Incoming weather cancellation voice call' : 'Incoming boat arrival voice call'}
       data-testid="f11-incoming-call-modal"
       className="fixed inset-0 z-50 bg-[var(--bg-base)]/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[var(--bg-raised)] text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-glow)] p-6 space-y-5">
+      <div
+        className={`w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-[var(--bg-raised)] text-[var(--text-primary)] border shadow-[var(--shadow-glow)] p-6 space-y-5 ${
+          isWeatherCancel ? 'border-[var(--risk-border)]' : 'border-[var(--border-strong)]'
+        }`}
+      >
         <div className="flex items-center justify-between gap-2">
           <SimulationBadge
             mode={mode === 'MOCK' ? 'SIMULATION' : 'GEMINI'}
-            label={mode === 'MOCK' ? 'SIMULATION · VOICE PREVIEW' : 'LIVE VOICE CALL'}
+            label={
+              mode === 'MOCK'
+                ? isWeatherCancel
+                  ? 'SIMULATION · WEATHER CANCEL CALL'
+                  : 'SIMULATION · VOICE PREVIEW'
+                : isWeatherCancel
+                  ? 'LIVE WEATHER CANCEL CALL'
+                  : 'LIVE VOICE CALL'
+            }
           />
           <button
             type="button"
@@ -406,31 +423,55 @@ export const IncomingCallModal: React.FC<{
         </div>
 
         <div className="text-center space-y-1.5">
-          <div className="mx-auto w-14 h-14 rounded-full bg-[var(--accent)] text-[var(--accent-ink)] flex items-center justify-center ring-8 ring-[var(--glow)]">
-            <Icon name="bell" className="w-7 h-7" />
+          <div
+            className={`mx-auto w-14 h-14 rounded-full flex items-center justify-center ring-8 ${
+              isWeatherCancel
+                ? 'bg-[var(--risk)] text-white ring-[var(--risk-surface)]'
+                : 'bg-[var(--accent)] text-[var(--accent-ink)] ring-[var(--glow)]'
+            }`}
+          >
+            <Icon name={isWeatherCancel ? 'rain' : 'bell'} className="w-7 h-7" />
           </div>
-          <p className="text-[11px] uppercase tracking-widest text-[var(--accent-hover)] font-bold pt-1">
-            Automated Arrival Call · {language.toUpperCase()}
+          <p
+            className={`text-[11px] uppercase tracking-widest font-bold pt-1 ${
+              isWeatherCancel ? 'text-[var(--risk)]' : 'text-[var(--accent-hover)]'
+            }`}
+          >
+            {isWeatherCancel
+              ? `Automated Weather Cancellation Call · ${language.toUpperCase()}`
+              : `Automated Arrival Call · ${language.toUpperCase()}`}
           </p>
           <h3 className="font-display text-xl font-bold">{tourTitle}</h3>
           <p className="text-xs text-[var(--text-secondary)]">
-            Next stop: <strong>{stopName}</strong> (~{etaMinutes} min) · {maskedPhone}
+            {isWeatherCancel
+              ? `${cancellationReason ?? 'Unclear & unsafe weather'} · ${maskedPhone}`
+              : (
+                <>
+                  Next stop: <strong>{stopName}</strong> (~{etaMinutes} min) · {maskedPhone}
+                </>
+                )}
           </p>
         </div>
 
         <div className="rounded-2xl ch-glass p-4 text-xs text-[var(--text-primary)] leading-relaxed">
-          <p className="text-[10px] uppercase tracking-wider text-[var(--accent-hover)] font-bold mb-1">Spoken Script Preview</p>
+          <p
+            className={`text-[10px] uppercase tracking-wider font-bold mb-1 ${
+              isWeatherCancel ? 'text-[var(--risk)]' : 'text-[var(--accent-hover)]'
+            }`}
+          >
+            Spoken Script Preview
+          </p>
           <p>&ldquo;{transcript}&rdquo;</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Button
-            variant="accent"
+            variant={isWeatherCancel ? 'danger' : 'accent'}
             loading={busy}
             onClick={() => onRespond('COMING')}
             className="w-full justify-center"
           >
-            1: I&apos;m coming
+            {isWeatherCancel ? '1: Acknowledge notice' : "1: I'm coming"}
           </Button>
           <Button
             variant="outline"
@@ -438,7 +479,7 @@ export const IncomingCallModal: React.FC<{
             onClick={() => onRespond('NEED_MORE_TIME')}
             className="w-full justify-center"
           >
-            2: I need more time
+            {isWeatherCancel ? '2: Request callback' : '2: I need more time'}
           </Button>
         </div>
       </div>

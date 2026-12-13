@@ -1049,6 +1049,22 @@ export const App: React.FC = () => {
                   >
                     Trigger arrival calls {demoResults.ArrivalCalls ? `(${demoResults.ArrivalCalls})` : ''}
                   </button>
+                  <button
+                    type="button"
+                    data-testid="demo-weather-mass-call"
+                    onClick={() =>
+                      void runDemoAction('WeatherMassCall', () =>
+                        api.triggerWeatherCancellationCalls(
+                          DEMO_IDS.departures.alleppeyMorning,
+                          'Unclear squall forecast & unsafe water visibility',
+                          true,
+                        ),
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-xl bg-[var(--risk-surface)] border border-[var(--risk-border)] text-[var(--risk)]"
+                  >
+                    Cancel &amp; Mass Call {demoResults.WeatherMassCall ? `(${demoResults.WeatherMassCall})` : ''}
+                  </button>
                   <button type="button" onClick={() => triggerScenario('Arrived', 'MARK_PICKUP_ARRIVED')} className="px-2.5 py-1.5 rounded-xl bg-[var(--go-surface)] border border-[var(--go-border)] text-[var(--go)]">
                     Mark Arrived {demoResults.Arrived ? `(${demoResults.Arrived})` : ''}
                   </button>
@@ -1092,7 +1108,7 @@ export const App: React.FC = () => {
           </aside>
         )}
 
-        {/* In-App Arrival Voice Call Preview Modal */}
+        {/* In-App Arrival & Weather Cancellation Voice Call Preview Modal */}
         {incomingCall && (
           <IncomingCallModal
             open={Boolean(incomingCall)}
@@ -1100,19 +1116,31 @@ export const App: React.FC = () => {
             tourTitle={incomingCall.tourTitle}
             stopName={incomingCall.stopName}
             etaMinutes={incomingCall.etaMinutes}
+            callKind={incomingCall.callKind}
+            cancellationReason={incomingCall.cancellationReason}
             maskedPhone={incomingCall.maskedPhone}
             language={incomingCall.language}
             transcript={incomingCall.transcript}
             busy={callRespondBusy}
             onRespond={async (choice) => {
+              const isWx = incomingCall.callKind === 'WEATHER_CANCELLATION';
               setCallRespondBusy(true);
               try {
                 await api.respondToVoiceCall(incomingCall.callId, choice);
                 setIncomingCall(null);
                 pushToast({
-                  title: choice === 'COMING' ? 'Confirmed Coming' : 'Extra Time Requested',
-                  body:
-                    choice === 'COMING'
+                  title: isWx
+                    ? choice === 'COMING'
+                      ? 'Cancellation Acknowledged'
+                      : 'Rebooking Callback Requested'
+                    : choice === 'COMING'
+                      ? 'Confirmed Coming'
+                      : 'Extra Time Requested',
+                  body: isWx
+                    ? choice === 'COMING'
+                      ? 'Keypad 1 recorded — open booking pass to reschedule or refund in 1 tap.'
+                      : 'Keypad 2 recorded — TideWatch support & admin notified to help you rebook.'
+                    : choice === 'COMING'
                       ? 'Keypad 1 recorded — guide expects you at the jetty.'
                       : 'Keypad 2 recorded — guide & admin notified you need a bit more time.',
                   tone: 'success',
