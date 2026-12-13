@@ -61,6 +61,11 @@ export class WeatherAiController {
     return this.svc.getDecisionReceipt(decisionId, { userId, role });
   }
 
+  @Post('concierge/query')
+  concierge(@Body() body: { query: string; language?: string }) {
+    return this.svc.conciergeQuery({ query: body.query ?? '', language: body.language });
+  }
+
   @Get('weather/decisions')
   listDecisions() {
     return this.svc.listDecisions();

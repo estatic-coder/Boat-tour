@@ -37,4 +37,7 @@ Every item is marked strictly based on observed execution in this session:
 | F3 Decision Receipt + verify-chain endpoints | **VERIFIED (live)** | Admin verify-chain valid (5 seeded, tip matches); receipt chainValid EXECUTED; tourist verify-chain 403; tamper unit tests |
 | F2 Weather Guard preference endpoints | **VERIFIED (live)** | POST REFUND + PUT RESCHEDULE shapes correct; non-owner 403 (service + BFF) |
 | F9 Share pickup links | **VERIFIED (live)** | Create (hashed storage) + public zero-PII status 200; expired → 410 envelope; unknown → 404 |
+| F6 Waitlist + Recovery endpoint | **VERIFIED (live)** | Refund frees seats → offer created (outbox) → accept books; recovery metrics computed from DB (50% retained on seeded flow) |
+| F7 Guide replacements | **VERIFIED (live)** | Ranked candidates (ml/en 92, fr/en 84 seeded); admin approve reassigns + emits approved event |
+| F5 AI Concierge (read-only) | **VERIFIED (live, SIMULATION)** | Filter parsing + search_tours/get_health_score tools grounded; GEMINI path via OpenRouter when keyed, fallback labelled |
 | Screenshots from the real app | **VERIFIED** | `docs/submission/screenshots/` web-shell-home.png, mfe-tour-search.png, mfe-live-pickup.png (Chromium, live stack) |

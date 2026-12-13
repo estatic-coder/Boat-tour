@@ -56,6 +56,10 @@ All notable changes to this project will be documented in this file.
 ### V2 features F2/F9 (2026-12-12)
 - F2 Weather Guard preference POST/PUT (owner/admin enforced; upsert) — live-verified incl. non-owner 403.
 - F9 share links: create (SHA-256-hashed token storage, clamped expiry) + public zero-PII pickup status; expired → 410 envelope, unknown → 404. Compose/env wiring (TRACKING_OPS_URL, SHARE_BASE_URL).
+### V2 features F6/F7/F5 (2026-12-13)
+- F6 waitlist join/leave/offers/accept/decline + recovery metrics; refunds/rebooks now restore freed seats and offer next-in-queue (outbox events created/accepted). Live-verified end-to-end on sold-out seeded departure.
+- F7 guide replacements: ranked candidates (language/experience/availability), admin approve reassigns guide + emits approved event.
+- F5 concierge: read-only search_tours/get_health_score tools, deterministic SIMULATION parser with OpenRouter GEMINI path when keyed (fallback labelled). Canonical schema + shared-types union extended with 6 v2 event types.
 ### Contracts v1.1 (2026-12-12)
 - Additive event types `booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`, `weather.decision.recorded` emitted from catalog/tracking/weather services (live-verified in `outbox_events`); schema + TS union extended. Repaired 2 pre-existing JSON syntax errors in canonical v1 schema (now parse-validated). Tagged `contracts-v1.1`.
 

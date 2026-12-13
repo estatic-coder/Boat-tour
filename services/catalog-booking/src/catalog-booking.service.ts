@@ -36,6 +36,22 @@ export function hashShareToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
 
+/** F7: deterministic replacement-guide scoring (language 0-50 + experience 0-30 + availability 20). */
+export function scoreGuideReplacement(params: {
+  guideLanguages: string[];
+  departureLanguage: string;
+  tourLanguages: string[];
+  completedCount: number;
+}): number {
+  const langScore = params.guideLanguages.includes(params.departureLanguage)
+    ? 50
+    : params.guideLanguages.some((l) => params.tourLanguages.includes(l))
+      ? 25
+      : 0;
+  const expScore = Math.min(30, params.completedCount * 3);
+  return Math.min(100, langScore + expScore + 20);
+}
+
 export function rankAlternativeDepartures(
   origin: { tourId: string; category: TourCategory; locationName: string; startsAt: Date; language: LanguageCode },
   candidates: Array<{
@@ -500,6 +516,521 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  private waitlistEntryShape(r: {
+    id: string;
+    departure_id: string;
+    user_id: string;
+    seats: number;
+    status: string;
+    position: number | null;
+    created_at: Date;
+  }) {
+    return {
+      id: r.id,
+      departureId: r.departure_id,
+      userId: r.user_id,
+      seats: r.seats,
+      status: r.status,
+      position: r.position,
+      createdAt: new Date(r.created_at).toISOString(),
+    };
+  }
+
+  private waitlistOfferShape(r: {
+    id: string;
+    entry_id: string;
+    departure_id: string;
+    seats: number;
+    status: string;
+    expires_at: Date;
+    created_at: Date;
+  }) {
+    return {
+      id: r.id,
+      entryId: r.entry_id,
+      departureId: r.departure_id,
+      seats: r.seats,
+      status: r.status,
+      expiresAt: new Date(r.expires_at).toISOString(),
+      createdAt: new Date(r.created_at).toISOString(),
+    };
+  }
+
+  /** F6: offer freed seats to the oldest fitting WAITING entry (emits waitlist.offer.created). */
+  async offerNextSeats(departureId: string) {
+    const depRes = await this.pool.query<{ seats_remaining: number }>(
+      'SELECT seats_remaining FROM departures WHERE id = $1',
+      [departureId],
+    );
+    const available = depRes.rows[0]?.seats_remaining ?? 0;
+    if (available <= 0) return null;
+    const cand = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      user_id: string;
+      seats: number;
+      status: string;
+      position: number | null;
+      created_at: Date;
+    }>(
+      `SELECT id, departure_id, user_id, seats, status, position, created_at
+       FROM waitlist_entries
+       WHERE departure_id = $1 AND status = 'WAITING' AND seats <= $2
+       ORDER BY created_at ASC LIMIT 1`,
+      [departureId, available],
+    );
+    const entry = cand.rows[0];
+    if (!entry) return null;
+    const offerId = randomUUID();
+    const ins = await this.pool.query<{
+      id: string;
+      entry_id: string;
+      departure_id: string;
+      seats: number;
+      status: string;
+      expires_at: Date;
+      created_at: Date;
+    }>(
+      `INSERT INTO waitlist_offers (id, entry_id, departure_id, seats, status, expires_at)
+       VALUES ($1,$2,$3,$4,'PENDING', NOW() + INTERVAL '30 minutes') RETURNING *`,
+      [offerId, entry.id, departureId, entry.seats],
+    );
+    await this.pool.query(`UPDATE waitlist_entries SET status = 'OFFERED', updated_at = NOW() WHERE id = $1`, [entry.id]);
+    const emitClient = await this.pool.connect();
+    try {
+      await insertOutboxEvent(
+        emitClient,
+        createEventEnvelope('waitlist.offer.created', 'catalog-booking', departureId, {
+          offerId,
+          entryId: entry.id,
+          departureId,
+          seats: entry.seats,
+          expiresAt: new Date(ins.rows[0].expires_at).toISOString(),
+        }),
+      );
+    } finally {
+      emitClient.release();
+    }
+    return this.waitlistOfferShape(ins.rows[0]);
+  }
+
+  /** F6: join waitlist when the departure cannot seat the party. */
+  async joinWaitlist(params: { userId: string; departureId: string; seats: number }) {
+    const depRes = await this.pool.query<{ id: string; seats_remaining: number }>(
+      'SELECT id, seats_remaining FROM departures WHERE id = $1',
+      [params.departureId],
+    );
+    const dep = depRes.rows[0];
+    if (!dep) throw new NotFoundException('Departure not found');
+    if (dep.seats_remaining >= params.seats) {
+      throw new ConflictException('Departure has seats available; book directly');
+    }
+    const existing = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      user_id: string;
+      seats: number;
+      status: string;
+      position: number | null;
+      created_at: Date;
+    }>(
+      `SELECT id, departure_id, user_id, seats, status, position, created_at FROM waitlist_entries
+       WHERE departure_id = $1 AND user_id = $2 AND status IN ('WAITING','OFFERED') ORDER BY created_at ASC LIMIT 1`,
+      [params.departureId, params.userId],
+    );
+    if (existing.rows[0]) return this.waitlistEntryShape(existing.rows[0]);
+    const ahead = await this.pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM waitlist_entries
+       WHERE departure_id = $1 AND status IN ('WAITING','OFFERED')`,
+      [params.departureId],
+    );
+    const position = Number(ahead.rows[0]?.n ?? '0') + 1;
+    const ins = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      user_id: string;
+      seats: number;
+      status: string;
+      position: number | null;
+      created_at: Date;
+    }>(
+      `INSERT INTO waitlist_entries (id, departure_id, user_id, seats, status, position)
+       VALUES ($1,$2,$3,$4,'WAITING',$5) RETURNING *`,
+      [randomUUID(), params.departureId, params.userId, params.seats, position],
+    );
+    return this.waitlistEntryShape(ins.rows[0]);
+  }
+
+  private async expireOfferAndRequeue(offer: { id: string; entry_id: string; departure_id: string }) {
+    await this.pool.query(`UPDATE waitlist_offers SET status = 'EXPIRED' WHERE id = $1 AND status = 'PENDING'`, [offer.id]);
+    await this.pool.query(`UPDATE waitlist_entries SET status = 'WAITING', updated_at = NOW() WHERE id = $1`, [offer.entry_id]);
+    await this.offerNextSeats(offer.departure_id).catch(() => undefined);
+  }
+
+  /** F6: leave waitlist (owner/admin). */
+  async leaveWaitlist(params: { entryId: string; userId: string; role: string }) {
+    const { rows } = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      user_id: string;
+      seats: number;
+      status: string;
+      position: number | null;
+      created_at: Date;
+    }>('SELECT * FROM waitlist_entries WHERE id = $1', [params.entryId]);
+    const entry = rows[0];
+    if (!entry) throw new NotFoundException('Waitlist entry not found');
+    if (params.role !== 'ADMIN' && entry.user_id !== params.userId) {
+      throw new ForbiddenException('Waitlist entry belongs to another user');
+    }
+    if (entry.status === 'WAITING' || entry.status === 'OFFERED') {
+      await this.pool.query(`UPDATE waitlist_offers SET status = 'EXPIRED' WHERE entry_id = $1 AND status = 'PENDING'`, [entry.id]);
+      const upd = await this.pool.query<{
+        id: string;
+        departure_id: string;
+        user_id: string;
+        seats: number;
+        status: string;
+        position: number | null;
+        created_at: Date;
+      }>(
+        `UPDATE waitlist_entries SET status = 'LEFT', updated_at = NOW() WHERE id = $1 RETURNING *`,
+        [entry.id],
+      );
+      await this.offerNextSeats(entry.departure_id).catch(() => undefined);
+      return this.waitlistEntryShape(upd.rows[0]);
+    }
+    return this.waitlistEntryShape(entry);
+  }
+
+  /** F6: my pending offers (lazily expires stale offers and re-queues). */
+  async listMyWaitlistOffers(userId: string) {
+    const stale = await this.pool.query<{ id: string; entry_id: string; departure_id: string }>(
+      `SELECT id, entry_id, departure_id FROM waitlist_offers
+       WHERE status = 'PENDING' AND expires_at < NOW() ORDER BY expires_at ASC LIMIT 20`,
+    );
+    for (const o of stale.rows) await this.expireOfferAndRequeue(o).catch(() => undefined);
+    const { rows } = await this.pool.query<{
+      id: string;
+      entry_id: string;
+      departure_id: string;
+      seats: number;
+      status: string;
+      expires_at: Date;
+      created_at: Date;
+    }>(
+      `SELECT o.id, o.entry_id, o.departure_id, o.seats, o.status, o.expires_at, o.created_at
+       FROM waitlist_offers o JOIN waitlist_entries e ON e.id = o.entry_id
+       WHERE e.user_id = $1 AND o.status = 'PENDING' ORDER BY o.expires_at ASC`,
+      [userId],
+    );
+    return rows.map((r) => this.waitlistOfferShape(r));
+  }
+
+  private async loadOfferForUser(offerId: string, userId: string, role: string) {
+    const { rows } = await this.pool.query<{
+      id: string;
+      entry_id: string;
+      departure_id: string;
+      seats: number;
+      status: string;
+      expires_at: Date;
+      created_at: Date;
+      entry_user_id: string;
+    }>(
+      `SELECT o.id, o.entry_id, o.departure_id, o.seats, o.status, o.expires_at, o.created_at, e.user_id AS entry_user_id
+       FROM waitlist_offers o JOIN waitlist_entries e ON e.id = o.entry_id WHERE o.id = $1`,
+      [offerId],
+    );
+    const offer = rows[0];
+    if (!offer) throw new NotFoundException('Waitlist offer not found');
+    if (role !== 'ADMIN' && offer.entry_user_id !== userId) {
+      throw new ForbiddenException('Offer belongs to another user');
+    }
+    return offer;
+  }
+
+  /** F6: accept offer → creates booking via normal flow; emits waitlist.offer.accepted. */
+  async acceptWaitlistOffer(params: { offerId: string; userId: string; role: string; idempotencyKey: string }) {
+    const offer = await this.loadOfferForUser(params.offerId, params.userId, params.role);
+    if (offer.status === 'ACCEPTED') return this.waitlistOfferShape(offer);
+    if (offer.status !== 'PENDING' || new Date(offer.expires_at) < new Date()) {
+      await this.expireOfferAndRequeue(offer).catch(() => undefined);
+      throw new ConflictException('Offer is no longer available');
+    }
+    try {
+      await this.createBooking({
+        userId: offer.entry_user_id,
+        departureId: offer.departure_id,
+        seats: offer.seats,
+        paymentMethod: 'MOCK_UPI',
+        idempotencyKey: params.idempotencyKey,
+      });
+    } catch (err) {
+      await this.expireOfferAndRequeue(offer).catch(() => undefined);
+      throw err;
+    }
+    await this.pool.query(`UPDATE waitlist_offers SET status = 'ACCEPTED' WHERE id = $1`, [offer.id]);
+    await this.pool.query(`UPDATE waitlist_entries SET status = 'ACCEPTED', updated_at = NOW() WHERE id = $1`, [offer.entry_id]);
+    const emitClient = await this.pool.connect();
+    try {
+      await insertOutboxEvent(
+        emitClient,
+        createEventEnvelope('waitlist.offer.accepted', 'catalog-booking', offer.departure_id, {
+          offerId: offer.id,
+          entryId: offer.entry_id,
+          departureId: offer.departure_id,
+          acceptedAt: new Date().toISOString(),
+        }),
+      );
+    } finally {
+      emitClient.release();
+    }
+    return this.waitlistOfferShape({ ...offer, status: 'ACCEPTED' });
+  }
+
+  /** F6: decline offer → entry returns to WAITING, next in queue is offered. */
+  async declineWaitlistOffer(params: { offerId: string; userId: string; role: string }) {
+    const offer = await this.loadOfferForUser(params.offerId, params.userId, params.role);
+    if (offer.status !== 'PENDING') return this.waitlistOfferShape(offer);
+    await this.pool.query(`UPDATE waitlist_offers SET status = 'DECLINED' WHERE id = $1`, [offer.id]);
+    await this.pool.query(`UPDATE waitlist_entries SET status = 'WAITING', updated_at = NOW() WHERE id = $1`, [offer.entry_id]);
+    await this.offerNextSeats(offer.departure_id).catch(() => undefined);
+    return this.waitlistOfferShape({ ...offer, status: 'DECLINED' });
+  }
+
+  /** F6: Recovery Dashboard aggregates (DB snapshots; demo-seeded numbers labelled in UI). */
+  async getRecoveryMetrics() {
+    const cancelled = await this.pool.query<{ n: string }>(
+      `SELECT count(*)::text AS n FROM departures WHERE status = 'CANCELLED'`,
+    );
+    const issued = await this.pool.query<{ s: string }>(
+      `SELECT COALESCE(sum(amount_inr),0)::bigint::text AS s FROM refunds`,
+    );
+    const accepted = await this.pool.query<{ seats: string; value: string }>(
+      `SELECT COALESCE(sum(o.seats),0)::bigint::text AS seats, COALESCE(sum(o.seats * t.price_inr),0)::bigint::text AS value
+       FROM waitlist_offers o JOIN departures d ON d.id = o.departure_id JOIN tours t ON t.id = d.tour_id
+       WHERE o.status = 'ACCEPTED'`,
+    );
+    const rebooked = await this.pool.query<{ s: string }>(
+      `SELECT COALESCE(sum(seats),0)::bigint::text AS s FROM bookings WHERE status = 'RESCHEDULED'`,
+    );
+    const num = (v: string | undefined): number => {
+      const n = Number(v ?? '0');
+      return Number.isFinite(n) ? n : 0;
+    };
+    const avoided = num(accepted.rows[0]?.value);
+    const issuedInr = num(issued.rows[0]?.s);
+    const retained = avoided + issuedInr === 0 ? 100 : Math.round((avoided / (avoided + issuedInr)) * 1000) / 10;
+    const entries = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      user_id: string;
+      seats: number;
+      status: string;
+      position: number | null;
+      created_at: Date;
+    }>(
+      `SELECT id, departure_id, user_id, seats, status, position, created_at FROM waitlist_entries
+       WHERE status IN ('WAITING','OFFERED') ORDER BY created_at ASC LIMIT 50`,
+    );
+    return {
+      retainedRevenuePct: retained,
+      seatsRefilled: num(accepted.rows[0]?.seats) + num(rebooked.rows[0]?.s),
+      refundsAvoidedInr: avoided,
+      refundsIssuedInr: issuedInr,
+      cancellations: num(cancelled.rows[0]?.n),
+      waitlistEntries: entries.rows.map((r) => this.waitlistEntryShape(r)),
+      computedAt: new Date().toISOString(),
+    };
+  }
+
+  private guideReplacementShape(r: {
+    id: string;
+    departure_id: string;
+    guide_id: string;
+    guide_name?: string;
+    languages?: string[];
+    match_score: number;
+    reason: string;
+    status: string;
+    created_at: Date;
+  }) {
+    return {
+      recommendationId: r.id,
+      departureId: r.departure_id,
+      guideId: r.guide_id,
+      guideName: r.guide_name ?? '',
+      languages: r.languages ?? [],
+      matchScore: Number(r.match_score),
+      reason: r.reason,
+      status: r.status,
+      createdAt: new Date(r.created_at).toISOString(),
+    };
+  }
+
+  /** F7: ranked replacement candidates (computed + persisted once per departure). */
+  async listGuideReplacements(departureId: string) {
+    const depRes = await this.pool.query<{
+      id: string;
+      guide_id: string;
+      language: string;
+      starts_at: Date;
+      ends_at: Date;
+      guide_arrived_at: Date | null;
+      tour_languages: string[];
+    }>(
+      `SELECT d.id, d.guide_id, d.language, d.starts_at, d.ends_at, d.guide_arrived_at, t.languages AS tour_languages
+       FROM departures d JOIN tours t ON t.id = d.tour_id WHERE d.id = $1`,
+      [departureId],
+    );
+    const dep = depRes.rows[0];
+    if (!dep) throw new NotFoundException('Departure not found');
+
+    const existing = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      guide_id: string;
+      guide_name: string;
+      languages: string[];
+      match_score: number;
+      reason: string;
+      status: string;
+      created_at: Date;
+    }>(
+      `SELECT r.id, r.departure_id, r.guide_id, u.full_name AS guide_name, g.languages, r.match_score, r.reason, r.status, r.created_at
+       FROM guide_replacement_recommendations r
+       JOIN guides g ON g.id = r.guide_id JOIN users u ON u.id = g.user_id
+       WHERE r.departure_id = $1 AND r.status = 'RECOMMENDED' ORDER BY r.match_score DESC`,
+      [departureId],
+    );
+    if (existing.rows.length > 0) return existing.rows.map((r) => this.guideReplacementShape(r));
+
+    const guides = await this.pool.query<{ id: string; full_name: string; languages: string[] }>(
+      `SELECT g.id, u.full_name, g.languages FROM guides g JOIN users u ON u.id = g.user_id WHERE g.id <> $1`,
+      [dep.guide_id],
+    );
+    const scored: Array<{ guideId: string; guideName: string; languages: string[]; score: number; reason: string }> = [];
+    for (const g of guides.rows) {
+      const overlap = await this.pool.query(
+        `SELECT 1 FROM departures WHERE guide_id = $1 AND status NOT IN ('CANCELLED','COMPLETED')
+         AND starts_at < $2 AND ends_at > $3 LIMIT 1`,
+        [g.id, dep.ends_at.toISOString(), dep.starts_at.toISOString()],
+      );
+      if (overlap.rows[0]) continue;
+      const exp = await this.pool.query<{ n: string }>(
+        `SELECT count(*)::text AS n FROM departures WHERE guide_id = $1 AND status = 'COMPLETED'`,
+        [g.id],
+      );
+      const score = scoreGuideReplacement({
+        guideLanguages: g.languages,
+        departureLanguage: dep.language,
+        tourLanguages: dep.tour_languages ?? [],
+        completedCount: Number(exp.rows[0]?.n ?? '0'),
+      });
+      if (score < 30) continue;
+      const exact = g.languages.includes(dep.language);
+      scored.push({
+        guideId: g.id,
+        guideName: g.full_name,
+        languages: g.languages,
+        score,
+        reason: exact
+          ? `Exact language match (${dep.language}), no overlapping departure`
+          : `Overlapping tour languages (${g.languages.join('+')}), no overlapping departure`,
+      });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    const top = scored.slice(0, 5);
+    const out = [];
+    for (const c of top) {
+      const recId = randomUUID();
+      const ins = await this.pool.query<{
+        id: string;
+        departure_id: string;
+        guide_id: string;
+        match_score: number;
+        reason: string;
+        status: string;
+        created_at: Date;
+      }>(
+        `INSERT INTO guide_replacement_recommendations (id, departure_id, guide_id, match_score, reason, status)
+         VALUES ($1,$2,$3,$4,$5,'RECOMMENDED') RETURNING *`,
+        [recId, departureId, c.guideId, c.score, c.reason],
+      );
+      const emitClient = await this.pool.connect();
+      try {
+        await insertOutboxEvent(
+          emitClient,
+          createEventEnvelope('guide.replacement.recommended', 'catalog-booking', departureId, {
+            recommendationId: recId,
+            departureId,
+            guideId: c.guideId,
+            matchScore: c.score,
+          }),
+        );
+      } finally {
+        emitClient.release();
+      }
+      out.push(this.guideReplacementShape({ ...ins.rows[0], guide_name: c.guideName, languages: c.languages }));
+    }
+    return out;
+  }
+
+  /** F7: admin approves a replacement (reassigns guide; emits events). */
+  async approveGuideReplacement(params: { departureId: string; recommendationId: string; actorId: string; role: string }) {
+    if (params.role !== 'ADMIN') throw new ForbiddenException('Only admins approve replacement guides');
+    const recRes = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      guide_id: string;
+      guide_name: string;
+      languages: string[];
+      match_score: number;
+      reason: string;
+      status: string;
+      created_at: Date;
+    }>(
+      `SELECT r.id, r.departure_id, r.guide_id, u.full_name AS guide_name, g.languages, r.match_score, r.reason, r.status, r.created_at
+       FROM guide_replacement_recommendations r
+       JOIN guides g ON g.id = r.guide_id JOIN users u ON u.id = g.user_id
+       WHERE r.id = $1 AND r.departure_id = $2`,
+      [params.recommendationId, params.departureId],
+    );
+    const rec = recRes.rows[0];
+    if (!rec) throw new NotFoundException('Guide recommendation not found');
+    if (rec.status === 'APPROVED') return this.guideReplacementShape(rec);
+    if (rec.status !== 'RECOMMENDED') throw new ConflictException('Recommendation is no longer actionable');
+    const depRes = await this.pool.query<{ guide_arrived_at: Date | null }>(
+      'SELECT guide_arrived_at FROM departures WHERE id = $1',
+      [params.departureId],
+    );
+    if (depRes.rows[0]?.guide_arrived_at) {
+      throw new ConflictException('Guide already arrived; replacement closed');
+    }
+    await this.pool.query('UPDATE departures SET guide_id = $1 WHERE id = $2', [rec.guide_id, params.departureId]);
+    await this.pool.query(
+      `UPDATE guide_replacement_recommendations SET status = 'APPROVED', approved_by = $1 WHERE id = $2`,
+      [params.actorId || null, rec.id],
+    );
+    const emitClient = await this.pool.connect();
+    try {
+      await insertOutboxEvent(
+        emitClient,
+        createEventEnvelope('guide.replacement.approved', 'catalog-booking', params.departureId, {
+          recommendationId: rec.id,
+          departureId: params.departureId,
+          guideId: rec.guide_id,
+          approvedBy: params.actorId,
+          approvedAt: new Date().toISOString(),
+        }),
+      );
+    } finally {
+      emitClient.release();
+    }
+    return this.guideReplacementShape({ ...rec, status: 'APPROVED' });
+  }
+
   private async mapBookingRow(client: PoolClient | Pool, bookingId: string): Promise<BookingResponse> {
     const { rows } = await client.query<{
       id: string;
@@ -800,6 +1331,11 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
            VALUES ($1, $2, $3, 'Traveller one-tap refund after weather disruption', 'COMPLETED', $4)`,
           [randomUUID(), booking.id, booking.total_inr, params.idempotencyKey],
         );
+        // F6: refunded seats return to the pool (previously leaked) for waitlist offers.
+        await client.query(
+          `UPDATE departures SET seats_remaining = LEAST(capacity, seats_remaining + $1) WHERE id = $2`,
+          [booking.seats, booking.departure_id],
+        );
         await insertOutboxEvent(
           client,
           createEventEnvelope('booking.cancelled', 'catalog-booking', booking.id, {
@@ -810,6 +1346,8 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
           }),
         );
         await client.query('COMMIT');
+        await compensateSeatsAtomic(this.redis, booking.departure_id, booking.seats).catch(() => undefined);
+        await this.offerNextSeats(booking.departure_id).catch(() => undefined);
         return this.mapBookingRow(this.pool, booking.id);
       }
 
@@ -834,6 +1372,11 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
 
       await client.query(`UPDATE bookings SET status = 'RESCHEDULED' WHERE id = $1`, [booking.id]);
       await client.query(`UPDATE tickets SET status = 'REVOKED' WHERE booking_id = $1`, [booking.id]);
+      // F6: freed seats on the original departure return to the pool.
+      await client.query(
+        `UPDATE departures SET seats_remaining = LEAST(capacity, seats_remaining + $1) WHERE id = $2`,
+        [booking.seats, booking.departure_id],
+      );
 
       const newBookingId = randomUUID();
       const newTicketId = randomUUID();
@@ -868,6 +1411,8 @@ export class CatalogBookingService implements OnModuleInit, OnModuleDestroy {
       );
 
       await client.query('COMMIT');
+      await compensateSeatsAtomic(this.redis, booking.departure_id, booking.seats).catch(() => undefined);
+      await this.offerNextSeats(booking.departure_id).catch(() => undefined);
       await this.invalidateCatalogCache();
       return this.mapBookingRow(this.pool, newBookingId);
     } catch (err) {

@@ -78,6 +78,36 @@ export function buildHealthFactors(
   return factors;
 }
 
+/** F5: deterministic natural-language filter extraction (SIMULATION path + fallback). */
+export function parseConciergeQuery(query: string): {
+  category?: string;
+  language?: string;
+  date?: string;
+  sameDay?: boolean;
+  maxPriceInr?: number;
+} {
+  const q = query.toLowerCase();
+  const out: { category?: string; language?: string; date?: string; sameDay?: boolean; maxPriceInr?: number } = {};
+  if (/boat|backwater|shikara|kettuvallam/.test(q)) out.category = 'BOAT';
+  else if (/hike|trek|mountain|tea garden|munnar/.test(q)) out.category = 'HIKE';
+  else if (/walk|heritage|city|fort/.test(q)) out.category = 'CITY_WALK';
+  if (/malayalam/.test(q)) out.language = 'ml';
+  else if (/hindi/.test(q)) out.language = 'hi';
+  else if (/french/.test(q)) out.language = 'fr';
+  else if (/english/.test(q)) out.language = 'en';
+  const priceMatch = q.match(/(?:under|below|less than|within)\s*(?:₹|rs\.?|inr)?\s*([\d,]+)/) ??
+    q.match(/([\d,]+)\s*(?:rupees|inr)/);
+  if (priceMatch) out.maxPriceInr = Number(priceMatch[1].replace(/,/g, ''));
+  if (/tomorrow/.test(q)) {
+    const d = new Date(Date.now() + 24 * 3600 * 1000);
+    out.date = d.toISOString().slice(0, 10);
+  } else if (/today|same.day|same day/.test(q)) {
+    out.sameDay = true;
+    out.date = new Date().toISOString().slice(0, 10);
+  }
+  return out;
+}
+
 /** F3: canonical row JSON (sorted keys, no whitespace) + SHA-256 chain hash. */
 export function canonicaliseDecisionRow(row: Record<string, unknown>): string {
   const sorted: Record<string, unknown> = {};
@@ -606,6 +636,147 @@ export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
       entriesChecked: rows.length,
       brokenAtDecisionId: null,
       recomputedTipHash: rows.length > 0 ? prev : null,
+    };
+  }
+
+  /**
+   * F5: AI Concierge with READ-ONLY tools (search_tours, get_health_score).
+   * Cannot book, cancel, or move a customer. GEMINI mode only via OpenRouter
+   * chat when a key is configured; any failure falls back to the deterministic
+   * SIMULATION parser (labelled in the response).
+   */
+  async conciergeQuery(params: { query: string; language?: string }) {
+    let mode: 'GEMINI' | 'SIMULATION' = 'SIMULATION';
+    let modelName: string | null = null;
+    let parsed = parseConciergeQuery(params.query);
+    if (params.language) parsed.language = params.language;
+    let reply: string | null = null;
+    let explanation: string | null = null;
+
+    const openRouterKey =
+      process.env.OPENROUTER_API_KEY ||
+      (process.env.GEMINI_API_KEY?.startsWith('sk-or-') ? process.env.GEMINI_API_KEY : '');
+    const model = process.env.GEMINI_MODEL || 'google/gemini-2.5-flash';
+    if (openRouterKey) {
+      try {
+        const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openRouterKey}` },
+          body: JSON.stringify({
+            model,
+            temperature: 0,
+            messages: [
+              {
+                role: 'system',
+                content:
+                  'You are a tour concierge assistant. Extract search filters only. Respond with JSON {"reply": string, "explanation": string, "structuredFilters": {"category"?: "BOAT"|"HIKE"|"CITY_WALK", "language"?: "en"|"ml"|"hi"|"fr", "date"?: "YYYY-MM-DD", "sameDay"?: boolean, "maxPriceInr"?: number}}. Never claim to book or cancel.',
+              },
+              { role: 'user', content: params.query },
+            ],
+          }),
+          signal: AbortSignal.timeout(10000),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+          const content = data.choices?.[0]?.message?.content ?? '';
+          const llm = JSON.parse(content) as {
+            reply?: string;
+            explanation?: string;
+            structuredFilters?: typeof parsed;
+          };
+          if (llm.reply) {
+            mode = 'GEMINI';
+            modelName = model;
+            reply = llm.reply;
+            explanation = llm.explanation ?? '';
+            if (llm.structuredFilters) parsed = { ...parsed, ...llm.structuredFilters };
+          }
+        }
+      } catch {
+        /* fall through to SIMULATION */
+      }
+    }
+
+    const toolCalls: Array<{ tool: string; input: Record<string, unknown>; output: Record<string, unknown> }> = [];
+    const qs = new URLSearchParams();
+    if (parsed.category) qs.set('category', parsed.category);
+    if (parsed.language) qs.set('language', parsed.language);
+    if (parsed.date) qs.set('date', parsed.date);
+    if (parsed.sameDay) qs.set('sameDay', 'true');
+    // NOTE: maxPriceInr/date (tomorrow) are applied in-memory below; the
+    // catalog q/date params are textual/ignored respectively.
+    const catalogUrl = `${process.env.CATALOG_BOOKING_URL ?? 'http://localhost:3001'}/internal/tours?${qs.toString()}`;
+    let tours: unknown[] = [];
+    try {
+      const res = await fetch(catalogUrl, { signal: AbortSignal.timeout(8000) });
+      if (res.ok) {
+        const body = (await res.json()) as { tours?: unknown[] } | unknown[];
+        tours = Array.isArray(body) ? body : (body.tours ?? []);
+      }
+    } catch {
+      tours = [];
+    }
+    // maxPriceInr is enforced here (catalog q-filter is textual).
+    if (parsed.maxPriceInr) {
+      tours = tours.filter((t) => {
+        const price = (t as { priceInr?: number }).priceInr;
+        return price === undefined || price <= (parsed.maxPriceInr as number);
+      });
+    }
+    if (parsed.date && !parsed.sameDay) {
+      tours = tours
+        .map((t) => {
+          const tour = t as { departures?: Array<{ startsAt?: string }> };
+          return {
+            ...(t as Record<string, unknown>),
+            departures: (tour.departures ?? []).filter((d) => String(d.startsAt ?? '').startsWith(parsed.date as string)),
+          };
+        })
+        .filter((t) => ((t.departures as unknown[])?.length ?? 0) > 0);
+    }
+    toolCalls.push({
+      tool: 'search_tours',
+      input: { ...parsed },
+      output: { count: tours.length },
+    });
+
+    let healthNote = '';
+    const firstDep = (tours[0] as { departures?: Array<{ id: string }> } | undefined)?.departures?.[0];
+    if (firstDep) {
+      try {
+        const health = await this.getDepartureHealth(firstDep.id);
+        toolCalls.push({
+          tool: 'get_health_score',
+          input: { departureId: firstDep.id },
+          output: { score: health.score, level: health.level, source: health.source },
+        });
+        healthNote = ` Top result health: ${health.level} (${health.score}/100, ${health.source}).`;
+      } catch {
+        /* health is best-effort context */
+      }
+    }
+
+    if (!reply) {
+      reply = `Found ${tours.length} tour(s) matching your filters.`;
+      const parts = [
+        parsed.category ? `category=${parsed.category}` : null,
+        parsed.language ? `language=${parsed.language}` : null,
+        parsed.date ? `date=${parsed.date}` : null,
+        parsed.maxPriceInr ? `maxPriceInr=${parsed.maxPriceInr}` : null,
+      ].filter(Boolean);
+      explanation = `Deterministic filter extraction (${mode}): ${parts.length ? parts.join(', ') : 'no filters matched'}. Read-only search — nothing was booked.${healthNote}`;
+    } else if (healthNote && !explanation?.includes(healthNote.trim())) {
+      explanation = `${explanation ?? ''}${healthNote}`;
+    }
+
+    return {
+      reply,
+      explanation: explanation ?? '',
+      agentMode: mode,
+      modelName,
+      structuredFilters: parsed,
+      recommendedTours: tours.slice(0, 3),
+      toolCalls,
     };
   }
 

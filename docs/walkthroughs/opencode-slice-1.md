@@ -431,3 +431,37 @@ consumer-lag exporter, credential alignment.
 Still NOT VERIFIED: GitHub Actions execution (first push), human-narrated
 video, booking-domain Grafana panels (other services' emitters), CR-002
 approval, credential alignment, remote push (none configured).
+
+## Addendum 12 — F6/F7/F5 built (real mode) (2026-12-13)
+
+Owner-directed continuation (additive backend + BFF; frontend lane had
+already shipped mock-mode UI for F5/F6/F7, annotated in task-list):
+
+- **F6** (catalog): join (sold-out/insufficient-seats guard, position,
+  idempotent rejoin), leave, offers list (lazy expiry + requeue),
+  accept (creates booking via normal flow; idempotent), decline,
+  `offerNextSeats` on refund/rebook seat-restore, recovery metrics
+  (retained % = avoided/(avoided+issued), seeded demo numbers labelled).
+  **Behavior change flagged**: refunds/rebooks now restore freed seats
+  (DB capped at capacity + Redis INCRBY) — previously leaked. Live flow:
+  liam refund on sold-out `…4407` → offer created (outbox) → Ananya accept
+  → ACCEPTED + booking; metrics `{retained 50%, refilled 2, avoided ₹3700,
+  issued ₹3700}`.
+- **F7**: ranked candidates (language 50 + experience 30 + availability 20,
+  overlap-excluded), persisted on first list, admin approve reassigns guide
+  + emits approved (already-arrived → 409). Live: seeded Meera (ml/en, 92)
+  approved for `…4404`; outbox approved ×1 (recommended ×0 this run —
+  seeded rows path emits nothing, by design).
+- **F5**: weather-ai concierge — OpenRouter GEMINI when key configured
+  (any failure → labelled SIMULATION parser fallback), deterministic
+  filter extraction, read-only `search_tours` (catalog) +
+  `get_health_score` tools, price enforced in-memory, tomorrow-date
+  in-memory departure filter. Live: SIMULATION, filters
+  `{BOAT,en,≤2000}`, 1 tour, both tool calls, health GO output.
+  (Fixed live bug: price was passed as catalog text query `q` → 0 tours.)
+- Tests: +3 catalog (scoring/join/approve), +1 weather (concierge
+  simulation path); suite 47/47 at last full run. Contracts: canonical
+  schema + shared-types union extended additively with the 6 v2 event types.
+
+Still NOT VERIFIED: F8 Ed25519 offline sync (next; key custody + issuance
+switch), human-narrated video, consumer-lag exporter, credential alignment.

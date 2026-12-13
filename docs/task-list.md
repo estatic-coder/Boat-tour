@@ -72,10 +72,10 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
   - [x] **P0** F3 Decision Receipt + hash-chain verification (backend endpoints live; frontend `DecisionReceipt` + tamper alert verified)
   - [x] **P1** F2 Weather Guard pre-chosen fallback (checkout selector + cancellation pre-fill verified in mock mode; real-mode backend live — POST/PUT endpoints, non-owner 403)
   - [x] **P1** F4 “Can I make it?” on-device assistant (Track A shipped UI + 3 unit tests)
-  - [x] **P2** F6 Smart Waitlist + Recovery Dashboard (`Join Waitlist`, offers accept/decline, `RecoveryStat` `SEEDED DEMO METRICS`)
-  - [x] **P2** F7 Guide no-show replacement (admin approves + guide roster notice)
+  - [x] **P2** F6 Smart Waitlist + Recovery Dashboard (`Join Waitlist`, offers accept/decline, `RecoveryStat` `SEEDED DEMO METRICS`; real-mode backend live — refund frees seats → offer → accept flow verified)
+  - [x] **P2** F7 Guide no-show replacement (admin approves + guide roster notice; real-mode backend live — ranked candidates + approve verified)
   - [x] **P2** F8 Offline check-in (Ed25519 key indicator, queued local scans, `/checkins/sync` batch flush)
-  - [x] **P2** F5 AI Concierge (read-only `search_tours` + `get_health_score`, `SIMULATION` badge)
+  - [x] **P2** F5 AI Concierge (read-only `search_tours` + `get_health_score`, `SIMULATION` badge; real-mode backend live with OpenRouter GEMINI path when keyed)
   - [x] **P2** F9 Share live pickup link (`Share` modal + chromeless `/share/:token` valid & expired 410 views; real-mode backend live — hashed tokens, zero-PII status)
 - [x] V2.1 Track A (`F10` GeoJSON curved waterway animation, `VoyageProgressLine`, 5-step `TripPhase` stepper, SVG `MapFallback`, `prefers-reduced-motion`, `TripCompleteScreen`, `PhoneConsentField`, `IncomingCallModal`, `maskPhoneNumber`, **CR-011** Stage 0c request) — [antigravity-v2-1-track-a.md](docs/walkthroughs/antigravity-v2-1-track-a.md)
 - [ ] V2.1 Track B (`F10` `/demo/sail` + `F11` `/demo/trigger-arrival-calls`, E.164 checkout wiring, Guide `"Guests alerted"`, Admin `/admin/calls` console) — **gated on OpenCode Stage 0c (`contracts-v2.1` tag)**

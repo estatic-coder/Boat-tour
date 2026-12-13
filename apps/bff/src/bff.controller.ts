@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpException,
@@ -221,6 +222,105 @@ export class BffController implements OnModuleDestroy {
     return this.proxy(`${this.cbUrl}/internal/bookings/${bookingId}/share-link`, {
       method: 'POST',
       body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST')
+  @Post('waitlist')
+  joinWaitlist(@Req() req: Request & { user: AuthUser }, @Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.cbUrl}/internal/waitlist`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Delete('waitlist/:entryId')
+  leaveWaitlist(@Param('entryId') entryId: string, @Req() req: Request & { user: AuthUser }) {
+    return this.proxy(
+      `${this.cbUrl}/internal/waitlist/${entryId}?userId=${req.user.sub}&role=${req.user.role}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST')
+  @Get('waitlist/offers')
+  listWaitlistOffers(@Req() req: Request & { user: AuthUser }) {
+    return this.proxy(`${this.cbUrl}/internal/waitlist/offers?userId=${req.user.sub}`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST')
+  @Post('waitlist/offers/:offerId/accept')
+  acceptWaitlistOffer(
+    @Param('offerId') offerId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+    @Headers('idempotency-key') idempotencyKey: string,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/waitlist/offers/${offerId}/accept`, {
+      method: 'POST',
+      headers: { 'idempotency-key': idempotencyKey ?? '' },
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST')
+  @Post('waitlist/offers/:offerId/decline')
+  declineWaitlistOffer(
+    @Param('offerId') offerId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/waitlist/offers/${offerId}/decline`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/recovery-metrics')
+  recoveryMetrics() {
+    return this.proxy(`${this.cbUrl}/internal/admin/recovery-metrics`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/departures/:departureId/guide-replacements')
+  guideReplacements(@Param('departureId') departureId: string) {
+    return this.proxy(`${this.cbUrl}/internal/admin/departures/${departureId}/guide-replacements`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('admin/departures/:departureId/guide-replacements/:recommendationId/approve')
+  approveGuideReplacement(
+    @Param('departureId') departureId: string,
+    @Param('recommendationId') recommendationId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(
+      `${this.cbUrl}/internal/admin/departures/${departureId}/guide-replacements/${recommendationId}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ ...body, actorId: req.user.sub, role: req.user.role }),
+      },
+    );
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'GUIDE', 'ADMIN')
+  @Post('concierge/query')
+  conciergeQuery(@Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.waiUrl}/internal/concierge/query`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     });
   }
 

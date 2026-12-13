@@ -353,3 +353,31 @@ describe('V2 F1/F3: health levels + decision receipt chain', () => {
     expect(res.brokenAtDecisionId).toBe('dec-2');
   });
 });
+
+describe('V2 F5 concierge (read-only, SIMULATION fallback)', () => {
+  it('parses filters and grounds answers in read-only tools without keys', async () => {
+    const prevO = process.env.OPENROUTER_API_KEY;
+    const prevG = process.env.GEMINI_API_KEY;
+    const prevF = globalThis.fetch;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    const { WeatherAiService } = await import('../src/weather-ai.service.js');
+    const svc = Object.create(WeatherAiService.prototype) as any;
+    svc.getDepartureHealth = vi.fn(async () => ({ score: 18, level: 'GO', source: 'LIVE' }));
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ tours: [{ id: 't1', title: 'Alleppey Boat', priceInr: 1200, departures: [{ id: 'd1' }] }] }), { status: 200 }),
+    ) as any;
+    try {
+      const res = await svc.conciergeQuery({ query: 'Boat tour in English under 2000 rupees' });
+      expect(res.agentMode).toBe('SIMULATION');
+      expect(res.structuredFilters).toMatchObject({ category: 'BOAT', language: 'en', maxPriceInr: 2000 });
+      expect(res.recommendedTours).toHaveLength(1);
+      expect(res.toolCalls.map((t: any) => t.tool)).toEqual(['search_tours', 'get_health_score']);
+      expect(res.explanation).toContain('Read-only search');
+    } finally {
+      if (prevO === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = prevO;
+      if (prevG === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prevG;
+      globalThis.fetch = prevF;
+    }
+  });
+});
