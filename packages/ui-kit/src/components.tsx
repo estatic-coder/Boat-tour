@@ -340,12 +340,14 @@ export const StatusChip: React.FC<{
 
 export const HealthChip: React.FC<{
   score: number;
-  verdict?: 'GO' | 'WATCH' | 'RISK';
+  verdict?: 'GO' | 'WATCH' | 'AT_RISK' | 'RISK';
   compact?: boolean;
 }> = ({ score, verdict, compact = false }) => {
-  const computed: 'GO' | 'WATCH' | 'RISK' = verdict ?? (score >= 75 ? 'GO' : score >= 45 ? 'WATCH' : 'RISK');
+  const computed = verdict ?? (score <= 35 ? 'GO' : score <= 69 ? 'WATCH' : 'AT_RISK');
   const tone = computed === 'GO' ? 'emerald' : computed === 'WATCH' ? 'amber' : 'rose';
-  const label = compact ? `Health ${score}` : `${computed === 'GO' ? 'Good Go' : computed === 'WATCH' ? 'Watch' : 'Weather Risk'} · ${score}/100`;
+  const label = compact
+    ? `${computed === 'GO' ? 'GO' : computed === 'WATCH' ? 'WATCH' : 'AT RISK'} · ${score}`
+    : `${computed === 'GO' ? 'Good Go' : computed === 'WATCH' ? 'Watch' : 'High Risk'} · ${score}/100`;
   return <StatusChip label={label} tone={tone} pulse={computed !== 'GO'} />;
 };
 
@@ -648,11 +650,12 @@ export const LanguagePicker: React.FC<{
 export const TourCard: React.FC<{
   tour: TourSummary;
   healthScore?: number;
-  healthVerdict?: 'GO' | 'WATCH' | 'RISK';
+  healthVerdict?: 'GO' | 'WATCH' | 'AT_RISK' | 'RISK';
   onInspectReviews?: (tourId: string) => void;
   onOpenPickup?: (departureId: string) => void;
   onBookDeparture?: (tour: TourSummary, dep: DepartureSummary) => void;
-}> = ({ tour, healthScore, healthVerdict, onInspectReviews, onOpenPickup, onBookDeparture }) => {
+  onJoinWaitlist?: (tour: TourSummary, dep: DepartureSummary) => void;
+}> = ({ tour, healthScore, healthVerdict, onInspectReviews, onOpenPickup, onBookDeparture, onJoinWaitlist }) => {
   const [imgBroken, setImgBroken] = useState(false);
   const fallbackBg =
     tour.category === 'BOAT'
@@ -796,13 +799,19 @@ export const TourCard: React.FC<{
                     </button>
                   )}
                   {onBookDeparture && (
-                    <Button
-                      size="sm"
-                      disabled={dep.status === 'CANCELLED' || dep.seatsRemaining <= 0}
-                      onClick={() => onBookDeparture(tour, dep)}
-                    >
-                      {dep.status === 'CANCELLED' ? 'Cancelled' : dep.seatsRemaining <= 0 ? 'Sold out' : 'Book'}
-                    </Button>
+                    dep.seatsRemaining <= 0 && dep.status !== 'CANCELLED' && onJoinWaitlist ? (
+                      <Button size="sm" variant="accent" onClick={() => onJoinWaitlist(tour, dep)}>
+                        Join Waitlist
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={dep.status === 'CANCELLED' || dep.seatsRemaining <= 0}
+                        onClick={() => onBookDeparture(tour, dep)}
+                      >
+                        {dep.status === 'CANCELLED' ? 'Cancelled' : dep.seatsRemaining <= 0 ? 'Sold out' : 'Book'}
+                      </Button>
+                    )
                   )}
                 </div>
               </div>

@@ -62,6 +62,12 @@ interface MockState {
   clockOffsetMins: number;
   gpsTimers: Record<string, ReturnType<typeof setInterval>>;
   gpsListeners: Record<string, Set<(snap: PickupSnapshot) => void>>;
+  weatherGuards: Record<string, { bookingId: string; userId: string; fallback: 'RESCHEDULE' | 'REFUND'; preferredDepartureId?: string | null; updatedAt: string }>;
+  waitlistEntries: any[];
+  waitlistOffers: any[];
+  guideReplacements: any[];
+  shareLinks: Record<string, { shareToken: string; bookingId: string; departureId: string; expiresAt: string; url: string }>;
+  recoveryMetrics: { retainedRevenuePct: number; seatsRefilled: number; refundsAvoidedInr: number; refundsIssuedInr: number; cancellations: number };
 }
 
 function makeMockQrToken(ticketId: string, departureId: string, expEpoch: number): string {
@@ -430,6 +436,41 @@ function buildInitialState(): MockState {
     clockOffsetMins: 0,
     gpsTimers: {},
     gpsListeners: {},
+    weatherGuards: {
+      [DEMO_IDS.bookings.ananyaMunnarConfirmed]: {
+        bookingId: DEMO_IDS.bookings.ananyaMunnarConfirmed,
+        userId: DEMO_IDS.users.touristAnanya,
+        fallback: 'RESCHEDULE',
+        preferredDepartureId: DEMO_IDS.departures.alleppeyCoveredAlt,
+        updatedAt: new Date().toISOString(),
+      },
+    },
+    waitlistEntries: [...(CONTRACT_FIXTURES.recoveryMetrics.waitlistEntries ?? [])],
+    waitlistOffers: [...(CONTRACT_FIXTURES.waitlistOffers ?? [])],
+    guideReplacements: [...(CONTRACT_FIXTURES.guideReplacements ?? [])],
+    shareLinks: {
+      'share-demo-token-not-a-secret': {
+        shareToken: 'share-demo-token-not-a-secret',
+        bookingId: DEMO_IDS.bookings.ananyaMunnarConfirmed,
+        departureId: DEMO_IDS.departures.alleppeyMorning,
+        expiresAt: new Date(baseNow + 4 * hr).toISOString(),
+        url: 'http://localhost:5173/share/share-demo-token-not-a-secret',
+      },
+      'expired-demo-token': {
+        shareToken: 'expired-demo-token',
+        bookingId: DEMO_IDS.bookings.ananyaMunnarConfirmed,
+        departureId: DEMO_IDS.departures.alleppeyMorning,
+        expiresAt: new Date(baseNow - 60_000).toISOString(),
+        url: 'http://localhost:5173/share/expired-demo-token',
+      },
+    },
+    recoveryMetrics: {
+      retainedRevenuePct: CONTRACT_FIXTURES.recoveryMetrics.retainedRevenuePct,
+      seatsRefilled: CONTRACT_FIXTURES.recoveryMetrics.seatsRefilled,
+      refundsAvoidedInr: CONTRACT_FIXTURES.recoveryMetrics.refundsAvoidedInr,
+      refundsIssuedInr: CONTRACT_FIXTURES.recoveryMetrics.refundsIssuedInr,
+      cancellations: CONTRACT_FIXTURES.recoveryMetrics.cancellations,
+    },
   };
 }
 
@@ -1014,4 +1055,320 @@ export const mockBackend = {
   getAdminLegacyStatus: () => ({ files: STATE.legacyFiles, deadLetters: STATE.legacyDeadLetters }),
   getNotifications: () => STATE.notifications,
   getSinkMessages: () => STATE.sinkMessages,
+
+  // ===== V2 Stage 0b Contract Implementations (F1-F3, F5-F9) =====
+  getDepartureHealth(departureId: string) {
+    const found = findTourAndDep(departureId);
+    if (!found) return { ...CONTRACT_FIXTURES.healthGo, departureId };
+    const { tour, dep } = found;
+    if (dep.status === 'CANCELLED' || STATE.decisions.some((d) => d.departure_id === departureId && d.recommended_action === 'CANCEL')) {
+      return { ...CONTRACT_FIXTURES.healthAtRisk, departureId, tourId: tour.id, computedAt: new Date().toISOString() };
+    }
+    if (tour.category === 'HIKE') {
+      return { ...CONTRACT_FIXTURES.healthWatch, departureId, tourId: tour.id, computedAt: new Date().toISOString() };
+    }
+    return { ...CONTRACT_FIXTURES.healthGo, departureId, tourId: tour.id, computedAt: new Date().toISOString() };
+  },
+
+  setWeatherGuard(bookingId: string, userId: string, fallback: 'RESCHEDULE' | 'REFUND', preferredDepartureId?: string | null) {
+    const pref = {
+      bookingId,
+      userId,
+      fallback,
+      preferredDepartureId: fallback === 'RESCHEDULE' ? (preferredDepartureId ?? DEMO_IDS.departures.alleppeyCoveredAlt) : null,
+      updatedAt: new Date().toISOString(),
+    };
+    STATE.weatherGuards[bookingId] = pref;
+    return pref;
+  },
+
+  getWeatherGuard(bookingId: string) {
+    return STATE.weatherGuards[bookingId] ?? null;
+  },
+
+  getDecisionReceipt(decisionId: string) {
+    if (decisionId === CONTRACT_FIXTURES.decisionReceiptTampered.decisionId) {
+      return CONTRACT_FIXTURES.decisionReceiptTampered;
+    }
+    const found = STATE.decisions.find((d) => d.id === decisionId);
+    const verified = CONTRACT_FIXTURES.decisionReceiptVerified;
+    if (!found) return verified;
+    return {
+      ...verified,
+      decisionId: found.id,
+      departureId: found.departure_id,
+      agentMode: found.agent_mode ?? 'SIMULATION',
+      decisionAction: found.admin_override_action
+        ? 'OVERRIDDEN'
+        : found.executed_action === 'CANCELLED'
+          ? 'EXECUTED'
+          : 'RECOMMENDED',
+      riskScore: Number(found.risk_evaluation?.riskScore ?? verified.riskScore),
+      recommendedAction: found.recommended_action ?? verified.recommendedAction,
+      confidence: Number(found.confidence ?? verified.confidence),
+      rationale: found.rationale ?? verified.rationale,
+      canonicalRow: {
+        decisionId: found.id,
+        departureId: found.departure_id,
+        agentMode: found.agent_mode ?? 'SIMULATION',
+        riskScore: Number(found.risk_evaluation?.riskScore ?? verified.riskScore),
+        recommendedAction: found.recommended_action ?? verified.recommendedAction,
+        confidence: Number(found.confidence ?? verified.confidence),
+        rationale: found.rationale ?? verified.rationale,
+      },
+      createdAt: found.created_at ?? verified.createdAt,
+      chainValid: true,
+    };
+  },
+
+  verifyDecisionChain(simulateTamper = false) {
+    if (simulateTamper) return CONTRACT_FIXTURES.verifyChainTampered;
+    return {
+      ...CONTRACT_FIXTURES.verifyChainValid,
+      entriesChecked: Math.max(CONTRACT_FIXTURES.verifyChainValid.entriesChecked, STATE.decisions.length),
+    };
+  },
+
+  queryConcierge(query: string, language?: string) {
+    const q = query.trim().toLowerCase();
+    let category: string | undefined;
+    let hub: string | undefined;
+    let detectedLang = language || undefined;
+
+    if (/boat|shikara|backwater|ബോട്ട്|नाव|croisi/i.test(q)) category = 'BOAT';
+    else if (/hike|tea|ridge|മു|मुन्नार|randon/i.test(q)) category = 'HIKE';
+    else if (/walk|fort|city|ട്രി|पैदल|balade/i.test(q)) category = 'CITY_WALK';
+
+    if (/alleppey|ആലപ്പുഴ|अल्लेप्पी/i.test(q)) hub = 'Alleppey';
+    else if (/munnar|മു|मुन्नार/i.test(q)) hub = 'Munnar';
+    else if (/trivandrum|തിരു/i.test(q)) hub = 'Trivandrum';
+
+    if (/[\u0D00-\u0D7F]/.test(query)) detectedLang = 'ml';
+    else if (/[\u0900-\u097F]/.test(query)) detectedLang = 'hi';
+    else if (/croisi|balade|franç/i.test(q)) detectedLang = 'fr';
+
+    const matches = STATE.tours.filter((t) => {
+      if (category && t.category !== category) return false;
+      if (hub && !t.locationName.toLowerCase().includes(hub.toLowerCase())) return false;
+      return true;
+    });
+    const list = matches.length > 0 ? matches : STATE.tours;
+    const firstDep = list[0]?.departures[0];
+    const health = firstDep ? this.getDepartureHealth(firstDep.id) : CONTRACT_FIXTURES.healthGo;
+
+    return {
+      reply: `Found ${list.length} Kerala tour${list.length === 1 ? '' : 's'} matching your question.`,
+      explanation: `Filtered${category ? ` category=${category}` : ''}${hub ? `, hub=${hub}` : ''}${detectedLang ? `, lang=${detectedLang}` : ''}. Lowest risk departure is ${health.level} (score ${health.score}/100). Read-only: no booking was made.`,
+      agentMode: 'SIMULATION' as const,
+      modelName: null,
+      structuredFilters: { category, language: detectedLang, location: hub },
+      recommendedTours: list.map((t) => ({ ...t })),
+      toolCalls: [
+        { tool: 'search_tours', input: { query, category, hub, language: detectedLang }, output: { count: list.length } },
+        ...(firstDep
+          ? [{ tool: 'get_health_score', input: { departureId: firstDep.id }, output: { score: health.score, level: health.level } }]
+          : []),
+      ],
+    };
+  },
+
+  joinWaitlist(userId: string, departureId: string, seats = 1) {
+    const entry = {
+      id: crypto.randomUUID(),
+      departureId,
+      userId,
+      seats,
+      status: 'WAITING',
+      position: STATE.waitlistEntries.length + 1,
+      createdAt: new Date().toISOString(),
+    };
+    STATE.waitlistEntries.push(entry);
+    return entry;
+  },
+
+  leaveWaitlist(entryId: string) {
+    const idx = STATE.waitlistEntries.findIndex((w) => w.id === entryId);
+    if (idx >= 0) {
+      STATE.waitlistEntries[idx] = { ...STATE.waitlistEntries[idx], status: 'LEFT' };
+      return STATE.waitlistEntries[idx];
+    }
+    return { ...CONTRACT_FIXTURES.waitlistJoin, id: entryId, status: 'LEFT' };
+  },
+
+  listWaitlistOffers() {
+    return STATE.waitlistOffers;
+  },
+
+  acceptWaitlistOffer(offerId: string) {
+    STATE.waitlistOffers = STATE.waitlistOffers.map((o) =>
+      o.id === offerId ? { ...o, status: 'ACCEPTED' } : o,
+    );
+    STATE.recoveryMetrics.seatsRefilled += 1;
+    STATE.recoveryMetrics.refundsAvoidedInr += 1400;
+    STATE.recoveryMetrics.retainedRevenuePct = Number(
+      Math.min(99, STATE.recoveryMetrics.retainedRevenuePct + 1.5).toFixed(1),
+    );
+    return STATE.waitlistOffers.find((o) => o.id === offerId) ?? { ...CONTRACT_FIXTURES.waitlistAccept, id: offerId };
+  },
+
+  declineWaitlistOffer(offerId: string) {
+    STATE.waitlistOffers = STATE.waitlistOffers.map((o) =>
+      o.id === offerId ? { ...o, status: 'DECLINED' } : o,
+    );
+    return STATE.waitlistOffers.find((o) => o.id === offerId) ?? { ...CONTRACT_FIXTURES.waitlistAccept, id: offerId, status: 'DECLINED' };
+  },
+
+  getRecoveryMetrics() {
+    return {
+      ...STATE.recoveryMetrics,
+      waitlistEntries: STATE.waitlistEntries,
+      computedAt: new Date().toISOString(),
+    };
+  },
+
+  listGuideReplacements(departureId: string) {
+    const rows = STATE.guideReplacements.filter((g) => g.departureId === departureId);
+    return rows.length > 0 ? rows : STATE.guideReplacements;
+  },
+
+  approveGuideReplacement(departureId: string, recommendationId: string) {
+    let approvedRow: any = null;
+    STATE.guideReplacements = STATE.guideReplacements.map((r) => {
+      if (r.recommendationId === recommendationId) {
+        approvedRow = { ...r, status: 'APPROVED' };
+        return approvedRow;
+      }
+      return { ...r, status: r.status === 'APPROVED' ? 'APPROVED' : 'SUPERSEDED' };
+    });
+    const found = findTourAndDep(departureId);
+    if (found && approvedRow) {
+      found.dep.guideName = approvedRow.guideName;
+      found.dep.guideId = approvedRow.guideId;
+      STATE.auditLogs.unshift({
+        id: crypto.randomUUID(),
+        actor_role: 'ADMIN',
+        action: 'GUIDE_REPLACEMENT_APPROVED',
+        target_type: 'DEPARTURE',
+        target_id: departureId,
+        created_at: new Date().toISOString(),
+      });
+    }
+    return approvedRow ?? { ...STATE.guideReplacements[0], recommendationId, status: 'APPROVED' };
+  },
+
+  getPublicKey() {
+    return CONTRACT_FIXTURES.ticketsPublicKey;
+  },
+
+  getGuideOfflineBundle() {
+    return {
+      ...CONTRACT_FIXTURES.guideOfflineBundle,
+      expiresAt: new Date(Date.now() + 24 * 3600_000).toISOString(),
+      manifest: STATE.tours.flatMap((t) =>
+        t.departures
+          .filter((d) => d.status !== 'CANCELLED')
+          .map((d) => ({
+            departureId: d.id,
+            tourTitle: t.title,
+            startsAt: d.startsAt,
+            pickupPoint: {
+              id: d.id,
+              name: t.pickupPointName,
+              lat: t.pickupLat,
+              lng: t.pickupLng,
+            },
+            tickets: STATE.bookings
+              .filter((b) => b.departureId === d.id && b.ticket)
+              .map((b) => ({
+                ticketId: b.ticket!.ticketId,
+                bookingId: b.id,
+                seats: b.seats,
+                guestName: 'Verified Guest',
+              })),
+          })),
+      ),
+    };
+  },
+
+  syncOfflineCheckins(req: {
+    deviceId: string;
+    entries: Array<{ ticketId: string; departureId: string; checkedInAt: string; kid: string; signature: string; qrPayload?: string }>;
+  }) {
+    const results = req.entries.map((item) => {
+      if (item.signature.startsWith('00') || item.signature.includes('invalid')) {
+        return { ticketId: item.ticketId, outcome: 'INVALID_SIGNATURE' as const, message: 'Ed25519 signature verification failed' };
+      }
+      if (item.qrPayload) {
+        const verified = this.verifyCheckin(item.departureId, item.qrPayload);
+        if (verified.result === 'VALID') {
+          return { ticketId: verified.ticketId ?? item.ticketId, outcome: 'ACCEPTED' as const };
+        }
+        if (verified.result === 'ALREADY_USED') {
+          return { ticketId: verified.ticketId ?? item.ticketId, outcome: 'DUPLICATE' as const, message: 'Ticket already checked in (single-use)' };
+        }
+        if (verified.result === 'EXPIRED') {
+          return { ticketId: verified.ticketId ?? item.ticketId, outcome: 'EXPIRED' as const, message: 'Ticket expired' };
+        }
+        return { ticketId: verified.ticketId ?? item.ticketId, outcome: 'INVALID_SIGNATURE' as const, message: 'Ed25519 signature verification failed' };
+      }
+      if (STATE.usedTickets.has(item.ticketId)) {
+        return { ticketId: item.ticketId, outcome: 'DUPLICATE' as const, message: 'Ticket already checked in (single-use)' };
+      }
+      STATE.usedTickets.add(item.ticketId);
+      return { ticketId: item.ticketId, outcome: 'ACCEPTED' as const };
+    });
+    return { results, syncedAt: new Date().toISOString() };
+  },
+
+  createShareLink(bookingId: string, expiresInMinutes = 240) {
+    const b = STATE.bookings.find((x) => x.id === bookingId);
+    const depId = b?.departureId ?? DEMO_IDS.departures.alleppeyMorning;
+    const shareToken = `share-${crypto.randomUUID().slice(0, 12)}`;
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+    const record = {
+      shareToken,
+      bookingId,
+      departureId: depId,
+      expiresAt: new Date(Date.now() + expiresInMinutes * 60_000).toISOString(),
+      url: `${origin}/share/${shareToken}`,
+    };
+    STATE.shareLinks[shareToken] = record;
+    return record;
+  },
+
+  getSharePickupStatus(token: string) {
+    const link = STATE.shareLinks[token];
+    if (!link) {
+      throw Object.assign(new Error('Share link not found.'), { status: 404, code: 'NOT_FOUND' });
+    }
+    if (new Date(link.expiresAt).getTime() <= Date.now() || token.includes('expired')) {
+      throw Object.assign(new Error('This pickup share link has expired.'), {
+        status: 410,
+        code: 'SHARE_LINK_EXPIRED',
+        expiresAt: link.expiresAt,
+      });
+    }
+    const found = findTourAndDep(link.departureId);
+    const snap = STATE.pickups[link.departureId];
+    return {
+      departureId: link.departureId,
+      tourTitle: found?.tour.title ?? CONTRACT_FIXTURES.sharePickupValid.tourTitle,
+      startsAt: found?.dep.startsAt ?? CONTRACT_FIXTURES.sharePickupValid.startsAt,
+      guideStatus: snap?.pickupStatus ?? 'EN_ROUTE',
+      pickupPoint: {
+        id: link.departureId,
+        name: found?.tour.pickupPointName ?? CONTRACT_FIXTURES.sharePickupValid.pickupPoint.name,
+        lat: found?.tour.pickupLat ?? 9.5009,
+        lng: found?.tour.pickupLng ?? 76.3435,
+      },
+      etaMinutes: snap?.etaMinutes ?? 12,
+      statusLabel:
+        snap?.pickupStatus === 'ARRIVED'
+          ? 'Guide & shuttle arrived at pickup point'
+          : snap?.pickupStatus === 'EN_ROUTE'
+            ? `Guide en route — pickup in about ${snap?.etaMinutes ?? 12} minutes`
+            : 'Shuttle scheduled — awaiting dispatch',
+      expiresAt: link.expiresAt,
+    };
+  },
 };

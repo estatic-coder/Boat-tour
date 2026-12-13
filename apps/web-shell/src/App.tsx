@@ -9,6 +9,7 @@ import {
   SimulationBadge,
   StatusChip,
   ToastStack,
+  type PickupShareStatusDto,
   type ToastItem,
   createApiClient,
   getApiMode,
@@ -79,6 +80,73 @@ const PickupRouteWrapper: React.FC<{
   return <LivePickupMfe bffUrl={bffUrl} departureId={departureId ?? defaultDepId} refreshNonce={refreshNonce} />;
 };
 
+const SharePickupRoute: React.FC<{ bffUrl: string }> = ({ bffUrl }) => {
+  const { token: shareToken } = useParams();
+  const navigate = useNavigate();
+  const api = useMemo(() => createApiClient(bffUrl), [bffUrl]);
+  const [status, setStatus] = useState<PickupShareStatusDto | null>(null);
+  const [expiredMsg, setExpiredMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!shareToken) return;
+    setLoading(true);
+    setExpiredMsg(null);
+    void api
+      .getSharePickupStatus(shareToken)
+      .then(setStatus)
+      .catch((err) => setExpiredMsg(err instanceof Error ? err.message : 'Share link expired or invalid.'))
+      .finally(() => setLoading(false));
+  }, [api, shareToken]);
+
+  if (loading) {
+    return <div className="p-8 text-center text-sm text-[var(--text-muted)]">Loading shared pickup status...</div>;
+  }
+  if (expiredMsg || !status) {
+    return (
+      <div
+        data-testid="share-expired-card"
+        className="max-w-lg mx-auto rounded-3xl border-2 border-[var(--danger-graphic)] bg-[var(--danger-surface)] p-8 text-center space-y-3"
+      >
+        <StatusChip label="SHARE LINK EXPIRED" tone="rose" />
+        <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Live Pickup Share Link Expired</h2>
+        <p className="text-sm text-[var(--danger-ink-on-surface)]">
+          {expiredMsg ?? 'This temporary pickup link has expired or could not be found.'}
+        </p>
+        <Button size="sm" variant="outline" onClick={() => navigate('/tours')}>
+          Explore Tours
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div
+      data-testid="share-valid-card"
+      className="max-w-xl mx-auto rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <StatusChip label="READ-ONLY SHARED PICKUP · ZERO PII" tone="sky" />
+        <StatusChip
+          label={status.guideStatus}
+          tone={status.guideStatus === 'ARRIVED' ? 'emerald' : status.guideStatus === 'EN_ROUTE' ? 'amber' : 'slate'}
+        />
+      </div>
+      <h2 className="font-display text-2xl font-bold text-[var(--text-primary)]">{status.tourTitle}</h2>
+      <p className="text-sm font-semibold text-[var(--lagoon-text)]">{status.statusLabel}</p>
+      <div className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-4 text-xs space-y-1.5">
+        <p className="font-bold text-[var(--text-primary)]">Pickup Jetty: {status.pickupPoint.name}</p>
+        <p className="font-mono text-[var(--text-muted)]">
+          {status.pickupPoint.lat.toFixed(4)}, {status.pickupPoint.lng.toFixed(4)}
+        </p>
+        <p className="text-[var(--text-muted)]">
+          Scheduled start: {new Date(status.startsAt).toLocaleString()} · Link expires{' '}
+          {new Date(status.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </p>
+      </div>
+    </div>
+  );
+};
+
 export const App: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -104,7 +172,7 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
     typeof window !== 'undefined' && localStorage.getItem('ke_theme') === 'dark' ? 'dark' : 'light',
   );
-  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [isOnline, setIsOnline] = useState(true);
 
   const api = useMemo(() => createApiClient(bffUrl, token), [bffUrl, token]);
 
@@ -407,6 +475,7 @@ export const App: React.FC = () => {
                       setPickupDepId(depId);
                       navigate(`/pickup/${depId}`);
                     }}
+                    onOpenShare={(tok: string) => navigate(`/share/${tok}`)}
                     onRequireLogin={() => setLoginModal(true)}
                   />
                 </Suspense>
@@ -532,6 +601,7 @@ export const App: React.FC = () => {
               </RoleRouteGuard>
             }
           />
+          <Route path="/share/:token" element={<SharePickupRoute bffUrl={bffUrl} />} />
           <Route path="*" element={<Navigate to="/tours" replace />} />
         </Routes>
       </main>

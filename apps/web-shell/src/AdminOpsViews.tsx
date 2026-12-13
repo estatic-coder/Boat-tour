@@ -2,12 +2,18 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEMO_IDS, type BookingResponse } from '@excursions/shared-types';
 import {
   Button,
+  DecisionReceipt,
   EmptyState,
   ErrorState,
   Icon,
+  RecoveryStat,
   SimulationBadge,
   StatusChip,
   createApiClient,
+  type DecisionReceiptDto,
+  type GuideReplacementDto,
+  type RecoveryMetricsDto,
+  type VerifyChainResponseDto,
 } from '@excursions/ui-kit';
 
 export const AdminOpsViews: React.FC<{
@@ -28,17 +34,23 @@ export const AdminOpsViews: React.FC<{
   const [csvText, setCsvText] = useState('');
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<RecoveryMetricsDto | null>(null);
+  const [chainResult, setChainResult] = useState<VerifyChainResponseDto | null>(null);
+  const [activeReceipt, setActiveReceipt] = useState<DecisionReceiptDto | null>(null);
+  const [replacements, setReplacements] = useState<GuideReplacementDto[]>([]);
 
   const loadAll = useCallback(async () => {
     setError(null);
     try {
-      const [dList, aList, alList, bList, sinkList, lStatus] = await Promise.all([
+      const [dList, aList, alList, bList, sinkList, lStatus, recData, repList] = await Promise.all([
         api.listAdminWeatherDecisions(),
         api.listAdminAlerts(),
         api.listAuditLogs(),
         api.listBookings({ id: DEMO_IDS.users.adminPriya, email: 'admin@keralatours.demo', fullName: 'Priya Varma', role: 'ADMIN' }),
         api.listSinkMessages(),
         api.getLegacyStatus(),
+        api.getRecoveryMetrics().catch(() => null),
+        api.listGuideReplacements(DEMO_IDS.departures.trivandrumMissingGuide).catch(() => []),
       ]);
       setDecisions(dList);
       setAlerts(aList);
@@ -46,6 +58,8 @@ export const AdminOpsViews: React.FC<{
       setBookings(bList);
       setSinkMessages(sinkList);
       setLegacyStatus(lStatus);
+      if (recData) setRecovery(recData);
+      setReplacements(repList);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin operations data');
     }
@@ -120,8 +134,97 @@ export const AdminOpsViews: React.FC<{
             <Button size="sm" variant="secondary" onClick={() => void evaluateMunnar('CLEAR')}>
               Check Munnar (CLEAR)
             </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                const res = await api.verifyDecisionChain(false);
+                setChainResult(res);
+              }}
+            >
+              Verify Hash Chain (F3)
+            </Button>
           </div>
         </div>
+
+        {/* F6 Smart Waitlist & Revenue Recovery Dashboard */}
+        {recovery && (
+          <section data-testid="f6-recovery-dashboard" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
+                Smart Waitlist &amp; Disruption Recovery (F6)
+              </h3>
+              <StatusChip label="SEEDED DEMO METRICS" tone="amber" />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <RecoveryStat
+                label="Retained Revenue"
+                value={`${recovery.retainedRevenuePct}%`}
+                caption={`${recovery.cancellations} weather event(s) mitigated`}
+                tone="go"
+              />
+              <RecoveryStat
+                label="Waitlist Seats Refilled"
+                value={`${recovery.seatsRefilled ?? 0}`}
+                caption={`${(recovery.waitlistEntries ?? []).length} guest(s) in queue`}
+                tone="primary"
+              />
+              <RecoveryStat
+                label="Refunds Avoided"
+                value={`₹${(recovery.refundsAvoidedInr ?? 0).toLocaleString()}`}
+                caption={`₹${(recovery.refundsIssuedInr ?? 0).toLocaleString()} refunded directly`}
+                tone="accent"
+              />
+            </div>
+          </section>
+        )}
+
+        {/* F3 Decision Hash-Chain Verification Output */}
+        {chainResult && (
+          <div
+            data-testid="f3-chain-result"
+            className={`rounded-2xl border-2 p-4 flex flex-wrap items-center justify-between gap-3 text-xs ${
+              chainResult.valid
+                ? 'bg-[var(--go-surface)] border-[var(--go)] text-[var(--go-ink-on-surface)]'
+                : 'bg-[var(--danger-surface)] border-[var(--danger-graphic)] text-[var(--danger-ink-on-surface)]'
+            }`}
+          >
+            <div>
+              <p className="font-extrabold">
+                {chainResult.valid
+                  ? `SHA-256 Hash Chain Verified (${chainResult.entriesChecked} audit entries intact)`
+                  : `Hash Chain Broken at ${chainResult.brokenAtDecisionId}`}
+              </p>
+              {chainResult.recomputedTipHash && (
+                <p className="font-mono text-[10px] mt-0.5 break-all">Tip Hash: {chainResult.recomputedTipHash}</p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  const tampered = await api.verifyDecisionChain(true);
+                  setChainResult(tampered);
+                }}
+              >
+                Test Tamper Alert
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {activeReceipt && (
+          <DecisionReceipt
+            decisionId={activeReceipt.decisionId ?? ''}
+            agentMode={activeReceipt.agentMode ?? 'SIMULATION'}
+            action={activeReceipt.decisionAction ?? 'RECOMMENDED'}
+            hash={activeReceipt.hash}
+            prevHash={activeReceipt.prevHash}
+            chainVerified={activeReceipt.chainValid}
+            rationale={activeReceipt.rationale ?? 'Decision recorded in immutable audit chain.'}
+          />
+        )}
 
         {error && <ErrorState message={error} onRetry={() => void loadAll()} />}
         {busyMsg && (
@@ -230,6 +333,16 @@ export const AdminOpsViews: React.FC<{
                       Admin Override: <strong className="text-slate-900">{dec.admin_override_action ?? 'None'}</strong>
                     </span>
                     <div className="flex gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={async () => {
+                          const r = await api.getDecisionReceipt(dec.id);
+                          setActiveReceipt(r);
+                        }}
+                      >
+                        Receipt (F3)
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => void overrideDecision(dec.id, 'KEEP_ACTIVE')}>
                         Reject / Keep Active
                       </Button>
@@ -263,12 +376,51 @@ export const AdminOpsViews: React.FC<{
             ) : (
               <div className="space-y-3">
                 {alerts.map((a) => (
-                  <div key={a.id} data-testid="admin-alert-row" className="rounded-2xl border border-rose-200 bg-rose-50/80 p-4 space-y-1.5">
+                  <div key={a.id} data-testid="admin-alert-row" className="rounded-2xl border border-[var(--danger-graphic)]/40 bg-[var(--danger-surface)] p-4 space-y-1.5">
                     <div className="flex justify-between items-center">
                       <StatusChip label={a.alert_type} tone="rose" />
-                      <span className="text-xs font-mono text-rose-800">{new Date(a.created_at).toLocaleTimeString()}</span>
+                      <span className="text-xs font-mono text-[var(--danger-ink-on-surface)]">{new Date(a.created_at).toLocaleTimeString()}</span>
                     </div>
-                    <p className="text-sm font-semibold text-slate-900">{a.message}</p>
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">{a.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* F7 Guide No-Show Recovery Recommendations */}
+            {replacements.length > 0 && (
+              <div data-testid="f7-guide-replacements" className="pt-3 border-t border-[var(--border-soft)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--primary)]">
+                    Replacement Guide Recommendations (F7)
+                  </h3>
+                  <StatusChip label="Admin Approval Required" tone="amber" />
+                </div>
+                {replacements.map((rep) => (
+                  <div
+                    key={rep.recommendationId}
+                    className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-[var(--text-primary)]">
+                        {rep.guideName} ({rep.matchScore}% match · {rep.languages.join('/').toUpperCase()})
+                      </p>
+                      <p className="text-[var(--text-muted)] mt-0.5">{rep.reason}</p>
+                    </div>
+                    {rep.status === 'APPROVED' ? (
+                      <StatusChip label="APPROVED" tone="emerald" />
+                    ) : (
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          await api.approveGuideReplacement(rep.departureId, rep.recommendationId);
+                          await loadAll();
+                          onDataChanged();
+                        }}
+                      >
+                        Approve Replacement
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
