@@ -171,6 +171,7 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
           user: user ?? { id: '11111111-1111-4111-8111-111111111101', email: 'tourist@keralatours.demo', fullName: 'Ananya Nair', role: 'TOURIST' },
         });
       }
+      if(body.simulatePaymentFailure) throw new Error('Payment failure injection is only available in tests.');
       return realFetch<BookingResponse>(`${base}/bookings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey, ...authHeaders },
@@ -183,13 +184,26 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
       const b = await get<BookingResponse>('/bookings/'+bookingId);
       const source = await departure(b.departureId);
       const tour = await get<OpenApiSchemas['TourSummary']>('/tours/'+source.tourId);
-      const options: AlternativeDeparture[] = (tour.departures ?? []).filter(d =>
-        d.id !== source.id && d.language === source.language && d.status === 'SCHEDULED' &&
-        d.seatsRemaining >= b.seats && Date.parse(d.startsAt) > Date.now()
-      ).map(d => ({departureId:d.id, tourId:tour.id, tourTitle:tour.title, category:tour.category,
-        locationName:tour.locationName,startsAt:d.startsAt, language:d.language, seatsRemaining:d.seatsRemaining,
-        priceInr:tour.priceInr, matchScore:100, reason:'Same tour and language'}));
-      return options.sort((a,b)=>a.startsAt.localeCompare(b.startsAt));
+      const start = Date.parse(source.startsAt);
+      const days = Array.from({length:3},(_,i) => new Date(start+19800000+i*86400000).toISOString().slice(0,10));
+      const options: AlternativeDeparture[] = [];
+      const matches = await Promise.all(days.map(date=>get<OpenApiSchemas['TourSummary'][]>(
+        '/tours?availability=available&date='+date+'&category='+tour.category+'&language='+source.language)));
+      for(const candidate of matches.flat()) for(const d of candidate.departures ?? []) {
+        const at = Date.parse(d.startsAt);
+        if(d.id === source.id || d.language !== source.language || d.status !== 'SCHEDULED' ||
+          d.seatsRemaining < b.seats || at <= Date.now() || at < start || at > start+172800000 ||
+          !d.pickupPoint || !source.pickupPoint) continue;
+        const distance = 111*Math.hypot(d.pickupPoint.lat-source.pickupPoint.lat,
+          (d.pickupPoint.lng-source.pickupPoint.lng)*Math.cos(source.pickupPoint.lat*Math.PI/180));
+        if(distance>25) continue;
+        const same = candidate.id === source.tourId;
+        options.push({departureId:d.id, tourId:candidate.id, tourTitle:candidate.title, category:candidate.category,
+          locationName:candidate.locationName,startsAt:d.startsAt, language:d.language, seatsRemaining:d.seatsRemaining,
+          priceInr:candidate.priceInr, matchScore:Math.round((same ? 100 : 80)-distance),
+          reason:same ? 'Same tour and language' : 'Same category and language, '+distance.toFixed(1)+' km from pickup'});
+      }
+      return options.sort((a,b)=>b.matchScore-a.matchScore || a.startsAt.localeCompare(b.startsAt));
     },
 
     async rebookOrRefund(bookingId: string, choice: 'REBOOK' | 'REFUND', targetDepartureId: string | undefined, idempotencyKey: string) {
@@ -320,17 +334,28 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
 
     async listAdminWeatherDecisions() {
       if (mode === 'mock') return mockBackend.getAdminDecisions();
-      return (await get<OpenApiSchemas['AgentDecision'][]>('/admin/weather/decisions')).map(weatherView);
+      const rows = await get<OpenApiSchemas['AgentDecision'][]>('/admin/weather/decisions');
+      const names = new Map<string,Promise<string>>();
+      return Promise.all(rows.map(async row => {
+        if(!names.has(row.departureId)) names.set(row.departureId, departure(row.departureId)
+          .then(d=> get<OpenApiSchemas['TourSummary']>('/tours/'+d.tourId)).then(t=>t.title).catch(()=>row.departureId));
+        const wx = row.toolCalls?.find(t=>t.tool==='get_weather_forecast')?.output;
+        return {...row,id:row.decisionId, created_at:row.createdAt, tour_title:await names.get(row.departureId),
+          agent_mode:row.agentMode, recommended_action:row.recommendedAction,
+          executed_action:weatherView(row).executedAction, admin_override_action:row.decisionAction==='OVERRIDDEN' ? row.overrideReason || 'Reviewed' : null,
+          tool_calls:row.toolCalls, risk_evaluation:{riskScore:row.riskScore,breachedRules:row.breachedRules},
+          weather_snapshot:wx && {...wx,windSpeedKnots:wx.windKnots,waveHeightMeters:wx.waveHeightM}};
+      }));
     },
 
     async listAdminAlerts() {
       if (mode === 'mock') return mockBackend.getAdminAlerts();
-      return realFetch<any[]>(`${base}/admin/alerts`, { headers: authHeaders });
+      return (await get<OpenApiSchemas['Alert'][]>('/admin/alerts')).map(row=>({...row,created_at:row.createdAt,alert_type:row.type}));
     },
 
     async listAuditLogs() {
       if (mode === 'mock') return mockBackend.getAdminAuditLogs();
-      return realFetch<any[]>(`${base}/admin/audit-logs`, { headers: authHeaders });
+      return (await get<OpenApiSchemas['AuditLogEntry'][]>('/admin/audit-logs')).map(row=>({...row,created_at:row.createdAt,actor_role:row.actorRole,target_type:row.targetType,target_id:row.targetId}));
     },
 
     async listNotifications() {
@@ -340,18 +365,19 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
 
     async listSinkMessages() {
       if (mode === 'mock') return mockBackend.getSinkMessages();
-      return (await this.listNotifications()).filter(n => n.channel?.startsWith('MOCK_'));
+      return (await this.listNotifications()).filter(n => n.channel?.startsWith('MOCK_')).map(n=>({...n,sentAt:n.createdAt,subject:n.title,recipient:n.userId}));
     },
 
     async getLegacyStatus() {
       if (mode === 'mock') return mockBackend.getAdminLegacyStatus();
-      return {files:await get<OpenApiSchemas['LegacyImport'][]>('/admin/legacy/imports'),deadLetters:[]};
+      const files=await get<OpenApiSchemas['LegacyImport'][]>('/admin/legacy/imports');
+      return {files:files.map(row=>({...row,filename:row.fileName,rows_imported:row.rowsImported,rows_failed:row.rowsFailed})),deadLetters:[]};
     },
 
     async importLegacyCsv(filename: string, content: string) {
       if (mode === 'mock') return mockBackend.runLegacyImport(filename, content);
       if (content) throw new Error('Real imports require an existing CSV in the legacy drop folder.');
-      return post('/demo/import-legacy',{fileName:filename});
+      return post('/admin/legacy/imports',{fileName:filename});
     },
 
     async triggerDemo(scenario: DemoScenario, departureId?: string) {

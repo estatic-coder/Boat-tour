@@ -115,7 +115,8 @@ export const AdminOpsViews: React.FC<{
     if (!csvText.trim()) return;
     setBusyMsg('Importing CSV batch...');
     try {
-      await api.importLegacyCsv(`admin_upload_${Date.now()}.csv`, csvText);
+      if (api.mode === 'real') await api.importLegacyCsv(csvText.trim(), '');
+      else await api.importLegacyCsv(`admin_upload_${Date.now()}.csv`, csvText);
       setCsvText('');
       setBusyMsg(null);
       await loadAll();
@@ -216,7 +217,7 @@ export const AdminOpsViews: React.FC<{
               )}
             </div>
             <div className="flex gap-2">
-              <Button
+              {api.mode === 'mock' && <Button
                 size="sm"
                 variant="outline"
                 onClick={async () => {
@@ -225,7 +226,7 @@ export const AdminOpsViews: React.FC<{
                 }}
               >
                 Test Tamper Alert
-              </Button>
+              </Button>}
             </div>
           </div>
         )}
@@ -258,11 +259,11 @@ export const AdminOpsViews: React.FC<{
               const risk = dec.risk_evaluation ?? {};
               const riskScore = Number(risk.riskScore ?? 0);
               const decisionAction =
-                dec.admin_override_action
+                dec.decisionAction ?? (dec.admin_override_action
                   ? 'OVERRIDDEN'
                   : dec.executed_action === 'CANCELLED'
                     ? 'EXECUTED'
-                    : 'RECOMMENDED';
+                    : 'RECOMMENDED');
 
               return (
                 <article key={dec.id} className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-5">
@@ -288,11 +289,11 @@ export const AdminOpsViews: React.FC<{
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
                     <div className="rounded-2xl bg-stone-50 border border-slate-200/80 p-3">
                       <p className="text-[10px] font-bold uppercase text-slate-600">Rain Rate</p>
-                      <p className="text-base font-extrabold text-slate-900 mt-0.5">{wx.rainMmPerHr ?? 0} mm/h</p>
+                      <p className="text-base font-extrabold text-slate-900 mt-0.5">{wx.rainMmPerHr ?? '—'} mm/h</p>
                     </div>
                     <div className="rounded-2xl bg-stone-50 border border-slate-200/80 p-3">
                       <p className="text-[10px] font-bold uppercase text-slate-600">Wind Speed</p>
-                      <p className="text-base font-extrabold text-slate-900 mt-0.5">{wx.windSpeedKnots ?? 0} kt</p>
+                      <p className="text-base font-extrabold text-slate-900 mt-0.5">{wx.windSpeedKnots ?? '—'} kt</p>
                     </div>
                     <div className="rounded-2xl bg-stone-50 border border-slate-200/80 p-3">
                       <p className="text-[10px] font-bold uppercase text-slate-600">Marine Swell</p>
@@ -335,7 +336,7 @@ export const AdminOpsViews: React.FC<{
                     </p>
                     <div className="space-y-2">
                       {(dec.tool_calls ?? []).map((tc: any, idx: number) => (
-                        <div key={idx} className="rounded-xl bg-slate-900 border border-slate-800 p-3 text-[11px] font-mono">
+                        <div key={idx} className="break-all rounded-xl bg-slate-900 border border-slate-800 p-3 text-[11px] font-mono">
                           <p className="text-amber-300 font-bold">{idx + 1}. {tc.tool}</p>
                           <p className="text-slate-400 mt-0.5">in: {JSON.stringify(tc.input)}</p>
                           <p className="text-emerald-300 mt-0.5">out: {JSON.stringify(tc.output)}</p>
@@ -697,14 +698,16 @@ export const AdminOpsViews: React.FC<{
           </p>
         </div>
 
-        <textarea
+        {api.mode === 'real' ? <label className="block text-sm">CSV file name in the drop folder
+          <input className="border rounded-xl w-full p-3" value={csvText} onChange={event=>setCsvText(event.target.value)} placeholder="sample_java_export.csv" />
+        </label> : <textarea
           aria-label="CSV batch input"
           rows={3}
           value={csvText}
           onChange={(e) => setCsvText(e.target.value)}
           placeholder="Paste CSV batch (external_ref,departure_id,guest_email,guest_name,seats,amount_inr,language)..."
           className="w-full rounded-2xl border border-slate-300 p-3.5 text-xs font-mono bg-stone-50"
-        />
+        />}
         <Button onClick={() => void uploadCsv()}>Import CSV Batch</Button>
       </section>
 
@@ -724,9 +727,9 @@ export const AdminOpsViews: React.FC<{
         </section>
 
         <section className="rounded-3xl bg-white border border-slate-200/90 p-5 shadow-sm space-y-3">
-          <h3 className="text-sm font-extrabold text-slate-900">Dead-Letter Rows ({legacyStatus.deadLetters.length})</h3>
+          <h3 className="text-sm font-extrabold text-slate-900">Dead-Letter Rows ({legacyStatus.files.reduce((total,file)=>total+file.rows_failed,0)})</h3>
           {legacyStatus.deadLetters.length === 0 ? (
-            <p className="text-xs text-slate-600">Zero dead-letter errors.</p>
+            <p className="text-xs text-slate-600">{api.mode==='real' ? 'The booking office keeps row details. See rejected counts by file.' : 'Zero dead-letter errors.'}</p>
           ) : (
             legacyStatus.deadLetters.map((dl) => (
               <div key={dl.id} className="rounded-2xl bg-rose-50 border border-rose-200 p-3.5 text-xs space-y-1">

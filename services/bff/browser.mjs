@@ -92,6 +92,46 @@ test('390px guide with real V2 client and offline Web Crypto', async () => {
     await page.getByTestId('f8-sync-btn').click();
     await page.getByTestId('f8-sync-summary').filter({ hasText: '1 accepted' }).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await page.evaluate(async (password) => {
+      const login = async (role) =>
+        window.client((await window.client().login(role + '@demo.test', password)).accessToken);
+      const api = await login('tourist'),
+        admin = await login('admin');
+      const date = new Date(Date.now() + 86400000 + 19800000).toISOString().slice(0, 10);
+      const [tour] = (await api.listTours({ category: 'BOAT', date, availableOnly: true })).tours;
+      const departureId = tour.departures[0].id;
+      const b = await api.createBooking({ departureId, seats: 1, paymentMethod: 'MOCK_UPI' }, crypto.randomUUID());
+      await api.setWeatherGuard(b.id, 'REFUND');
+      let stop;
+      const cancelled = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error('No cancellation stream event')), 12000);
+        stop = api.subscribePickupStream(departureId, {
+          onOpen: () => admin.evaluateWeather(departureId, 'ROUGH_SEA').catch(reject),
+          onCancellation: () => {
+            clearTimeout(timer);
+            resolve();
+          },
+        });
+      });
+      try {
+        await cancelled;
+      } finally {
+        stop();
+      }
+      const decision = (await admin.listAdminWeatherDecisions()).find(
+        (d) => d.departureId === departureId && d.executed_action === 'CANCELLED',
+      );
+      const preview = (await api.listBookings()).find((row) => row.id === b.id);
+      if (!decision?.id || preview.departureStatus !== 'CANCELLED' || preview.status !== 'CONFIRMED')
+        throw Error('Unexpected recovery state');
+      const receipt = await api.receiptForBooking(b.id);
+      if (!receipt.chainValid || receipt.decisionId !== decision.id) throw Error('Wrong receipt');
+      if ((await api.findAlternatives(b.id)).length) throw Error('Unexpected language match');
+      const result = await api.rebookOrRefund(b.id, 'REFUND', undefined, crypto.randomUUID());
+      if (result.status !== 'REFUNDED') throw Error('Refund missing');
+      await admin.triggerDemo('RESET_DEMO');
+    }, process.env.DEMO_PASSWORD);
+    console.log('Browser Weather Guard preview, SSE, receipt and confirmed refund passed');
     console.log('390px Chromium real login, booking, pickup, offline tamper rejection, replay and sync passed');
   } finally {
     await browser?.close();

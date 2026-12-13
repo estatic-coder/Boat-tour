@@ -485,7 +485,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           </div>
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-full bg-[#12202B]/40 border border-white/15 text-[#FBF7F0]">
             <span className={`w-2 h-2 rounded-full ${cacheHit ? 'bg-[#5FD18C]' : 'bg-[#F2A93B]'}`} />
-            {api.mode === 'mock' ? 'Mock BFF Fixtures' : cacheHit ? 'Redis Cache HIT' : 'Postgres Live'}
+            {api.mode === 'mock' ? 'Mock BFF Fixtures' : cacheHit ? 'Redis Cache HIT' : 'Connected to booking service'}
           </span>
         </div>
 
