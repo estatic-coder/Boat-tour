@@ -51,7 +51,7 @@ export const AdminOpsViews: React.FC<{
         api.listAdminWeatherDecisions(),
         api.listAdminAlerts(),
         api.listAuditLogs(),
-        api.listBookings({ id: DEMO_IDS.users.adminPriya, email: 'admin@keralatours.demo', fullName: 'Priya Varma', role: 'ADMIN' }),
+        api.listBookings({ id: DEMO_IDS.users.adminPriya, email: 'admin@demo.test', fullName: 'Priya Varma', role: 'ADMIN' }),
         api.listSinkMessages(),
         api.getLegacyStatus(),
         api.getRecoveryMetrics().catch(() => null),

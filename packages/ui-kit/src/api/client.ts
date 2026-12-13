@@ -121,7 +121,7 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
     async listBookings(user?: { id: string; email: string; fullName: string; role: Role }) {
       if (mode === 'mock') {
         return mockBackend.listBookings(
-          user ?? { id: '11111111-1111-4111-8111-111111111101', email: 'tourist@keralatours.demo', fullName: 'Ananya Nair', role: 'TOURIST' },
+          user ?? { id: '11111111-1111-4111-8111-111111111101', email: 'tourist@demo.test', fullName: 'Ananya Nair', role: 'TOURIST' },
         );
       }
       return realFetch<BookingResponse[]>(`${base}/bookings`, { headers: authHeaders });
@@ -144,7 +144,7 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
         return mockBackend.createBooking({
           ...body,
           idempotencyKey,
-          user: user ?? { id: '11111111-1111-4111-8111-111111111101', email: 'tourist@keralatours.demo', fullName: 'Ananya Nair', role: 'TOURIST' },
+          user: user ?? { id: '11111111-1111-4111-8111-111111111101', email: 'tourist@demo.test', fullName: 'Ananya Nair', role: 'TOURIST' },
         });
       }
       return realFetch<BookingResponse>(`${base}/bookings`, {

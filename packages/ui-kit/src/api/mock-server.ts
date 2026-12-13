@@ -430,7 +430,7 @@ function buildInitialState(): MockState {
       {
         id: 'sink-init-1',
         channel: 'MOCK_EMAIL',
-        recipient: 'ananya@keralatours.demo',
+        recipient: 'ananya@demo.test',
         subject: 'Booking Confirmed — Munnar Tea Ridge Hike',
         body: 'Your HMAC QR pass is ready for Rajamalai Base Gate pickup.',
         sentAt: new Date().toISOString(),
@@ -774,7 +774,7 @@ export const mockBackend = {
       STATE.sinkMessages.unshift({
         id: crypto.randomUUID(),
         channel: 'MOCK_EMAIL',
-        recipient: 'tourist@keralatours.demo',
+        recipient: 'tourist@demo.test',
         subject: `Refund Processed — ₹${b.totalInr}`,
         body: `Full refund completed for booking ${b.id}.`,
         sentAt: new Date().toISOString(),
@@ -932,7 +932,7 @@ export const mockBackend = {
           STATE.sinkMessages.unshift({
             id: crypto.randomUUID(),
             channel: 'MOCK_SMS',
-            recipient: 'tourist@keralatours.demo',
+            recipient: 'tourist@demo.test',
             subject: `Departure Cancelled (${scenario})`,
             body: `${tour.title} cancelled due to ${scenario}. Open app for 1-tap swap.`,
             sentAt: new Date().toISOString(),

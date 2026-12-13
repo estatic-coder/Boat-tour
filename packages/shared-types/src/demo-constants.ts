@@ -36,9 +36,9 @@ export const DEMO_IDS = {
 } as const;
 
 export const DEMO_CREDENTIALS = {
-  tourist: { email: 'tourist@keralatours.demo', password: 'DemoUser!2026', role: 'TOURIST' as const },
-  guide: { email: 'guide@keralatours.demo', password: 'DemoGuide!2026', role: 'GUIDE' as const },
-  admin: { email: 'admin@keralatours.demo', password: 'DemoAdmin!2026', role: 'ADMIN' as const },
+  tourist: { email: 'tourist@demo.test', password: 'DemoUser!2026', role: 'TOURIST' as const },
+  guide: { email: 'guide@demo.test', password: 'DemoGuide!2026', role: 'GUIDE' as const },
+  admin: { email: 'admin@demo.test', password: 'DemoAdmin!2026', role: 'ADMIN' as const },
 };
 
 export const ALLEPPEY_PICKUP_ROUTE = [

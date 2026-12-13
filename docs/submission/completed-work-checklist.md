@@ -82,5 +82,5 @@ evidence refs in brackets. Unchecked = remaining.
 - [x] F8 Ed25519 offline check-in (v2 issuance behind QR_V2_ENABLED, bundle/public-key, batch sync with re-verification; live ACCEPTED/DUPLICATE/TAMPER + online VALID)
 - [ ] Human-narrated 3–4 min demo video (TTS + silent recordings exist)
 - [x] Consumer-lag exporter (sidecar node+rpk serving kafka_consumergroup_lag; Prometheus query verified live)
-- [ ] Credential alignment `@demo.test`/`DEMO_PASSWORD` (multi-lane hardcoded emails — coordinated change)
+- [x] Credential alignment `@demo.test` + `DEMO_PASSWORD` seed env (all 15 hardcoded sites updated; live-verified new/old/alt-password logins)
 - [ ] CR-009 follow-ups beyond v2 tag (feature builds F1–F9 UI completion by frontend lane)

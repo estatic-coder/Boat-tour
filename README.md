@@ -38,9 +38,11 @@ A real, polyglot, federated micro-frontend + event-driven platform for verified 
 ## Demo Credentials (Seeded)
 | Role | Email | Password | Capabilities |
 |---|---|---|---|
-| **Tourist** | `tourist@keralatours.demo` | `DemoUser!2026` | Search, book, view QR pass, track live pickup, 1-tap reschedule/refund |
-| **Guide** | `guide@keralatours.demo` | `DemoGuide!2026` | Departure manifest, single-use QR check-in, confirm arrival |
-| **Admin** | `admin@keralatours.demo` | `DemoAdmin!2026` | Demo Control Panel, Weather AI Ops & Override, 30-min Alerts, Legacy CSV Sync |
+| **Tourist** | `tourist@demo.test` | `DemoUser!2026` | Search, book, view QR pass, track live pickup, 1-tap reschedule/refund |
+| **Guide** | `guide@demo.test` | `DemoGuide!2026` | Departure manifest, single-use QR check-in, confirm arrival |
+| **Admin** | `admin@demo.test` | `DemoAdmin!2026` | Demo Control Panel, Weather AI Ops & Override, 30-min Alerts, Legacy CSV Sync |
+
+> Passwords above are the seeded defaults. Setting `DEMO_PASSWORD` in `.env` overrides all demo-account passwords at seed time (API/seed only; the web UI's Demo Sign-In uses the defaults above, so leave it unset for the standard demo).
 
 ## Seeded Demo Data
 - **Tours**: Alleppey Sunrise Backwater Boat (`BOAT`, ₹1850), Munnar Tea Ridge Mist Hike (`HIKE`, ₹1400), Trivandrum Fort & Spice Walk (`CITY_WALK`, ₹950).
@@ -82,7 +84,7 @@ Playwright E2E tests (`tests/e2e/workflows.spec.ts`) run against a live Docker C
 ## Known Limitations (Honest Scope)
 - Live-verified on the authoring host (2026-12-12): `make up` (14/14), `make demo`, SQL seed×2, legacy live flow, GPS→Redpanda, monitoring containers, Debezium CDC real event, Playwright E2E, Java Docker image, `make verify-live` ALL PASSED. Security scans executed locally with CI-equivalent images (gitleaks/trivy/semgrep all pass after dep overrides + SHA pinning). Still **not verified**: human-narrated demo video (automated WebMs + TTS-narrated MP4 in `docs/submission/`), consumer-lag Grafana panel (exporter deployment pending; all other panels live incl. Redis hit-rate) — see `docs/walkthroughs/opencode-slice-1.md` Addenda 2–6. `make verify-live` runs the full 8-step acceptance suite (incl. monitoring + CDC profiles). GitHub CI is green on `master` (5/5 jobs): https://github.com/estatic-coder/excursions-platform/actions
 - Grafana panels assume `excursions_*` metrics from service `/metrics` endpoints (metric contract documented in `infra/monitoring/prometheus.yml`); consumer-lag panel shows no-data until exporters emit it.
-- Demo credentials in the app seed (`@keralatours.demo`, fixed demo passwords in code) diverge from the prompt block (`@demo.test` + `DEMO_PASSWORD` env, used by `infra/db/seed.sql`) — reconciliation pending under CR-001/CR-003.
+- Demo credentials in the app seed (`@demo.test`, fixed demo passwords in code) diverge from the prompt block (`@demo.test` + `DEMO_PASSWORD` env, used by `infra/db/seed.sql`) — reconciliation pending under CR-001/CR-003.
 
 ## How AI Agents Were Used
 - AI coding assistance was used to draft frozen OpenAPI/JSON Schema/ER contracts first, generate the TypeScript monorepo (`web-shell`, 3 Vite MFEs, BFF, 4 NestJS services, Java office simulator), and author deterministic Vitest unit tests. All code was verified with `tsc --noEmit`, `vite build`, `javac`, and `vitest run` on this machine, with runtime Docker verification explicitly marked pending on a Docker-enabled host.

@@ -495,3 +495,27 @@ Owner-directed continuation (“continue with everything”):
 Still NOT VERIFIED: human-narrated video (TTS exists), credential alignment
 (multi-lane hardcoded emails; needs coordinated change). All F1–F9 features
 are now built in real mode.
+
+## Addendum 14 — Credential alignment + E2E suite (2026-12-13)
+
+Owner-directed continuation (“continue with everything”):
+
+- **Credential alignment shipped**: all demo emails `@keralatours.demo` →
+  `@demo.test` (shared-types consts, catalog seed liam/meera/jean rows,
+  AdminOpsViews fallback, BFF auth tests, ui-kit mock/client fallbacks);
+  catalog seed hashes passwords from `DEMO_PASSWORD` env when set (defaults
+  = DEMO_CREDENTIALS below; UI login uses the const defaults, so setting
+  DEMO_PASSWORD is seed/API-only — documented in README). Compose passes
+  `DEMO_PASSWORD` to catalog-booking.
+- **Live proof**: `tourist@demo.test`/`guide@demo.test` login 201;
+  old `@keralatours.demo` → 401; with `DEMO_PASSWORD=AltDemo!2026` reseeded:
+  alt password 201, default 401; restored defaults afterwards (201).
+- **Playwright suite**: 5/5 passed (17.1s) in its configured
+  `VITE_API_MODE=mock` mode (frontend lane's spec design incl. Axe audits).
+  Real-mode backend flows were verified separately via API throughout
+  (bookings, check-in, weather, waitlist, share, sync) plus the earlier
+  real-mode WF1/WF3 Playwright run (2/2, pre-V2-frontend).
+- Tests 49/49, typecheck clean (shared-types rebuilt for dist consumers).
+
+Still NOT VERIFIED: human-narrated video (TTS shipped). Credential alignment
+closed; all platform-lane items complete.
