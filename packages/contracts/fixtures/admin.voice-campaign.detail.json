@@ -1,0 +1,94 @@
+{
+  "campaign": {
+    "id": "abababab-abab-4aba-8aba-ababababab01",
+    "departureId": "99999999-9999-4999-8999-999999999901",
+    "stopId": "13131313-1313-4131-8131-131313131303",
+    "status": "IN_PROGRESS",
+    "triggerReason": "ETA",
+    "providerMode": "MOCK",
+    "mode": "MOCK",
+    "startedAt": "2026-12-13T10:00:00+05:30",
+    "completedAt": null,
+    "totalCalls": 6
+  },
+  "calls": [
+    {
+      "id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcd01",
+      "campaignId": "abababab-abab-4aba-8aba-ababababab01",
+      "bookingId": "44444444-4444-4444-8444-444444444401",
+      "phoneMasked": "+91*****1001",
+      "language": "en",
+      "status": "ANSWERED",
+      "attempts": 1,
+      "response": "COMING",
+      "providerCallId": "mock-call-001",
+      "error": null
+    },
+    {
+      "id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcd02",
+      "campaignId": "abababab-abab-4aba-8aba-ababababab01",
+      "bookingId": "44444444-4444-4444-8444-444444444402",
+      "phoneMasked": "+91*****1002",
+      "language": "ml",
+      "status": "ANSWERED",
+      "attempts": 1,
+      "response": "NEED_MORE_TIME",
+      "providerCallId": "mock-call-002",
+      "error": null
+    },
+    {
+      "id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcd03",
+      "campaignId": "abababab-abab-4aba-8aba-ababababab01",
+      "bookingId": "44444444-4444-4444-8444-444444444403",
+      "phoneMasked": "+91*****1003",
+      "language": "hi",
+      "status": "NO_ANSWER",
+      "attempts": 2,
+      "response": "NONE",
+      "providerCallId": "mock-call-003",
+      "error": null
+    },
+    {
+      "id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcd04",
+      "campaignId": "abababab-abab-4aba-8aba-ababababab01",
+      "bookingId": "44444444-4444-4444-8444-444444444404",
+      "phoneMasked": "+91*****1004",
+      "language": "en",
+      "status": "FAILED",
+      "attempts": 1,
+      "response": "NONE",
+      "providerCallId": null,
+      "error": "provider timeout (mock)"
+    },
+    {
+      "id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcd05",
+      "campaignId": "abababab-abab-4aba-8aba-ababababab01",
+      "bookingId": "44444444-4444-4444-8444-444444444405",
+      "phoneMasked": "+91*****1005",
+      "language": "fr",
+      "status": "OPTED_OUT",
+      "attempts": 0,
+      "response": "NONE",
+      "providerCallId": null,
+      "error": null
+    },
+    {
+      "id": "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcd06",
+      "campaignId": "abababab-abab-4aba-8aba-ababababab01",
+      "bookingId": "44444444-4444-4444-8444-444444444406",
+      "phoneMasked": "+91*****1006",
+      "language": "en",
+      "status": "SKIPPED_NO_CONSENT",
+      "attempts": 0,
+      "response": "NONE",
+      "providerCallId": null,
+      "error": null
+    }
+  ],
+  "templatePreview": {
+    "en": "Hello {{firstName}}, your {{tour}} boat reaches {{stop}} in about {{etaMinutes}} minutes. Press 1 if you are on your way, 2 if you need more time.",
+    "ml": "\u0d39\u0d32\u0d4b {{firstName}}, \u0d28\u0d3f\u0d19\u0d4d\u0d19\u0d33\u0d41\u0d1f\u0d46 {{tour}} \u0d2c\u0d4b\u0d1f\u0d4d\u0d1f\u0d4d {{etaMinutes}} \u0d2e\u0d3f\u0d28\u0d3f\u0d31\u0d4d\u0d31\u0d3f\u0d28\u0d41\u0d33\u0d4d\u0d33\u0d3f\u0d7d {{stop}}-\u0d7d \u0d0e\u0d24\u0d4d\u0d24\u0d41\u0d02. \u0d35\u0d30\u0d41\u0d28\u0d4d\u0d28\u0d41\u0d23\u0d4d\u0d1f\u0d46\u0d19\u0d4d\u0d15\u0d3f\u0d7d 1 \u0d05\u0d2e\u0d7c\u0d24\u0d4d\u0d24\u0d41\u0d15, \u0d15\u0d42\u0d1f\u0d41\u0d24\u0d7d \u0d38\u0d2e\u0d2f\u0d02 \u0d35\u0d47\u0d23\u0d2e\u0d46\u0d19\u0d4d\u0d15\u0d3f\u0d7d 2 \u0d05\u0d2e\u0d7c\u0d24\u0d4d\u0d24\u0d41\u0d15.",
+    "hi": "\u0928\u092e\u0938\u094d\u0924\u0947 {{firstName}}, \u0906\u092a\u0915\u0940 {{tour}} \u0928\u093e\u0935 {{etaMinutes}} \u092e\u093f\u0928\u091f \u092e\u0947\u0902 {{stop}} \u092a\u0939\u0941\u0901\u091a\u0947\u0917\u0940\u0964 \u0906 \u0930\u0939\u0947 \u0939\u094b\u0902 \u0924\u094b 1 \u0926\u092c\u093e\u090f\u0901, \u0914\u0930 \u0938\u092e\u092f \u091a\u093e\u0939\u093f\u090f \u0924\u094b 2 \u0926\u092c\u093e\u090f\u0901\u0964",
+    "fr": "Bonjour {{firstName}}, votre bateau {{tour}} arrive \u00e0 {{stop}} dans environ {{etaMinutes}} minutes. Appuyez sur 1 si vous \u00eates en route, sur 2 si vous avez besoin de plus de temps."
+  }
+}

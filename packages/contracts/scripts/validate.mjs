@@ -35,6 +35,13 @@ const requiredPaths = [
   '/admin/departures/{departureId}/guide-replacements/{recommendationId}/approve',
   '/guide/offline-bundle', '/tickets/public-key', '/guide/checkins/sync',
   '/bookings/{bookingId}/share-link', '/share/{token}',
+  '/departures/{departureId}/route', '/departures/{departureId}/trip',
+  '/me/voice-consent', '/users/me/voice-preferences', '/voice/calls/{callId}/respond',
+  '/admin/voice-campaigns', '/admin/voice-campaigns/{campaignId}',
+  '/admin/voice-campaigns/{campaignId}/retry-failed',
+  '/guide/departures/{departureId}/call-responses',
+  '/guide/departures/{departureId}/alerts-summary', '/guide/departures/{departureId}/wait-grace',
+  '/webhooks/voice/status', '/webhooks/voice/dtmf', '/demo/sail', '/demo/trigger-arrival-calls',
 ];
 const requiredEventTypes = [
   'seat.booked', 'booking.confirmed', 'booking.cancelled', 'departure.cancelled',
@@ -42,6 +49,8 @@ const requiredEventTypes = [
   'alert.missing_guide', 'weather.decision.recorded',
   'departure.health.changed', 'waitlist.offer.created', 'waitlist.offer.accepted',
   'guide.replacement.recommended', 'guide.replacement.approved', 'checkin.synced',
+  'boat.approaching', 'voice.campaign.started', 'voice.call.status.changed',
+  'voice.call.response.received', 'voice.campaign.completed', 'trip.phase.changed',
 ];
 
 function loadJson(rel) {
@@ -103,6 +112,20 @@ const FIXTURE_COVERAGE = [
   ['/guide/checkins/sync', 'guide.checkins-sync.json'],
   ['/bookings/{bookingId}/share-link', 'bookings.share-link.json'],
   ['/share/{token}', 'share.pickup.valid.json'],
+  ['/departures/{departureId}/route', 'departures.route.json'],
+  ['/departures/{departureId}/trip', 'departures.trip.cruising.json'],
+  ['/me/voice-consent', 'voice-consent.put.json'],
+  ['/users/me/voice-preferences', 'voice-consent.put.json'],
+  ['/voice/calls/{callId}/respond', 'voice.call.respond.json'],
+  ['/admin/voice-campaigns', 'admin.voice-campaigns.json'],
+  ['/admin/voice-campaigns/{campaignId}', 'admin.voice-campaign.detail.json'],
+  ['/guide/departures/{departureId}/call-responses', 'guide.call-responses.json'],
+  ['/guide/departures/{departureId}/alerts-summary', 'guide.alerts-summary.json'],
+  ['/guide/departures/{departureId}/wait-grace', 'guide.wait-grace.json'],
+  ['/webhooks/voice/status', 'webhooks.voice-status.json'],
+  ['/webhooks/voice/dtmf', 'webhooks.voice-dtmf.json'],
+  ['/demo/sail', 'demo.sail.json'],
+  ['/demo/trigger-arrival-calls', 'demo.trigger-arrival-calls.json'],
 ];
 for (const [p, f] of FIXTURE_COVERAGE) {
   check(yamlText.includes(`  ${p}:`), `openapi.yaml: missing v2 path ${p}`);
@@ -115,6 +138,8 @@ const SECRET_PATTERNS = [
   /sk-or-v1-[A-Za-z0-9]+/,
   /sk-proj-[A-Za-z0-9]+/,
   /AKIA[0-9A-Z]{16}/,
+  // Unmasked Indian mobile numbers (fixtures must use masked +91*****1234 forms only).
+  /\+91[6-9]\d{9}/,
 ];
 for (const f of fixtures) {
   const text = readFileSync(join(fixDir, f), 'utf8');

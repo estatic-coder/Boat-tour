@@ -1,0 +1,7 @@
+{
+  "providerCallId": "mock-call-001",
+  "status": "ANSWERED",
+  "answeredAt": "2026-12-13T10:00:00+05:30",
+  "durationSeconds": 42,
+  "signature": "demo-signature-not-real"
+}
