@@ -29,7 +29,7 @@ client library) + controller `@Get('metrics')` under the `internal` prefix.
 | `excursions_guide_checkins_total` | counter | tracking-ops check-in success branches (`checkins` inserts) |
 | `excursions_weather_decisions_total{mode,action}` | counter | weather-ai `evaluateDeparture` (optional panel future-use) |
 | `kafka_consumergroup_lag` | gauge | Connect/JMX exporter deployment pending (panel intentionally no-data until then — accepted decision 2026-12-12, not faked). Redis hit/miss counters shipped in catalog-booking (in-memory, restart-reset) |
-| `excursions_recovery_retained_revenue_pct` | gauge | F6 recovery path (backend lane): retained revenue % 0–100 after disruptions |
+| `excursions_recovery_retained_revenue_pct` | gauge | F6 shipped: catalog-booking recovery-metrics path (DB snapshots; retained % 0–100) — scrape via catalog /internal/metrics extension pending |
 | `excursions_recovery_seats_refilled_total` | gauge | F6: seats refilled via waitlist/rebook (DB snapshot) |
 | `excursions_departure_health_by_level{level}` | gauge | F1: count of departures per GO/WATCH/AT_RISK level, computed by health endpoint batch |
 | `excursions_waitlist_offers_total{outcome}` | counter | F6: outcomes `created`/`accepted`/`declined`/`expired` |

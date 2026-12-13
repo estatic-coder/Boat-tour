@@ -2,16 +2,23 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { DEMO_IDS, type BookingResponse } from '@excursions/shared-types';
 import {
   Button,
+  DecisionReceipt,
   EmptyState,
   ErrorState,
   Icon,
+  RecoveryStat,
   SimulationBadge,
   StatusChip,
   createApiClient,
+  type DecisionReceiptDto,
+  type GuideReplacementDto,
+  type RecoveryMetricsDto,
+  type VerifyChainResponseDto,
+  type VoiceCampaignDto,
 } from '@excursions/ui-kit';
 
 export const AdminOpsViews: React.FC<{
-  tab: 'weather' | 'alerts' | 'legacy';
+  tab: 'weather' | 'alerts' | 'legacy' | 'calls';
   bffUrl: string;
   token: string;
   refreshNonce: number;
@@ -28,17 +35,28 @@ export const AdminOpsViews: React.FC<{
   const [csvText, setCsvText] = useState('');
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<RecoveryMetricsDto | null>(null);
+  const [chainResult, setChainResult] = useState<VerifyChainResponseDto | null>(null);
+  const [activeReceipt, setActiveReceipt] = useState<DecisionReceiptDto | null>(null);
+  const [replacements, setReplacements] = useState<GuideReplacementDto[]>([]);
+  const [campaigns, setCampaigns] = useState<VoiceCampaignDto[]>([]);
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string>('');
+  const [scriptPreviewLang, setScriptPreviewLang] = useState<'en' | 'ml' | 'hi' | 'fr'>('en');
+  const [retryBusy, setRetryBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     setError(null);
     try {
-      const [dList, aList, alList, bList, sinkList, lStatus] = await Promise.all([
+      const [dList, aList, alList, bList, sinkList, lStatus, recData, repList, campList] = await Promise.all([
         api.listAdminWeatherDecisions(),
         api.listAdminAlerts(),
         api.listAuditLogs(),
         api.listBookings({ id: DEMO_IDS.users.adminPriya, email: 'admin@keralatours.demo', fullName: 'Priya Varma', role: 'ADMIN' }),
         api.listSinkMessages(),
         api.getLegacyStatus(),
+        api.getRecoveryMetrics().catch(() => null),
+        api.listGuideReplacements(DEMO_IDS.departures.trivandrumMissingGuide).catch(() => []),
+        api.listVoiceCampaigns().catch(() => []),
       ]);
       setDecisions(dList);
       setAlerts(aList);
@@ -46,14 +64,26 @@ export const AdminOpsViews: React.FC<{
       setBookings(bList);
       setSinkMessages(sinkList);
       setLegacyStatus(lStatus);
+      if (recData) setRecovery(recData);
+      setReplacements(repList);
+      setCampaigns(campList);
+      if (campList[0] && !campList.some((c) => c.campaignId === selectedCampaignId)) {
+        setSelectedCampaignId(campList[0].campaignId);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin operations data');
     }
-  }, [api]);
+  }, [api, selectedCampaignId]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll, refreshNonce]);
+
+  useEffect(() => {
+    return api.subscribeVoiceEvents(() => {
+      void api.listVoiceCampaigns().then(setCampaigns).catch(() => undefined);
+    });
+  }, [api]);
 
   const overrideDecision = async (decisionId: string, action: 'APPROVE_CANCEL' | 'KEEP_ACTIVE') => {
     setBusyMsg('Applying admin override...');
@@ -120,8 +150,97 @@ export const AdminOpsViews: React.FC<{
             <Button size="sm" variant="secondary" onClick={() => void evaluateMunnar('CLEAR')}>
               Check Munnar (CLEAR)
             </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                const res = await api.verifyDecisionChain(false);
+                setChainResult(res);
+              }}
+            >
+              Verify Hash Chain (F3)
+            </Button>
           </div>
         </div>
+
+        {/* F6 Smart Waitlist & Revenue Recovery Dashboard */}
+        {recovery && (
+          <section data-testid="f6-recovery-dashboard" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
+                Smart Waitlist &amp; Disruption Recovery (F6)
+              </h3>
+              <StatusChip label="SEEDED DEMO METRICS" tone="amber" />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <RecoveryStat
+                label="Retained Revenue"
+                value={`${recovery.retainedRevenuePct}%`}
+                caption={`${recovery.cancellations} weather event(s) mitigated`}
+                tone="go"
+              />
+              <RecoveryStat
+                label="Waitlist Seats Refilled"
+                value={`${recovery.seatsRefilled ?? 0}`}
+                caption={`${(recovery.waitlistEntries ?? []).length} guest(s) in queue`}
+                tone="primary"
+              />
+              <RecoveryStat
+                label="Refunds Avoided"
+                value={`₹${(recovery.refundsAvoidedInr ?? 0).toLocaleString()}`}
+                caption={`₹${(recovery.refundsIssuedInr ?? 0).toLocaleString()} refunded directly`}
+                tone="accent"
+              />
+            </div>
+          </section>
+        )}
+
+        {/* F3 Decision Hash-Chain Verification Output */}
+        {chainResult && (
+          <div
+            data-testid="f3-chain-result"
+            className={`rounded-2xl border-2 p-4 flex flex-wrap items-center justify-between gap-3 text-xs ${
+              chainResult.valid
+                ? 'bg-[var(--go-surface)] border-[var(--go)] text-[var(--go-ink-on-surface)]'
+                : 'bg-[var(--danger-surface)] border-[var(--danger-graphic)] text-[var(--danger-ink-on-surface)]'
+            }`}
+          >
+            <div>
+              <p className="font-extrabold">
+                {chainResult.valid
+                  ? `SHA-256 Hash Chain Verified (${chainResult.entriesChecked} audit entries intact)`
+                  : `Hash Chain Broken at ${chainResult.brokenAtDecisionId}`}
+              </p>
+              {chainResult.recomputedTipHash && (
+                <p className="font-mono text-[10px] mt-0.5 break-all">Tip Hash: {chainResult.recomputedTipHash}</p>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  const tampered = await api.verifyDecisionChain(true);
+                  setChainResult(tampered);
+                }}
+              >
+                Test Tamper Alert
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {activeReceipt && (
+          <DecisionReceipt
+            decisionId={activeReceipt.decisionId ?? ''}
+            agentMode={activeReceipt.agentMode ?? 'SIMULATION'}
+            action={activeReceipt.decisionAction ?? 'RECOMMENDED'}
+            hash={activeReceipt.hash}
+            prevHash={activeReceipt.prevHash}
+            chainVerified={activeReceipt.chainValid}
+            rationale={activeReceipt.rationale ?? 'Decision recorded in immutable audit chain.'}
+          />
+        )}
 
         {error && <ErrorState message={error} onRetry={() => void loadAll()} />}
         {busyMsg && (
@@ -230,6 +349,16 @@ export const AdminOpsViews: React.FC<{
                       Admin Override: <strong className="text-slate-900">{dec.admin_override_action ?? 'None'}</strong>
                     </span>
                     <div className="flex gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={async () => {
+                          const r = await api.getDecisionReceipt(dec.id);
+                          setActiveReceipt(r);
+                        }}
+                      >
+                        Receipt (F3)
+                      </Button>
                       <Button variant="outline" size="sm" onClick={() => void overrideDecision(dec.id, 'KEEP_ACTIVE')}>
                         Reject / Keep Active
                       </Button>
@@ -263,12 +392,51 @@ export const AdminOpsViews: React.FC<{
             ) : (
               <div className="space-y-3">
                 {alerts.map((a) => (
-                  <div key={a.id} data-testid="admin-alert-row" className="rounded-2xl border border-rose-200 bg-rose-50/80 p-4 space-y-1.5">
+                  <div key={a.id} data-testid="admin-alert-row" className="rounded-2xl border border-[var(--danger-graphic)]/40 bg-[var(--danger-surface)] p-4 space-y-1.5">
                     <div className="flex justify-between items-center">
                       <StatusChip label={a.alert_type} tone="rose" />
-                      <span className="text-xs font-mono text-rose-800">{new Date(a.created_at).toLocaleTimeString()}</span>
+                      <span className="text-xs font-mono text-[var(--danger-ink-on-surface)]">{new Date(a.created_at).toLocaleTimeString()}</span>
                     </div>
-                    <p className="text-sm font-semibold text-slate-900">{a.message}</p>
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">{a.message}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* F7 Guide No-Show Recovery Recommendations */}
+            {replacements.length > 0 && (
+              <div data-testid="f7-guide-replacements" className="pt-3 border-t border-[var(--border-soft)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--primary)]">
+                    Replacement Guide Recommendations (F7)
+                  </h3>
+                  <StatusChip label="Admin Approval Required" tone="amber" />
+                </div>
+                {replacements.map((rep) => (
+                  <div
+                    key={rep.recommendationId}
+                    className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-bold text-[var(--text-primary)]">
+                        {rep.guideName} ({rep.matchScore}% match · {rep.languages.join('/').toUpperCase()})
+                      </p>
+                      <p className="text-[var(--text-muted)] mt-0.5">{rep.reason}</p>
+                    </div>
+                    {rep.status === 'APPROVED' ? (
+                      <StatusChip label="APPROVED" tone="emerald" />
+                    ) : (
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          await api.approveGuideReplacement(rep.departureId, rep.recommendationId);
+                          await loadAll();
+                          onDataChanged();
+                        }}
+                      >
+                        Approve Replacement
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -344,6 +512,175 @@ export const AdminOpsViews: React.FC<{
             )}
           </section>
         </div>
+      </div>
+    );
+  }
+
+  if (tab === 'calls') {
+    const activeCamp = campaigns.find((c) => c.campaignId === selectedCampaignId) ?? campaigns[0] ?? null;
+    const answeredPct = activeCamp && activeCamp.totalTargeted > 0
+      ? Math.round((activeCamp.answeredCount / activeCamp.totalTargeted) * 100)
+      : 0;
+    const doneCalls = activeCamp
+      ? activeCamp.calls.filter((c) => !['QUEUED', 'RINGING'].includes(c.status)).length
+      : 0;
+    const progressPct = activeCamp && activeCamp.totalTargeted > 0
+      ? Math.round((doneCalls / activeCamp.totalTargeted) * 100)
+      : 0;
+
+    const statusTone = (status: string): 'emerald' | 'amber' | 'rose' | 'sky' | 'slate' => {
+      if (status === 'ANSWERED') return 'emerald';
+      if (status === 'RINGING' || status === 'QUEUED') return 'sky';
+      if (status === 'NO_ANSWER' || status === 'BUSY' || status === 'FAILED') return 'rose';
+      return 'amber';
+    };
+
+    return (
+      <div data-testid="f11-admin-calls-view" className="space-y-6">
+        <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--watch-surface)] text-[var(--primary)] flex items-center justify-center">
+              <Icon name="bell" className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--lagoon-text)]">
+                Arrival Voice Campaigns (F11)
+              </p>
+              <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
+                Automated Arrival Call Blast Console
+              </h2>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <SimulationBadge
+              mode={activeCamp?.mode === 'LIVE' ? 'GEMINI' : 'SIMULATION'}
+              label={activeCamp?.mode === 'LIVE' ? 'LIVE VOICE PROVIDER' : 'MOCK · SIMULATION'}
+            />
+            {activeCamp && activeCamp.failedCount > 0 && (
+              <Button
+                size="sm"
+                loading={retryBusy}
+                onClick={async () => {
+                  setRetryBusy(true);
+                  try {
+                    await api.retryFailedVoiceCalls(activeCamp.campaignId);
+                    await loadAll();
+                    onDataChanged();
+                  } finally {
+                    setRetryBusy(false);
+                  }
+                }}
+              >
+                Retry failed ({activeCamp.failedCount})
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {!activeCamp ? (
+          <EmptyState
+            title="No arrival voice campaigns triggered yet"
+            subtitle="Open the Demo Control Panel and click Trigger Arrival Calls or Start Boat Sail (auto-fires <=5 min ETA)."
+          />
+        ) : (
+          <>
+            {campaigns.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {campaigns.map((c) => (
+                  <Button
+                    key={c.campaignId}
+                    size="sm"
+                    variant={c.campaignId === activeCamp.campaignId ? 'primary' : 'outline'}
+                    onClick={() => setSelectedCampaignId(c.campaignId)}
+                  >
+                    {c.tourTitle} · {c.stopName}
+                  </Button>
+                ))}
+              </div>
+            )}
+
+            {/* Summary KPI tiles + progress */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <RecoveryStat label="Total Targeted" value={`${activeCamp.totalTargeted}`} caption={activeCamp.stopName} tone="primary" />
+              <RecoveryStat label="Answered Rate" value={`${answeredPct}%`} caption={`${activeCamp.answeredCount} answered`} tone="go" />
+              <RecoveryStat label="1: Coming" value={`${activeCamp.comingCount}`} caption="Confirmed walking" tone="go" />
+              <RecoveryStat label="2: Need Time" value={`${activeCamp.needMoreTimeCount}`} caption="Notified guide" tone="accent" />
+              <RecoveryStat label="Failed / Retries" value={`${activeCamp.failedCount}`} caption="Auto SMS/Push fallback" tone="primary" />
+            </div>
+
+            <div className="rounded-2xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-4 space-y-2">
+              <div className="flex justify-between text-xs font-bold text-[var(--text-primary)]">
+                <span>Campaign Dispatch Progress ({doneCalls}/{activeCamp.totalTargeted} resolved)</span>
+                <span>{progressPct}%</span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-[var(--bg-surface-warm)] overflow-hidden">
+                <div className="h-full rounded-full bg-[var(--primary)] ke-ease" style={{ width: `${progressPct}%` }} />
+              </div>
+            </div>
+
+            {/* Multilingual Pre-Approved Voice Template Preview */}
+            <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
+                    Localized Pre-Approved TTS Voice Script
+                  </h3>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Variable-interpolated templates only (no free-form LLM voice output; quiet hours &amp; consent enforced).
+                  </p>
+                </div>
+                <div className="flex gap-1.5">
+                  {(['en', 'ml', 'hi', 'fr'] as const).map((lng) => (
+                    <Button
+                      key={lng}
+                      size="sm"
+                      variant={scriptPreviewLang === lng ? 'primary' : 'outline'}
+                      onClick={() => setScriptPreviewLang(lng)}
+                    >
+                      {lng.toUpperCase()}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <p className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3.5 text-xs text-[var(--text-primary)]">
+                {activeCamp.scriptTemplates[scriptPreviewLang]}
+              </p>
+            </section>
+
+            {/* Live Call Campaign Table (masked phones only) */}
+            <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-sm overflow-x-auto">
+              <table data-testid="f11-campaign-table" className="w-full text-left text-xs min-w-[700px]">
+                <thead>
+                  <tr className="border-b border-[var(--border-soft)] text-[var(--text-muted)]">
+                    <th className="py-2.5 pr-3 font-bold">Guest</th>
+                    <th className="py-2.5 pr-3 font-bold">Masked Number</th>
+                    <th className="py-2.5 pr-3 font-bold">Lang</th>
+                    <th className="py-2.5 pr-3 font-bold">Status</th>
+                    <th className="py-2.5 pr-3 font-bold">Attempts</th>
+                    <th className="py-2.5 pr-3 font-bold">DTMF Response</th>
+                    <th className="py-2.5 font-bold">Fallback Channel</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-soft)]">
+                  {activeCamp.calls.map((row) => (
+                    <tr key={row.callId}>
+                      <td className="py-3 pr-3 font-semibold text-[var(--text-primary)]">{row.guestName}</td>
+                      <td className="py-3 pr-3 font-mono text-[var(--text-muted)]">{row.maskedPhone}</td>
+                      <td className="py-3 pr-3 uppercase font-bold text-[var(--text-primary)]">{row.language}</td>
+                      <td className="py-3 pr-3">
+                        <StatusChip label={row.status} tone={statusTone(row.status)} pulse={row.status === 'RINGING'} />
+                      </td>
+                      <td className="py-3 pr-3 font-mono text-[var(--text-primary)]">{row.attempts}</td>
+                      <td className="py-3 pr-3 font-bold text-[var(--text-primary)]">{row.response}</td>
+                      <td className="py-3 font-mono text-[var(--text-muted)]">{row.fallbackChannel}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </>
+        )}
       </div>
     );
   }

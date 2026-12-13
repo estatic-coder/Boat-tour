@@ -1,18 +1,23 @@
 import React, { Component, Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { DEMO_CREDENTIALS, DEMO_IDS, type BookingResponse, type DemoScenario, type Role } from '@excursions/shared-types';
+import { DEMO_CREDENTIALS, DEMO_IDS, type BookingResponse, type DemoScenario, type LanguageCode, type Role } from '@excursions/shared-types';
 import {
   Button,
   Icon,
+  IncomingCallModal,
   Modal,
+  PhoneConsentField,
   QRTicket,
   SimulationBadge,
   StatusChip,
   ToastStack,
+  type IncomingCallPreviewDto,
+  type PickupShareStatusDto,
   type ToastItem,
   createApiClient,
   getApiMode,
   useAppEvent,
+  validateE164Phone,
 } from '@excursions/ui-kit';
 import { AdminOpsViews } from './AdminOpsViews';
 
@@ -79,6 +84,73 @@ const PickupRouteWrapper: React.FC<{
   return <LivePickupMfe bffUrl={bffUrl} departureId={departureId ?? defaultDepId} refreshNonce={refreshNonce} />;
 };
 
+const SharePickupRoute: React.FC<{ bffUrl: string }> = ({ bffUrl }) => {
+  const { token: shareToken } = useParams();
+  const navigate = useNavigate();
+  const api = useMemo(() => createApiClient(bffUrl), [bffUrl]);
+  const [status, setStatus] = useState<PickupShareStatusDto | null>(null);
+  const [expiredMsg, setExpiredMsg] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!shareToken) return;
+    setLoading(true);
+    setExpiredMsg(null);
+    void api
+      .getSharePickupStatus(shareToken)
+      .then(setStatus)
+      .catch((err) => setExpiredMsg(err instanceof Error ? err.message : 'Share link expired or invalid.'))
+      .finally(() => setLoading(false));
+  }, [api, shareToken]);
+
+  if (loading) {
+    return <div className="p-8 text-center text-sm text-[var(--text-muted)]">Loading shared pickup status...</div>;
+  }
+  if (expiredMsg || !status) {
+    return (
+      <div
+        data-testid="share-expired-card"
+        className="max-w-lg mx-auto rounded-3xl border-2 border-[var(--danger-graphic)] bg-[var(--danger-surface)] p-8 text-center space-y-3"
+      >
+        <StatusChip label="SHARE LINK EXPIRED" tone="rose" />
+        <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Live Pickup Share Link Expired</h2>
+        <p className="text-sm text-[var(--danger-ink-on-surface)]">
+          {expiredMsg ?? 'This temporary pickup link has expired or could not be found.'}
+        </p>
+        <Button size="sm" variant="outline" onClick={() => navigate('/tours')}>
+          Explore Tours
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div
+      data-testid="share-valid-card"
+      className="max-w-xl mx-auto rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <StatusChip label="READ-ONLY SHARED PICKUP · ZERO PII" tone="sky" />
+        <StatusChip
+          label={status.guideStatus}
+          tone={status.guideStatus === 'ARRIVED' ? 'emerald' : status.guideStatus === 'EN_ROUTE' ? 'amber' : 'slate'}
+        />
+      </div>
+      <h2 className="font-display text-2xl font-bold text-[var(--text-primary)]">{status.tourTitle}</h2>
+      <p className="text-sm font-semibold text-[var(--lagoon-text)]">{status.statusLabel}</p>
+      <div className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-4 text-xs space-y-1.5">
+        <p className="font-bold text-[var(--text-primary)]">Pickup Jetty: {status.pickupPoint.name}</p>
+        <p className="font-mono text-[var(--text-muted)]">
+          {status.pickupPoint.lat.toFixed(4)}, {status.pickupPoint.lng.toFixed(4)}
+        </p>
+        <p className="text-[var(--text-muted)]">
+          Scheduled start: {new Date(status.startsAt).toLocaleString()} · Link expires{' '}
+          {new Date(status.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+        </p>
+      </div>
+    </div>
+  );
+};
+
 export const App: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -99,12 +171,20 @@ export const App: React.FC = () => {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [demoResults, setDemoResults] = useState<Record<string, string>>({});
   const [storyStep, setStoryStep] = useState(0);
+  const [sailSpeed, setSailSpeed] = useState<1 | 5 | 10>(10);
+  const [incomingCall, setIncomingCall] = useState<IncomingCallPreviewDto | null>(null);
+  const [callRespondBusy, setCallRespondBusy] = useState(false);
+  const [voiceCountry, setVoiceCountry] = useState('+91');
+  const [voicePhone, setVoicePhone] = useState('9876541234');
+  const [voiceLang, setVoiceLang] = useState<LanguageCode>('en');
+  const [voiceConsent, setVoiceConsent] = useState(false);
+  const [voiceSaveMsg, setVoiceSaveMsg] = useState<string | null>(null);
   const [installPromptEvent, setInstallPromptEvent] = useState<any>(null);
   const [installDismissed, setInstallDismissed] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
     typeof window !== 'undefined' && localStorage.getItem('ke_theme') === 'dark' ? 'dark' : 'light',
   );
-  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [isOnline, setIsOnline] = useState(true);
 
   const api = useMemo(() => createApiClient(bffUrl, token), [bffUrl, token]);
 
@@ -137,6 +217,31 @@ export const App: React.FC = () => {
     if (!token) return;
     void api.listNotifications().then(setNotifications).catch(() => undefined);
   }, [api, token, refreshNonce]);
+
+  useEffect(() => {
+    if (!token || !user) {
+      setIncomingCall(null);
+      return;
+    }
+    const syncVoice = () => {
+      void api.getVoicePreferences(user.id).then((pref) => {
+        setVoiceConsent(pref.voiceCallConsent);
+        setVoiceLang(pref.preferredLanguage);
+        if (pref.phoneE164 && pref.phoneE164.startsWith('+91')) {
+          setVoiceCountry('+91');
+          setVoicePhone(pref.phoneE164.slice(3));
+        }
+      }).catch(() => undefined);
+      if (user.role === 'TOURIST') {
+        void api.getIncomingCallPreview().then(setIncomingCall).catch(() => undefined);
+      } else {
+        setIncomingCall(null);
+      }
+      void api.listNotifications().then(setNotifications).catch(() => undefined);
+    };
+    syncVoice();
+    return api.subscribeVoiceEvents(syncVoice);
+  }, [api, token, user, refreshNonce]);
 
   const pushToast = (t: Omit<ToastItem, 'id'>) => {
     const id = crypto.randomUUID();
@@ -196,7 +301,8 @@ export const App: React.FC = () => {
 
   const STORY_STEPS = [
     { label: 'Reset Demo Scenario', run: () => api.triggerDemo('RESET_DEMO', DEMO_IDS.departures.alleppeyMorning), route: '/tours' },
-    { label: 'Start Live Bus GPS', run: () => api.triggerDemo('START_PICKUP_BUS', DEMO_IDS.departures.alleppeyMorning), route: '/pickup' },
+    { label: 'Start Boat Sail (10x)', run: () => api.startSail(DEMO_IDS.departures.alleppeyMorning, 10), route: '/pickup' },
+    { label: 'Trigger Arrival Calls', run: () => api.triggerArrivalCalls(DEMO_IDS.departures.alleppeyMorning, 'stop-3'), route: '/admin/calls' },
     { label: 'Confirm Shuttle Arrived', run: () => api.triggerDemo('MARK_PICKUP_ARRIVED', DEMO_IDS.departures.alleppeyMorning), route: '/pickup' },
     { label: 'Inject Monsoon RAIN', run: () => api.evaluateWeather(DEMO_IDS.departures.alleppeyMorning, 'RAIN'), route: '/admin/weather' },
     { label: 'Trigger +25m Missing Guide', run: () => api.triggerDemo('ADVANCE_CLOCK_MISSING_GUIDE', DEMO_IDS.departures.alleppeyMorning), route: '/admin/alerts' },
@@ -308,6 +414,9 @@ export const App: React.FC = () => {
                   <button type="button" onClick={() => navigate('/admin/alerts')} className={navBtn(isRoute('/admin/alerts'), true)}>
                     Alerts
                   </button>
+                  <button type="button" onClick={() => navigate('/admin/calls')} className={navBtn(isRoute('/admin/calls'), true)}>
+                    Calls
+                  </button>
                   <button type="button" onClick={() => navigate('/admin/legacy')} className={navBtn(isRoute('/admin/legacy'), true)}>
                     Legacy CSV
                   </button>
@@ -407,6 +516,7 @@ export const App: React.FC = () => {
                       setPickupDepId(depId);
                       navigate(`/pickup/${depId}`);
                     }}
+                    onOpenShare={(tok: string) => navigate(`/share/${tok}`)}
                     onRequireLogin={() => setLoginModal(true)}
                   />
                 </Suspense>
@@ -465,6 +575,57 @@ export const App: React.FC = () => {
                     Active Session: {user ? `${user.fullName} (${user.email}, role=${user.role})` : 'Guest (not signed in)'}
                   </p>
                 </div>
+
+                {user && (
+                  <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-3">
+                    <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                      Arrival Voice Alert Preferences (F11)
+                    </h3>
+                    <PhoneConsentField
+                      countryCode={voiceCountry}
+                      nationalPhone={voicePhone}
+                      preferredLanguage={voiceLang}
+                      voiceConsent={voiceConsent}
+                      onChangeCountryCode={setVoiceCountry}
+                      onChangeNationalPhone={setVoicePhone}
+                      onChangeLanguage={setVoiceLang}
+                      onChangeConsent={setVoiceConsent}
+                    />
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          const check = validateE164Phone(voiceCountry, voicePhone);
+                          if (!check.valid) {
+                            setVoiceSaveMsg(check.error ?? 'Invalid E.164 phone number');
+                            return;
+                          }
+                          const updated = await api.updateVoicePreferences(
+                            {
+                              phoneE164: check.e164,
+                              preferredLanguage: voiceLang,
+                              voiceCallConsent: Boolean(voiceConsent && check.e164),
+                            },
+                            user.id,
+                          );
+                          setVoiceConsent(updated.voiceCallConsent);
+                          setVoiceSaveMsg(
+                            updated.voiceCallConsent
+                              ? `Saved! Voice alerts enabled for ${updated.maskedPhone} (${updated.preferredLanguage.toUpperCase()}).`
+                              : 'Saved! Automated voice calls turned off.',
+                          );
+                        }}
+                      >
+                        Save Voice Alert Settings
+                      </Button>
+                      {voiceSaveMsg && (
+                        <span data-testid="f11-account-voice-saved" className="text-xs font-bold text-[var(--go-ink-on-surface)]">
+                          {voiceSaveMsg}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
                 <div className="space-y-3">
                   <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Offline-Cached QR Passes</h3>
                   {offlineBookings.filter((b) => b.ticket && b.status === 'CONFIRMED').length === 0 ? (
@@ -519,6 +680,20 @@ export const App: React.FC = () => {
             }
           />
           <Route
+            path="/admin/calls"
+            element={
+              <RoleRouteGuard allowed={['ADMIN']} userRole={user?.role ?? null} onRequireLogin={() => setLoginModal(true)}>
+                <AdminOpsViews
+                  tab="calls"
+                  bffUrl={bffUrl}
+                  token={token!}
+                  refreshNonce={refreshNonce}
+                  onDataChanged={() => setRefreshNonce((n) => n + 1)}
+                />
+              </RoleRouteGuard>
+            }
+          />
+          <Route
             path="/admin/legacy"
             element={
               <RoleRouteGuard allowed={['ADMIN']} userRole={user?.role ?? null} onRequireLogin={() => setLoginModal(true)}>
@@ -532,6 +707,7 @@ export const App: React.FC = () => {
               </RoleRouteGuard>
             }
           />
+          <Route path="/share/:token" element={<SharePickupRoute bffUrl={bffUrl} />} />
           <Route path="*" element={<Navigate to="/tours" replace />} />
         </Routes>
       </main>
@@ -634,6 +810,32 @@ export const App: React.FC = () => {
                 <button type="button" onClick={() => triggerScenario('GPS', 'START_PICKUP_BUS')} className="px-2.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-600">
                   Start GPS {demoResults.GPS ? `(${demoResults.GPS})` : ''}
                 </button>
+                <div className="inline-flex items-center gap-1 rounded-xl bg-teal-900/80 border border-teal-600 px-1.5 py-1">
+                  <button
+                    type="button"
+                    onClick={() => void runDemoAction('Sail', () => api.startSail(DEMO_IDS.departures.alleppeyMorning, sailSpeed))}
+                    className="px-2 py-0.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white"
+                  >
+                    Start boat sail {demoResults.Sail ? `(${demoResults.Sail})` : ''}
+                  </button>
+                  <select
+                    aria-label="Boat sail speed"
+                    value={sailSpeed}
+                    onChange={(e) => setSailSpeed(Number(e.target.value) as 1 | 5 | 10)}
+                    className="bg-slate-900 text-amber-300 rounded px-1 py-0.5 text-[10px]"
+                  >
+                    <option value={1}>1x</option>
+                    <option value={5}>5x</option>
+                    <option value={10}>10x</option>
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void runDemoAction('ArrivalCalls', () => api.triggerArrivalCalls(DEMO_IDS.departures.alleppeyMorning, 'stop-3'))}
+                  className="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white"
+                >
+                  Trigger arrival calls {demoResults.ArrivalCalls ? `(${demoResults.ArrivalCalls})` : ''}
+                </button>
                 <button type="button" onClick={() => triggerScenario('Arrived', 'MARK_PICKUP_ARRIVED')} className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600">
                   Mark Arrived {demoResults.Arrived ? `(${demoResults.Arrived})` : ''}
                 </button>
@@ -675,6 +877,47 @@ export const App: React.FC = () => {
             </div>
           )}
         </aside>
+      )}
+
+      {/* In-App Arrival Voice Call Preview Modal (F11 SIMULATION / LIVE) */}
+      {incomingCall && (
+        <IncomingCallModal
+          open={Boolean(incomingCall)}
+          mode={incomingCall.mode}
+          tourTitle={incomingCall.tourTitle}
+          stopName={incomingCall.stopName}
+          etaMinutes={incomingCall.etaMinutes}
+          maskedPhone={incomingCall.maskedPhone}
+          language={incomingCall.language}
+          transcript={incomingCall.transcript}
+          busy={callRespondBusy}
+          onRespond={async (choice) => {
+            setCallRespondBusy(true);
+            try {
+              await api.respondToVoiceCall(incomingCall.callId, choice);
+              setIncomingCall(null);
+              pushToast({
+                title: choice === 'COMING' ? 'Confirmed Coming' : 'Extra Time Requested',
+                body:
+                  choice === 'COMING'
+                    ? 'Keypad 1 recorded — guide expects you at the jetty.'
+                    : 'Keypad 2 recorded — guide & admin notified you need a bit more time.',
+                tone: 'success',
+              });
+            } finally {
+              setCallRespondBusy(false);
+            }
+          }}
+          onDismiss={async () => {
+            await api.dismissIncomingCall();
+            setIncomingCall(null);
+            pushToast({
+              title: 'Missed Arrival Call Logged',
+              body: 'Check Notifications for the automated arrival script transcript.',
+              tone: 'info',
+            });
+          }}
+        />
       )}
 
       {/* Demo Sign-In Modal */}

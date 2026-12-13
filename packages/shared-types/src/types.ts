@@ -35,7 +35,13 @@ export type DomainEventType =
   | 'pickup.location.updated'
   | 'ticket.checked_in'
   | 'alert.missing_guide'
-  | 'weather.decision.recorded';
+  | 'weather.decision.recorded'
+  | 'departure.health.changed'
+  | 'waitlist.offer.created'
+  | 'waitlist.offer.accepted'
+  | 'guide.replacement.recommended'
+  | 'guide.replacement.approved'
+  | 'checkin.synced';
 
 export interface EventEnvelope<T = Record<string, unknown>> {
   eventId: string;

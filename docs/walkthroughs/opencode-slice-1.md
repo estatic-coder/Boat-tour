@@ -364,6 +364,52 @@ Still NOT VERIFIED: F1–F9 feature implementations (backend/frontend lanes;
 contracts tagged + seeded data ready for them), human-narrated video,
 consumer-lag exporter, credential alignment.
 
+## Addendum 11 — F2 Weather Guard + F9 share links built (2026-12-12)
+
+Owner-directed continuation (additive backend + BFF passthrough):
+
+- **F2**: `POST|PUT /bookings/{id}/weather-guard` (catalog upsert on
+  `weather_guard_preferences`; owner/admin enforced in service; preferred
+  departure validated). Live: POST REFUND → PUT RESCHEDULE shapes correct;
+  non-owner tourist → **403**.
+- **F9**: `POST /bookings/{id}/share-link` (24-byte token, SHA-256 stored,
+  expiry clamped 5–1440m) + public `GET /share/{token}` (zero-PII status;
+  tracking snapshot best-effort for ETA/guideStatus). Live: public 200 with
+  exactly the contract keys (asserted no email/userId/guestName/phone);
+  backdated expiry → **410** envelope `{error:{code:SHARE_LINK_EXPIRED}}`
+  (BFF wraps upstream GoneException); unknown token → 404.
+- Frontend lane independently shipped F2/F9 UI verified in mock mode
+  (task-list ticks); real-mode backend now backs the same endpoints.
+- Compose: catalog env gains `TRACKING_OPS_URL` + `SHARE_BASE_URL`
+  (`.env.example` documented). Tests: token hashing, guard ownership,
+  share-hash storage (suite 36/36), typechecks clean.
+
+Still NOT VERIFIED: F5/F6/F7/F8 feature builds, human-narrated video,
+consumer-lag exporter, credential alignment.
+
+## Addendum 10 — F1/F3 features built (P0s) (2026-12-12)
+
+Owner-directed continuation into backend+BFF for P0 features (additive):
+
+- **F1 health** (`GET /departures/{id}/health`, public): deterministic score
+  via existing risk engine; latest decision <6h preferred so demo rain
+  injection drives AT_RISK, else live/fixture forecast at departure time;
+  factors mirror engine increments; 48h outlook sampled 0/+12/+24/+48h.
+  Live: GO/10/LIVE with 4 outlook points on Alleppey morning.
+- **F3 receipts** (`GET /decisions/{id}/receipt`, `GET /decisions/verify-chain`):
+  canonical-row recomputation + linkage check; admin or booking-owner
+  access; decisionAction derived (RECOMMENDED/EXECUTED/OVERRIDDEN).
+  Live: verify-chain valid (5 seeded entries, tip matches Python);
+  receipt for `…8905` chainValid=true EXECUTED. Unit tests: level
+  thresholds, receipt valid/tampered, chain broken-link detection.
+- **Guard-decorator leak caught+fixed**: BFF insert initially inherited
+  `guide/departures` guards (health wrongly 401, guide route unguarded);
+  restructured + verified (public 200 / guide 401 / tourist verify 403 /
+  admin valid). Caught only because live auth probes were run.
+
+Still NOT VERIFIED: F2/F5/F6/F7/F8/F9 feature builds, human narration,
+consumer-lag exporter, credential alignment.
+
 ## Addendum 4 — Metrics endpoint, verify-live profiles, v1.1 proposal (2026-12-12)
 
 - **legacy-sync `/internal/metrics`** (owned service): DB-derived Prometheus
@@ -385,3 +431,37 @@ consumer-lag exporter, credential alignment.
 Still NOT VERIFIED: GitHub Actions execution (first push), human-narrated
 video, booking-domain Grafana panels (other services' emitters), CR-002
 approval, credential alignment, remote push (none configured).
+
+## Addendum 12 — F6/F7/F5 built (real mode) (2026-12-13)
+
+Owner-directed continuation (additive backend + BFF; frontend lane had
+already shipped mock-mode UI for F5/F6/F7, annotated in task-list):
+
+- **F6** (catalog): join (sold-out/insufficient-seats guard, position,
+  idempotent rejoin), leave, offers list (lazy expiry + requeue),
+  accept (creates booking via normal flow; idempotent), decline,
+  `offerNextSeats` on refund/rebook seat-restore, recovery metrics
+  (retained % = avoided/(avoided+issued), seeded demo numbers labelled).
+  **Behavior change flagged**: refunds/rebooks now restore freed seats
+  (DB capped at capacity + Redis INCRBY) — previously leaked. Live flow:
+  liam refund on sold-out `…4407` → offer created (outbox) → Ananya accept
+  → ACCEPTED + booking; metrics `{retained 50%, refilled 2, avoided ₹3700,
+  issued ₹3700}`.
+- **F7**: ranked candidates (language 50 + experience 30 + availability 20,
+  overlap-excluded), persisted on first list, admin approve reassigns guide
+  + emits approved (already-arrived → 409). Live: seeded Meera (ml/en, 92)
+  approved for `…4404`; outbox approved ×1 (recommended ×0 this run —
+  seeded rows path emits nothing, by design).
+- **F5**: weather-ai concierge — OpenRouter GEMINI when key configured
+  (any failure → labelled SIMULATION parser fallback), deterministic
+  filter extraction, read-only `search_tours` (catalog) +
+  `get_health_score` tools, price enforced in-memory, tomorrow-date
+  in-memory departure filter. Live: SIMULATION, filters
+  `{BOAT,en,≤2000}`, 1 tour, both tool calls, health GO output.
+  (Fixed live bug: price was passed as catalog text query `q` → 0 tours.)
+- Tests: +3 catalog (scoring/join/approve), +1 weather (concierge
+  simulation path); suite 47/47 at last full run. Contracts: canonical
+  schema + shared-types union extended additively with the 6 v2 event types.
+
+Still NOT VERIFIED: F8 Ed25519 offline sync (next; key custody + issuance
+switch), human-narrated video, consumer-lag exporter, credential alignment.

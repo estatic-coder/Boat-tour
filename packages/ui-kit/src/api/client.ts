@@ -10,9 +10,31 @@ import type {
   WeatherEvaluationResponse,
 } from '@excursions/shared-types';
 import { mockBackend } from './mock-server.js';
+import type {
+  CallResponse,
+  GuideAlertsSummaryDto,
+  IncomingCallPreviewDto,
+  VoiceCampaignDto,
+  VoicePreferencesDto,
+} from './v2-1-types.js';
 
 export type ApiMode = 'mock' | 'real';
 export type OpenApiSchemas = components['schemas'];
+export type DepartureHealthDto = OpenApiSchemas['DepartureHealth'];
+export type WeatherGuardPreferenceDto = OpenApiSchemas['WeatherGuardPreference'];
+export type DecisionReceiptDto = OpenApiSchemas['DecisionReceipt'];
+export type VerifyChainResponseDto = OpenApiSchemas['VerifyChainResponse'];
+export type ConciergeQueryResponseDto = OpenApiSchemas['ConciergeQueryResponse'];
+export type WaitlistEntryDto = OpenApiSchemas['WaitlistEntry'];
+export type WaitlistOfferDto = OpenApiSchemas['WaitlistOffer'];
+export type RecoveryMetricsDto = OpenApiSchemas['RecoveryMetrics'];
+export type GuideReplacementDto = OpenApiSchemas['GuideReplacement'];
+export type OfflineBundleDto = OpenApiSchemas['OfflineBundle'];
+export type PublicKeyResponseDto = OpenApiSchemas['PublicKeyResponse'];
+export type CheckinSyncRequestDto = OpenApiSchemas['CheckinSyncRequest'];
+export type CheckinSyncResponseDto = OpenApiSchemas['CheckinSyncResponse'];
+export type ShareLinkDto = OpenApiSchemas['ShareLink'];
+export type PickupShareStatusDto = OpenApiSchemas['PickupShareStatus'];
 
 export function getApiMode(): ApiMode {
   const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
@@ -106,7 +128,15 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
     },
 
     async createBooking(
-      body: { departureId: string; seats: number; paymentMethod: 'MOCK_UPI' | 'MOCK_CARD'; simulatePaymentFailure?: boolean },
+      body: {
+        departureId: string;
+        seats: number;
+        paymentMethod: 'MOCK_UPI' | 'MOCK_CARD';
+        simulatePaymentFailure?: boolean;
+        phoneE164?: string | null;
+        preferredLanguage?: 'en' | 'ml' | 'hi' | 'fr';
+        voiceCallConsent?: boolean;
+      },
       idempotencyKey: string,
       user?: { id: string; email: string; fullName: string; role: Role },
     ) {
@@ -279,6 +309,252 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHeaders },
         body: JSON.stringify({ scenario, departureId }),
+      });
+    },
+
+    // ===== V2 Stage 0b Endpoints (F1-F3, F5-F9) =====
+    async getDepartureHealth(departureId: string): Promise<DepartureHealthDto> {
+      if (mode === 'mock') return mockBackend.getDepartureHealth(departureId) as unknown as DepartureHealthDto;
+      return realFetch<DepartureHealthDto>(`${base}/departures/${departureId}/health`);
+    },
+
+    async setWeatherGuard(
+      bookingId: string,
+      fallback: 'RESCHEDULE' | 'REFUND',
+      preferredDepartureId?: string,
+      userId?: string,
+    ): Promise<WeatherGuardPreferenceDto> {
+      if (mode === 'mock') {
+        return mockBackend.setWeatherGuard(bookingId, userId ?? '11111111-1111-4111-8111-111111111101', fallback, preferredDepartureId);
+      }
+      return realFetch<WeatherGuardPreferenceDto>(`${base}/bookings/${bookingId}/weather-guard`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ fallback, preferredDepartureId }),
+      });
+    },
+
+    getWeatherGuardMockPref(bookingId: string) {
+      if (mode === 'mock') return mockBackend.getWeatherGuard(bookingId);
+      return null;
+    },
+
+    async getDecisionReceipt(decisionId: string): Promise<DecisionReceiptDto> {
+      if (mode === 'mock') return mockBackend.getDecisionReceipt(decisionId) as unknown as DecisionReceiptDto;
+      return realFetch<DecisionReceiptDto>(`${base}/decisions/${decisionId}/receipt`, { headers: authHeaders });
+    },
+
+    async verifyDecisionChain(simulateTamper = false): Promise<VerifyChainResponseDto> {
+      if (mode === 'mock') return mockBackend.verifyDecisionChain(simulateTamper) as VerifyChainResponseDto;
+      return realFetch<VerifyChainResponseDto>(`${base}/decisions/verify-chain`, { headers: authHeaders });
+    },
+
+    async queryConcierge(query: string, language?: string): Promise<ConciergeQueryResponseDto> {
+      if (mode === 'mock') return mockBackend.queryConcierge(query, language) as unknown as ConciergeQueryResponseDto;
+      return realFetch<ConciergeQueryResponseDto>(`${base}/concierge/query`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ query, language }),
+      });
+    },
+
+    async joinWaitlist(departureId: string, seats = 1, userId?: string): Promise<WaitlistEntryDto> {
+      if (mode === 'mock') return mockBackend.joinWaitlist(userId ?? '11111111-1111-4111-8111-111111111101', departureId, seats) as WaitlistEntryDto;
+      return realFetch<WaitlistEntryDto>(`${base}/waitlist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ departureId, seats }),
+      });
+    },
+
+    async listWaitlistOffers(): Promise<WaitlistOfferDto[]> {
+      if (mode === 'mock') return mockBackend.listWaitlistOffers() as unknown as WaitlistOfferDto[];
+      return realFetch<WaitlistOfferDto[]>(`${base}/waitlist/offers`, { headers: authHeaders });
+    },
+
+    async acceptWaitlistOffer(offerId: string, idempotencyKey: string): Promise<WaitlistOfferDto> {
+      if (mode === 'mock') return mockBackend.acceptWaitlistOffer(offerId) as WaitlistOfferDto;
+      return realFetch<WaitlistOfferDto>(`${base}/waitlist/offers/${offerId}/accept`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey, ...authHeaders },
+      });
+    },
+
+    async declineWaitlistOffer(offerId: string): Promise<WaitlistOfferDto> {
+      if (mode === 'mock') return mockBackend.declineWaitlistOffer(offerId) as WaitlistOfferDto;
+      return realFetch<WaitlistOfferDto>(`${base}/waitlist/offers/${offerId}/decline`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+    },
+
+    async getRecoveryMetrics(): Promise<RecoveryMetricsDto> {
+      if (mode === 'mock') return mockBackend.getRecoveryMetrics() as unknown as RecoveryMetricsDto;
+      return realFetch<RecoveryMetricsDto>(`${base}/admin/recovery-metrics`, { headers: authHeaders });
+    },
+
+    async listGuideReplacements(departureId: string): Promise<GuideReplacementDto[]> {
+      if (mode === 'mock') return mockBackend.listGuideReplacements(departureId) as unknown as GuideReplacementDto[];
+      return realFetch<GuideReplacementDto[]>(`${base}/admin/departures/${departureId}/guide-replacements`, { headers: authHeaders });
+    },
+
+    async approveGuideReplacement(departureId: string, recommendationId: string): Promise<GuideReplacementDto> {
+      if (mode === 'mock') return mockBackend.approveGuideReplacement(departureId, recommendationId) as GuideReplacementDto;
+      return realFetch<GuideReplacementDto>(
+        `${base}/admin/departures/${departureId}/guide-replacements/${recommendationId}/approve`,
+        { method: 'POST', headers: authHeaders },
+      );
+    },
+
+    async getGuideOfflineBundle(): Promise<OfflineBundleDto> {
+      if (mode === 'mock') return mockBackend.getGuideOfflineBundle() as unknown as OfflineBundleDto;
+      return realFetch<OfflineBundleDto>(`${base}/guide/offline-bundle`, { headers: authHeaders });
+    },
+
+    async getTicketPublicKey(): Promise<PublicKeyResponseDto> {
+      if (mode === 'mock') return mockBackend.getPublicKey() as PublicKeyResponseDto;
+      return realFetch<PublicKeyResponseDto>(`${base}/tickets/public-key`, { headers: authHeaders });
+    },
+
+    async syncOfflineCheckins(
+      req: {
+        deviceId: string;
+        entries: Array<{
+          ticketId: string;
+          departureId: string;
+          checkedInAt: string;
+          kid: string;
+          signature: string;
+          qrPayload?: string;
+        }>;
+      },
+    ): Promise<CheckinSyncResponseDto> {
+      if (mode === 'mock') return mockBackend.syncOfflineCheckins(req) as unknown as CheckinSyncResponseDto;
+      const payload: CheckinSyncRequestDto = {
+        deviceId: req.deviceId,
+        entries: req.entries.map(({ ticketId, departureId, checkedInAt, kid, signature }) => ({
+          ticketId,
+          departureId,
+          checkedInAt,
+          kid,
+          signature,
+        })),
+      };
+      return realFetch<CheckinSyncResponseDto>(`${base}/guide/checkins/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(payload),
+      });
+    },
+
+    async createShareLink(bookingId: string, expiresInMinutes = 240): Promise<ShareLinkDto> {
+      if (mode === 'mock') return mockBackend.createShareLink(bookingId, expiresInMinutes);
+      return realFetch<ShareLinkDto>(`${base}/bookings/${bookingId}/share-link`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ expiresInMinutes }),
+      });
+    },
+
+    async getSharePickupStatus(shareToken: string): Promise<PickupShareStatusDto> {
+      if (mode === 'mock') {
+        try {
+          return mockBackend.getSharePickupStatus(shareToken) as PickupShareStatusDto;
+        } catch (err: any) {
+          throw new ApiClientError(err?.message ?? 'Invalid share link', err?.status ?? 410, err?.code ?? 'SHARE_LINK_EXPIRED');
+        }
+      }
+      return realFetch<PickupShareStatusDto>(`${base}/share/${shareToken}`);
+    },
+
+    // ===== V2.1 CR-011 Track B Endpoints (F10 + F11) =====
+    subscribeVoiceEvents(cb: () => void): () => void {
+      if (mode === 'mock') return mockBackend.subscribeVoiceEvents(cb);
+      return () => undefined;
+    },
+
+    async getVoicePreferences(userId?: string): Promise<VoicePreferencesDto> {
+      if (mode === 'mock') return mockBackend.getVoicePreferences(userId ?? '11111111-1111-4111-8111-111111111101');
+      return realFetch<VoicePreferencesDto>(`${base}/users/me/voice-preferences`, { headers: authHeaders });
+    },
+
+    async updateVoicePreferences(
+      patch: { phoneE164?: string | null; preferredLanguage?: 'en' | 'ml' | 'hi' | 'fr'; voiceCallConsent?: boolean },
+      userId?: string,
+    ): Promise<VoicePreferencesDto> {
+      if (mode === 'mock') {
+        return mockBackend.updateVoicePreferences(userId ?? '11111111-1111-4111-8111-111111111101', patch);
+      }
+      return realFetch<VoicePreferencesDto>(`${base}/users/me/voice-preferences`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(patch),
+      });
+    },
+
+    async startSail(departureId: string, speed: 1 | 5 | 10 = 10) {
+      if (mode === 'mock') return mockBackend.startSail(departureId, speed);
+      return realFetch(`${base}/demo/sail`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ departureId, speed }),
+      });
+    },
+
+    async triggerArrivalCalls(departureId: string, stopId = 'stop-3'): Promise<VoiceCampaignDto> {
+      if (mode === 'mock') return mockBackend.triggerArrivalCalls(departureId, stopId);
+      return realFetch<VoiceCampaignDto>(`${base}/demo/trigger-arrival-calls`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ departureId, stopId }),
+      });
+    },
+
+    async getIncomingCallPreview(): Promise<IncomingCallPreviewDto | null> {
+      if (mode === 'mock') return mockBackend.getIncomingCallPreview();
+      return null;
+    },
+
+    async dismissIncomingCall() {
+      if (mode === 'mock') return mockBackend.dismissIncomingCall();
+      return { dismissed: true };
+    },
+
+    async respondToVoiceCall(callId: string, response: Exclude<CallResponse, 'NONE'>) {
+      if (mode === 'mock') return mockBackend.respondToVoiceCall(callId, response);
+      return realFetch(`${base}/voice/calls/${callId}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ response }),
+      });
+    },
+
+    async listVoiceCampaigns(): Promise<VoiceCampaignDto[]> {
+      if (mode === 'mock') return mockBackend.listVoiceCampaigns();
+      return realFetch<VoiceCampaignDto[]>(`${base}/admin/voice-campaigns`, { headers: authHeaders });
+    },
+
+    async retryFailedVoiceCalls(campaignId: string): Promise<VoiceCampaignDto> {
+      if (mode === 'mock') return mockBackend.retryFailedVoiceCalls(campaignId);
+      return realFetch<VoiceCampaignDto>(`${base}/admin/voice-campaigns/${campaignId}/retry-failed`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+    },
+
+    async getGuideAlertsSummary(departureId: string): Promise<GuideAlertsSummaryDto> {
+      if (mode === 'mock') return mockBackend.getGuideAlertsSummary(departureId);
+      return realFetch<GuideAlertsSummaryDto>(`${base}/guide/departures/${departureId}/alerts-summary`, {
+        headers: authHeaders,
+      });
+    },
+
+    async grantWaitGrace(departureId: string, callId: string) {
+      if (mode === 'mock') return mockBackend.grantWaitGrace(departureId, callId);
+      return realFetch(`${base}/guide/departures/${departureId}/wait-grace`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ callId }),
       });
     },
   };

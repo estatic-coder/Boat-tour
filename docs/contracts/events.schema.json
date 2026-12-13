@@ -21,7 +21,13 @@
             "pickup.location.updated",
             "ticket.checked_in",
             "alert.missing_guide",
-            "weather.decision.recorded"
+            "weather.decision.recorded",
+            "departure.health.changed",
+            "waitlist.offer.created",
+            "waitlist.offer.accepted",
+            "guide.replacement.recommended",
+            "guide.replacement.approved",
+            "checkin.synced"
           ]
         },
         "schemaVersion": { "type": "string", "const": "1.0" },
@@ -148,6 +154,70 @@
         "riskScore": { "type": "number", "minimum": 0, "maximum": 100 },
         "recommendedAction": { "type": "string", "enum": ["PROCEED", "MONITOR", "CANCEL"] }
       }
+    },
+    "DepartureHealthChangedPayload": {
+      "type": "object",
+      "required": ["departureId", "newLevel", "score", "source"],
+      "properties": {
+        "departureId": { "type": "string", "format": "uuid" },
+        "previousLevel": { "type": ["string", "null"], "enum": ["GO", "WATCH", "AT_RISK", null] },
+        "newLevel": { "type": "string", "enum": ["GO", "WATCH", "AT_RISK"] },
+        "score": { "type": "number", "minimum": 0, "maximum": 100 },
+        "source": { "type": "string", "enum": ["LIVE", "FIXTURE"] }
+      }
+    },
+    "WaitlistOfferCreatedPayload": {
+      "type": "object",
+      "required": ["offerId", "entryId", "departureId", "seats", "expiresAt"],
+      "properties": {
+        "offerId": { "type": "string", "format": "uuid" },
+        "entryId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "seats": { "type": "integer", "minimum": 1 },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "WaitlistOfferAcceptedPayload": {
+      "type": "object",
+      "required": ["offerId", "entryId", "departureId", "acceptedAt"],
+      "properties": {
+        "offerId": { "type": "string", "format": "uuid" },
+        "entryId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "acceptedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "GuideReplacementRecommendedPayload": {
+      "type": "object",
+      "required": ["recommendationId", "departureId", "guideId", "matchScore"],
+      "properties": {
+        "recommendationId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "guideId": { "type": "string", "format": "uuid" },
+        "matchScore": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "GuideReplacementApprovedPayload": {
+      "type": "object",
+      "required": ["recommendationId", "departureId", "guideId", "approvedBy", "approvedAt"],
+      "properties": {
+        "recommendationId": { "type": "string", "format": "uuid" },
+        "departureId": { "type": "string", "format": "uuid" },
+        "guideId": { "type": "string", "format": "uuid" },
+        "approvedBy": { "type": "string", "format": "uuid" },
+        "approvedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "CheckinSyncedPayload": {
+      "type": "object",
+      "required": ["deviceId", "acceptedCount", "duplicateCount", "invalidCount", "syncedAt"],
+      "properties": {
+        "deviceId": { "type": "string" },
+        "acceptedCount": { "type": "integer", "minimum": 0 },
+        "duplicateCount": { "type": "integer", "minimum": 0 },
+        "invalidCount": { "type": "integer", "minimum": 0 },
+        "syncedAt": { "type": "string", "format": "date-time" }
+      }
     }
   },
   "oneOf": [
@@ -257,6 +327,72 @@
           "properties": {
             "eventType": { "const": "weather.decision.recorded" },
             "payload": { "$ref": "#/$defs/WeatherDecisionRecordedPayload" }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "eventType": { "const": "departure.health.changed" },
+            "payload": { "$ref": "#/$defs/DepartureHealthChangedPayload" }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "eventType": { "const": "waitlist.offer.created" },
+            "payload": { "$ref": "#/$defs/WaitlistOfferCreatedPayload" }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "eventType": { "const": "waitlist.offer.accepted" },
+            "payload": { "$ref": "#/$defs/WaitlistOfferAcceptedPayload" }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "eventType": { "const": "guide.replacement.recommended" },
+            "payload": { "$ref": "#/$defs/GuideReplacementRecommendedPayload" }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "eventType": { "const": "guide.replacement.approved" },
+            "payload": { "$ref": "#/$defs/GuideReplacementApprovedPayload" }
+          }
+        }
+      ]
+    },
+    {
+      "allOf": [
+        { "$ref": "#/$defs/EventEnvelope" },
+        {
+          "properties": {
+            "eventType": { "const": "checkin.synced" },
+            "payload": { "$ref": "#/$defs/CheckinSyncedPayload" }
           }
         }
       ]

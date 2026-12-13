@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Aggregate health of BFF, Postgres, MongoDB, Redis, Redpanda, and services */
+        /** Aggregate health of BFF and downstream services */
         get: {
             parameters: {
                 query?: never;
@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Authenticate user and issue JWT (seeded Tourist/Guide/Admin demo accounts supported) */
+        /** Log in with email/password; issues JWT (demo accounts - tourist@demo.test, guide@demo.test, admin@demo.test; password from DEMO_PASSWORD env) */
         post: {
             parameters: {
                 query?: never;
@@ -65,15 +65,62 @@ export interface paths {
                 };
             };
             responses: {
-                /** @description JWT access token + user profile */
+                /** @description Access token and user profile */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": {
+                            accessToken: string;
+                            /** @default Bearer */
+                            tokenType: string;
+                            expiresIn?: string;
+                            user: components["schemas"]["User"];
+                        };
+                    };
                 };
+                401: components["responses"]["Unauthorized"];
+                429: components["responses"]["TooManyRequests"];
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current authenticated user from JWT claims */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["User"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -87,15 +134,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search & filter tours with live departure seat counts (Redis cached) */
+        /** Search tours with filters date/language/category/availability/sameDay */
         get: {
             parameters: {
                 query?: {
                     date?: string;
                     sameDay?: boolean;
-                    language?: "en" | "ml" | "hi" | "fr";
+                    language?: components["schemas"]["LanguageCode"];
                     category?: components["schemas"]["TourCategory"];
+                    availability?: "available" | "any";
                     q?: string;
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
                 };
                 header?: never;
                 path?: never;
@@ -103,7 +153,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description List of tours with matching departures */
+                /** @description Matching tours with live departures and seat counts */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -129,7 +179,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Tour detail including departures (Postgres/Redis), photos and reviews (MongoDB) */
+        /** Tour detail with departures, pickup points, media and reviews */
         get: {
             parameters: {
                 query?: never;
@@ -141,115 +191,56 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Tour detail payload */
+                /** @description Tour detail */
                 200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/bookings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List bookings for authenticated Tourist (or all for Admin) */
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description User bookings */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        /** Atomically reserve Redis seats, run idempotent mock payment, issue HMAC QR ticket */
-        post: {
-            parameters: {
-                query?: never;
-                header: {
-                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                };
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreateBookingRequest"];
-                };
-            };
-            responses: {
-                /** @description Booking confirmed with QR ticket */
-                201: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["BookingResponse"];
+                        "application/json": components["schemas"]["TourSummary"];
                     };
                 };
-                /** @description Sold out / insufficient seats */
-                409: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                404: components["responses"]["NotFound"];
             };
         };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/bookings/{bookingId}/alternatives": {
+    "/departures": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Find compatible alternative departures for a cancelled/affected booking */
+        /** List departures (Redis-backed availability) */
         get: {
             parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    bookingId: string;
+                query?: {
+                    date?: string;
+                    tourId?: string;
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
                 };
+                header?: never;
+                path?: never;
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description Ranked compatible departures */
+                /** @description Departures list */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Departure"][];
+                    };
                 };
             };
         };
@@ -261,42 +252,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bookings/{bookingId}/rebook-or-refund": {
+    "/departures/{departureId}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        /** Execute explicit tourist choice to rebook onto an alternative or refund in full */
-        post: {
+        /** Departure detail including pickup point and guide status */
+        get: {
             parameters: {
                 query?: never;
-                header: {
-                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                };
+                header?: never;
                 path: {
-                    bookingId: string;
+                    departureId: string;
                 };
                 cookie?: never;
             };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RebookOrRefundRequest"];
-                };
-            };
+            requestBody?: never;
             responses: {
-                /** @description Updated booking / refund receipt */
+                /** @description Departure detail */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Departure"];
+                    };
                 };
+                404: components["responses"]["NotFound"];
             };
         };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -310,7 +298,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Current pickup snapshot (pickup point, last reported GPS, arrival status) */
+        /** Current pickup snapshot (REST fallback for the SSE stream) */
         get: {
             parameters: {
                 query?: never;
@@ -331,6 +319,7 @@ export interface paths {
                         "application/json": components["schemas"]["PickupSnapshot"];
                     };
                 };
+                404: components["responses"]["NotFound"];
             };
         };
         put?: never;
@@ -341,36 +330,343 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/departures/{departureId}/pickup/stream": {
+    "/bookings": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Server-Sent Events stream for live pickup coordinates and departure status changes */
+        /** List bookings for the authenticated tourist (admin sees all) */
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["BookingStatus"];
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bookings list */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Booking"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        put?: never;
+        /**
+         * Create booking - atomically reserve seats, idempotent mock payment, issue HMAC QR ticket
+         * @description Idempotent via Idempotency-Key header; replay returns the original booking. Emits seat.booked then booking.confirmed.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on booking create/reschedule/refund mutations; replay returns the original result. */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateBookingRequest"];
+                };
+            };
+            responses: {
+                /** @description Booking confirmed with QR ticket */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Booking"];
+                    };
+                };
+                400: components["responses"]["BadRequest"];
+                401: components["responses"]["Unauthorized"];
+                409: components["responses"]["Conflict"];
+                429: components["responses"]["TooManyRequests"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{bookingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get a single booking (owner or admin) */
         get: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
-                    departureId: string;
+                    bookingId: string;
                 };
                 cookie?: never;
             };
             requestBody?: never;
             responses: {
-                /** @description text/event-stream */
+                /** @description Booking detail */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Booking"];
+                    };
                 };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
             };
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{bookingId}/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reschedule a booking onto an alternative departure (explicit tourist choice after cancellation) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on booking create/reschedule/refund mutations; replay returns the original result. */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    bookingId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RescheduleBookingRequest"];
+                };
+            };
+            responses: {
+                /** @description Rescheduled booking with new ticket */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Booking"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{bookingId}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refund a booking in full (explicit tourist choice after cancellation) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on booking create/reschedule/refund mutations; replay returns the original result. */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    bookingId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["RefundBookingRequest"];
+                };
+            };
+            responses: {
+                /** @description Refunded booking */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Booking"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get QR ticket pass for a booking owner */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ticketId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ticket pass */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Ticket"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify (without consuming) an HMAC QR payload - guide/admin only */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["VerifyTicketRequest"];
+                };
+            };
+            responses: {
+                /** @description Verification outcome */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VerifyTicketResponse"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/{ticketId}/check-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Consume a ticket exactly once (single-use, transactional) - guide/admin only; emits ticket.checked_in */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ticketId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        departureId?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Checked in */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VerifyTicketResponse"];
+                    };
+                };
+                /** @description Already used or cancelled departure */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -384,7 +680,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Guide's assigned departures and guest manifests (Guide/Admin only) */
+        /** Guide-assigned departures (guide/admin only) */
         get: {
             parameters: {
                 query?: never;
@@ -394,13 +690,16 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Guide departures */
+                /** @description Assigned departures */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["GuideDeparture"][];
+                    };
                 };
+                403: components["responses"]["Forbidden"];
             };
         };
         put?: never;
@@ -411,49 +710,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/guide/checkin/verify": {
+    "/guide/departures/{departureId}/manifest": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        /** Verify and consume a tourist HMAC QR ticket (single-use replay protected) */
-        post: {
+        /** Guest manifest for a guide departure (guide/admin only) */
+        get: {
             parameters: {
-                query?: {
-                    departureId?: string;
-                };
+                query?: never;
                 header?: never;
-                path?: never;
+                path: {
+                    departureId: string;
+                };
                 cookie?: never;
             };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CheckinVerifyRequest"];
-                };
-            };
+            requestBody?: never;
             responses: {
-                /** @description Verification outcome */
+                /** @description Manifest entries */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["CheckinVerifyResponse"];
+                        "application/json": components["schemas"]["ManifestEntry"][];
                     };
                 };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
             };
         };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/guide/departures/{departureId}/arrive": {
+    "/guide/departures/{departureId}/arrived": {
         parameters: {
             query?: never;
             header?: never;
@@ -462,7 +759,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Guide confirms arrival at pickup point (emits guide.arrived) */
+        /** Mark guide arrived at pickup point; emits guide.arrived */
         post: {
             parameters: {
                 query?: never;
@@ -479,8 +776,224 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["PickupSnapshot"];
+                    };
                 };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guide/departures/{departureId}/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark guide ready / en route to pickup (GuideStatus NOT_STARTED to EN_ROUTE) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    departureId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Guide marked ready/en route */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuideDeparture"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/weather/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List agent weather decisions (admin only) */
+        get: {
+            parameters: {
+                query?: {
+                    departureId?: string;
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Agent decisions */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentDecision"][];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/weather/decisions/{decisionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agent decision detail with tool-call trace (admin only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    decisionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Agent decision detail */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentDecision"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/weather/decisions/{decisionId}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin overrides an agent recommendation (records DecisionAction OVERRIDDEN) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    decisionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        action: "KEEP_DEPARTURE" | "CANCEL_DEPARTURE";
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Updated decision */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentDecision"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/weather/decisions/{decisionId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin approves/executes a recommended cancellation (records DecisionAction EXECUTED) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    decisionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        reason?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Approved and executed decision */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentDecision"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
             };
         };
         delete?: never;
@@ -498,7 +1011,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Trigger Weather AI evaluation for a departure (Admin only) */
+        /** Trigger a fresh weather-agent evaluation for a departure (admin only) */
         post: {
             parameters: {
                 query?: never;
@@ -510,59 +1023,16 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description AI decision trace and outcome */
+                /** @description New agent decision */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["WeatherEvaluationResponse"];
+                        "application/json": components["schemas"]["AgentDecision"];
                     };
                 };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/weather/decisions/{decisionId}/override": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin overrides or approves an AI weather recommendation */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    decisionId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        /** @enum {string} */
-                        action: "APPROVE_CANCEL" | "KEEP_ACTIVE";
-                        reason: string;
-                    };
-                };
-            };
-            responses: {
-                /** @description Override persisted and events emitted */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
+                404: components["responses"]["NotFound"];
             };
         };
         delete?: never;
@@ -578,7 +1048,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List operational alerts (e.g., 30-min missing-guide alerts, weather flags) */
+        /** Operational alerts including alert.missing_guide (admin only) */
         get: {
             parameters: {
                 query?: never;
@@ -593,8 +1063,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["Alert"][];
+                    };
                 };
+                403: components["responses"]["Forbidden"];
             };
         };
         put?: never;
@@ -612,10 +1085,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Query immutable audit logs (Admin only) */
+        /** Immutable audit log (admin only) */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    page?: components["parameters"]["Page"];
+                    pageSize?: components["parameters"]["PageSize"];
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -627,8 +1103,11 @@ export interface paths {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["AuditLogEntry"][];
+                    };
                 };
+                403: components["responses"]["Forbidden"];
             };
         };
         put?: never;
@@ -639,48 +1118,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/legacy/import": {
+    "/admin/legacy/imports": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
-        /** Trigger legacy CSV sync / upload CSV batch (Admin only) */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description Import summary + dead-letter count */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/legacy/status": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List imported legacy files (SHA-256) and dead-letter rows (Admin only) */
+        /** Legacy CSV import history incl. SHA-256 dedupe and dead-letter counts (admin only) */
         get: {
             parameters: {
                 query?: never;
@@ -690,13 +1135,79 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description Legacy sync status */
+                /** @description Legacy imports */
                 200: {
                     headers: {
                         [name: string]: unknown;
                     };
-                    content?: never;
+                    content: {
+                        "application/json": components["schemas"]["LegacyImport"][];
+                    };
                 };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        /** Trigger a legacy CSV import run (admin only) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        fileName?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Import summary */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LegacyImport"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current user notifications (persisted mock sink when no push/SMS credentials) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Notifications */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Notification"][];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
             };
         };
         put?: never;
@@ -707,7 +1218,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/demo/trigger": {
+    "/notifications/{notificationId}/read": {
         parameters: {
             query?: never;
             header?: never;
@@ -716,7 +1227,83 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Admin-only Demo Control Panel actions (reset, start/arrive GPS, inject rain, advance clock, trigger legacy CSV) */
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Mark a notification read */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    notificationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Updated notification */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Notification"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        trace?: never;
+    };
+    "/demo/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reset DB/caches and re-seed the 3-minute Kerala demo scenario (admin only) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Reset complete */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DemoResetResponse"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/inject-weather": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inject a deterministic weather scenario for a departure (admin only) */
         post: {
             parameters: {
                 query?: never;
@@ -727,15 +1314,58 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        /** @enum {string} */
-                        scenario: "RESET_DEMO" | "START_PICKUP_BUS" | "MARK_PICKUP_ARRIVED" | "INJECT_ALLEPPEY_RAIN" | "ADVANCE_CLOCK_MISSING_GUIDE" | "RUN_LEGACY_CSV_SYNC";
                         /** Format: uuid */
-                        departureId?: string;
+                        departureId: string;
+                        /** @enum {string} */
+                        scenario: "RAIN" | "HIGH_WIND" | "ROUGH_SEA" | "CLEAR";
                     };
                 };
             };
             responses: {
-                /** @description Scenario executed */
+                /** @description Injected forecast and resulting agent decision if evaluated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentDecision"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/advance-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Advance the demo clock offset (accelerated time for missing-guide alert) (admin only) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        minutes: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description New demo clock offset applied */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -744,6 +1374,927 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/trigger-missing-guide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Force-run the missing-guide check; emits alert.missing_guide once per departure (admin only) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Alerts emitted (or empty if none due) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Alert"][];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/import-legacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import a named legacy CSV file from the drop folder (admin only) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        fileName: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Import summary including dead-letter count */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LegacyImport"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/demo/start-gps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start GPS simulation publishing pickup.location.updated for a departure (admin only) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        departureId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description GPS simulation started */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/departures/{departureId}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F1 — Tour Health Score with 48h outlook (deterministic risk engine; display-only, never booked/cancelled by score alone) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    departureId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Health score, level, contributing factors, 48h outlook */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DepartureHealth"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{bookingId}/weather-guard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** F2 — Upsert Weather Guard preference (same semantics as POST) */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookingId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetWeatherGuardPreferenceRequest"];
+                };
+            };
+            responses: {
+                /** @description Stored preference */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WeatherGuardPreference"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        /** F2 — Set Weather Guard preference (pre-chosen fallback; execution still requires explicit confirm tap at disruption time) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookingId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetWeatherGuardPreferenceRequest"];
+                };
+            };
+            responses: {
+                /** @description Stored preference */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WeatherGuardPreference"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decisions/{decisionId}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F3 — Decision Receipt with hash-chain proof (admin or tourist with booking on the departure) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    decisionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Receipt (recommended vs executed always visible via decisionAction) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DecisionReceipt"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/decisions/verify-chain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F3 — Recompute and verify the whole decision hash chain (admin only) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Chain verification result (first broken entry reported) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VerifyChainResponse"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/concierge/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F5 — AI Concierge, READ-ONLY tools only (search_tours, get_health_score). Cannot book, cancel, or move a customer. SIMULATION-labelled when no Gemini key. */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ConciergeQueryRequest"];
+                };
+            };
+            responses: {
+                /** @description Structured filters + explanation + recommended tours + tool trace */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConciergeQueryResponse"];
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                429: components["responses"]["TooManyRequests"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/waitlist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F6 — Join waitlist for a sold-out departure */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["JoinWaitlistRequest"];
+                };
+            };
+            responses: {
+                /** @description Waitlist entry created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitlistEntry"];
+                    };
+                };
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/waitlist/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** F6 — Leave waitlist */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    entryId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Entry marked LEFT */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitlistEntry"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/waitlist/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F6 — My pending waitlist offers */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pending offers for the authenticated user */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitlistOffer"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/waitlist/offers/{offerId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F6 — Accept an offer (converts to booking intent; seat hold per booking flow, Idempotency-Key required) */
+        post: {
+            parameters: {
+                query?: never;
+                header: {
+                    /** @description Required on booking create/reschedule/refund mutations; replay returns the original result. */
+                    "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                };
+                path: {
+                    offerId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Offer accepted */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitlistOffer"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/waitlist/offers/{offerId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F6 — Decline an offer (next in queue is offered) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    offerId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Offer declined */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["WaitlistOffer"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/recovery-metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F6 — Recovery Dashboard aggregates (retained revenue %, seats refilled, refunds avoided; seeded demo numbers must be labelled as seeded in UI) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Recovery metrics snapshot */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RecoveryMetrics"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/departures/{departureId}/guide-replacements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F7 — Qualified replacement-guide recommendations for a missing-guide departure (admin only; recommendation never auto-assigns) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    departureId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Ranked replacement candidates */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuideReplacement"][];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/departures/{departureId}/guide-replacements/{recommendationId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F7 — Approve a replacement guide (admin explicit action; emits guide.replacement.approved) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    departureId: string;
+                    recommendationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Approved replacement */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GuideReplacement"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guide/offline-bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F8 — Offline bundle for guide device: assigned-departure manifest + Ed25519 public key + expiry (guide/admin only) */
+        get: {
+            parameters: {
+                query?: {
+                    departureId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Bundle (public key only; private key server-side env) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OfflineBundle"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tickets/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F8 — Ed25519 public key + kid (guide/admin; CR-009 alias of bundle key material for standalone verification) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Current QR signing public key */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PublicKeyResponse"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guide/checkins/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F8 — Batch-sync offline queued check-ins (idempotent per ticket; per-entry outcomes, mixed valid/invalid allowed) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CheckinSyncRequest"];
+                };
+            };
+            responses: {
+                /** @description Per-ticket outcomes (ACCEPTED/DUPLICATE/INVALID_SIGNATURE/EXPIRED/UNKNOWN_TICKET) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CheckinSyncResponse"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bookings/{bookingId}/share-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** F9 — Create read-only expiring pickup share link (tourist owner/admin; token stored hashed server-side) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    bookingId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @default 240 */
+                        expiresInMinutes?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description Share link created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ShareLink"];
+                    };
+                };
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/share/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** F9 — Public read-only pickup status by share token (NO auth, NO PII) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    token: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Pickup status snapshot (zero PII) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PickupShareStatus"];
+                    };
+                };
+                404: components["responses"]["NotFound"];
+                /** @description Share link expired */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorEnvelope"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * SSE live stream (JWT required) of pickup.location.updated, tour.status.changed, departure.cancelled, guide.arrived, alert.missing_guide, weather.decision.recorded
+         * @description Connect with EventSource-equivalent carrying the JWT (Authorization bearer or token query param per BFF implementation). Each SSE data payload is a full event-envelope object { id, type, version, key, occurredAt, payload }.
+         */
+        get: {
+            parameters: {
+                query: {
+                    departureId: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description text/event-stream */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": string;
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -755,93 +2306,265 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /** @enum {string} */
-        Role: "TOURIST" | "GUIDE" | "ADMIN";
+        Role: "tourist" | "guide" | "admin";
+        /** @enum {string} */
+        LanguageCode: "en" | "ml" | "hi" | "fr";
         /** @enum {string} */
         TourCategory: "BOAT" | "HIKE" | "CITY_WALK";
         /** @enum {string} */
-        DepartureStatus: "SCHEDULED" | "BOARDING" | "EN_ROUTE" | "ARRIVED" | "COMPLETED" | "CANCELLED";
+        DepartureStatus: "SCHEDULED" | "AT_RISK" | "CANCELLED" | "DEPARTED" | "COMPLETED";
         /** @enum {string} */
-        PickupStatus: "NOT_STARTED" | "EN_ROUTE" | "ARRIVED";
+        BookingStatus: "PENDING" | "CONFIRMED" | "CHECKED_IN" | "CANCELLED" | "RESCHEDULED" | "REFUNDED";
         /** @enum {string} */
-        BookingStatus: "PENDING_PAYMENT" | "CONFIRMED" | "CANCELLED" | "RESCHEDULED" | "REFUNDED" | "CHECKED_IN";
-        TourSummary: {
+        GuideStatus: "NOT_STARTED" | "EN_ROUTE" | "ARRIVED";
+        /** @enum {string} */
+        AgentMode: "GEMINI" | "SIMULATION";
+        /** @enum {string} */
+        DecisionAction: "RECOMMENDED" | "EXECUTED" | "OVERRIDDEN";
+        ErrorEnvelope: {
+            error: {
+                /** @example SEATS_UNAVAILABLE */
+                code: string;
+                /** @example Only 2 seats remain on this departure. */
+                message: string;
+                details?: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        User: {
             /** Format: uuid */
             id: string;
-            slug: string;
-            title: string;
-            category: components["schemas"]["TourCategory"];
-            locationName: string;
-            pickupPointName?: string;
-            pickupLat?: number;
-            pickupLng?: number;
-            languages: ("en" | "ml" | "hi" | "fr")[];
-            priceInr: number;
-            durationMins: number;
-            coverPhotoUrl?: string;
-            avgRating?: number;
+            /** Format: email */
+            email: string;
+            fullName?: string;
+            role: components["schemas"]["Role"];
         };
-        DepartureSummary: {
+        PickupPoint: {
+            /** Format: uuid */
+            id: string;
+            /** @example Alleppey Boat Jetty - Finishing Point */
+            name: string;
+            /** @example 9.4981 */
+            lat: number;
+            /** @example 76.3388 */
+            lng: number;
+            instructions?: string;
+        };
+        Departure: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             tourId: string;
             /** Format: uuid */
-            guideId?: string;
-            guideName?: string;
+            guideId?: string | null;
+            guideName?: string | null;
             /** Format: date-time */
             startsAt: string;
             /** Format: date-time */
             endsAt?: string;
-            /** @enum {string} */
-            language: "en" | "ml" | "hi" | "fr";
+            language: components["schemas"]["LanguageCode"];
             capacity: number;
             seatsRemaining: number;
             status: components["schemas"]["DepartureStatus"];
-            pickupStatus: components["schemas"]["PickupStatus"];
+            guideStatus: components["schemas"]["GuideStatus"];
             /** Format: date-time */
             guideArrivedAt?: string | null;
+            pickupPoint?: components["schemas"]["PickupPoint"];
+        };
+        TourSummary: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            description?: string;
+            category: components["schemas"]["TourCategory"];
+            locationName: string;
+            languages: components["schemas"]["LanguageCode"][];
+            priceInr: number;
+            durationMins: number;
+            coverPhotoUrl?: string;
+            avgRating?: number;
+            departures?: components["schemas"]["Departure"][];
+        };
+        Ticket: {
+            /** Format: uuid */
+            ticketId: string;
+            /** Format: uuid */
+            departureId: string;
+            /** Format: uuid */
+            bookingId: string;
+            /** @description Signed payload containing ONLY ticketId, departureId, exp, nonce, sig (HMAC-SHA256). Zero PII or payment data. */
+            qrPayload?: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "USED" | "REVOKED" | "EXPIRED";
+        };
+        Booking: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            departureId: string;
+            /** Format: uuid */
+            userId?: string;
+            seats: number;
+            totalInr: number;
+            /** @default INR */
+            currency: string;
+            status: components["schemas"]["BookingStatus"];
+            /** Format: uuid */
+            idempotencyKey?: string;
+            ticket?: components["schemas"]["Ticket"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            updatedAt?: string;
         };
         CreateBookingRequest: {
             /** Format: uuid */
             departureId: string;
             seats: number;
             /** @enum {string} */
-            paymentMethod: "MOCK_UPI" | "MOCK_CARD";
-            /** @default false */
-            simulatePaymentFailure: boolean;
+            paymentMethod?: "MOCK_UPI" | "MOCK_CARD";
         };
-        QrTicketDto: {
+        RescheduleBookingRequest: {
             /** Format: uuid */
-            ticketId: string;
+            targetDepartureId: string;
+            reason?: string;
+        };
+        RefundBookingRequest: {
+            reason?: string;
+        };
+        VerifyTicketRequest: {
+            qrPayload: string;
+            /** Format: uuid */
+            departureId?: string;
+        };
+        VerifyTicketResponse: {
+            valid: boolean;
+            /** @enum {string} */
+            outcome: "VALID" | "ALREADY_USED" | "EXPIRED" | "INVALID_SIGNATURE" | "WRONG_DEPARTURE" | "CANCELLED_DEPARTURE";
+            /** Format: uuid */
+            ticketId?: string | null;
+            /** Format: uuid */
+            bookingId?: string | null;
+            seats?: number | null;
+        };
+        GuideDeparture: {
             /** Format: uuid */
             departureId: string;
-            /** @description Base64URL JSON {t, d, exp, n, s} with HMAC-SHA256 signature; zero PII */
-            qrPayload: string;
+            /** Format: uuid */
+            tourId?: string;
+            tourTitle: string;
             /** Format: date-time */
-            expiresAt: string;
-            /** @enum {string} */
-            status: "ACTIVE" | "USED" | "REVOKED" | "EXPIRED";
+            startsAt: string;
+            guideStatus: components["schemas"]["GuideStatus"];
+            pickupPoint?: components["schemas"]["PickupPoint"];
+            manifestCount?: number;
         };
-        BookingResponse: {
+        ManifestEntry: {
+            /** Format: uuid */
+            bookingId: string;
+            guestName?: string;
+            seats: number;
+            status: components["schemas"]["BookingStatus"];
+            checkedIn?: boolean;
+        };
+        AgentDecision: {
+            /** Format: uuid */
+            decisionId: string;
+            /** Format: uuid */
+            departureId: string;
+            agentMode: components["schemas"]["AgentMode"];
+            decisionAction: components["schemas"]["DecisionAction"];
+            riskScore: number;
+            /** @enum {string} */
+            riskLevel?: "LOW" | "MODERATE" | "HIGH" | "CRITICAL";
+            hardThresholdBreached?: boolean;
+            breachedRules?: string[];
+            /** @enum {string} */
+            recommendedAction?: "PROCEED" | "MONITOR" | "CANCEL";
+            confidence?: number;
+            rationale: string;
+            toolCalls?: {
+                tool: string;
+                input: {
+                    [key: string]: unknown;
+                };
+                output: {
+                    [key: string]: unknown;
+                };
+            }[];
+            /** Format: uuid */
+            overrideBy?: string | null;
+            overrideReason?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        Alert: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            type: "MISSING_GUIDE" | "WEATHER_RISK" | "LEGACY_DEAD_LETTER";
+            /** Format: uuid */
+            departureId?: string | null;
+            /** @enum {string} */
+            severity: "WARN" | "CRITICAL";
+            message: string;
+            acknowledged?: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AuditLogEntry: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
-            departureId: string;
-            seats: number;
-            totalInr: number;
-            status: components["schemas"]["BookingStatus"];
-            ticket?: components["schemas"]["QrTicketDto"];
+            actorId: string;
+            actorRole: components["schemas"]["Role"];
+            action: string;
+            targetType?: string;
+            targetId?: string;
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+        };
+        LegacyImport: {
+            /** Format: uuid */
+            id: string;
+            fileName: string;
+            sha256: string;
+            /** @enum {string} */
+            status: "PENDING" | "COMPLETED" | "FAILED" | "DUPLICATE_SKIPPED";
+            rowsTotal?: number;
+            rowsImported?: number;
+            rowsFailed?: number;
+            /** Format: date-time */
+            importedAt?: string | null;
+        };
+        Notification: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            bookingId?: string | null;
+            /** @enum {string} */
+            channel: "IN_APP" | "MOCK_SMS" | "MOCK_PUSH";
+            title: string;
+            body: string;
+            read: boolean;
+            /** Format: date-time */
+            createdAt: string;
         };
         PickupSnapshot: {
             /** Format: uuid */
             departureId: string;
-            pickupStatus: components["schemas"]["PickupStatus"];
-            pickupPoint: {
-                lat?: number;
-                lng?: number;
-                label?: string;
-            };
-            lastReportedLocation: {
+            guideStatus: components["schemas"]["GuideStatus"];
+            pickupPoint: components["schemas"]["PickupPoint"];
+            lastReportedLocation?: {
                 lat?: number;
                 lng?: number;
                 headingDeg?: number;
@@ -855,46 +2578,350 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
-        WeatherEvaluationResponse: {
+        DemoResetResponse: {
+            reset: boolean;
+            seededCounts: {
+                [key: string]: number;
+            };
+        };
+        HealthFactor: {
+            /** @example rain */
+            key: string;
+            /** @example Rain next 6h 12 mm/h (monitor band) */
+            label: string;
+            value?: number | null;
+            /** @description Points added to risk score (0-100 scale). */
+            contribution: number;
+        };
+        OutlookPoint: {
+            /** Format: date-time */
+            at: string;
+            rainMmPerHr?: number;
+            windKnots?: number;
+            waveHeightM?: number | null;
+            riskScore: number;
+        };
+        DepartureHealth: {
+            /** Format: uuid */
+            departureId: string;
+            /** Format: uuid */
+            tourId?: string;
+            /** @description Deterministic risk score (higher = riskier) */
+            score: number;
+            /** @enum {string} */
+            level: "GO" | "WATCH" | "AT_RISK";
+            factors: components["schemas"]["HealthFactor"][];
+            /**
+             * @description LIVE = Open-Meteo; FIXTURE = deterministic fallback (labelled in UI).
+             * @enum {string}
+             */
+            source: "LIVE" | "FIXTURE";
+            /** @default 48 */
+            forecastWindowHours: number;
+            outlook48h?: components["schemas"]["OutlookPoint"][];
+            /** Format: date-time */
+            computedAt: string;
+        };
+        WeatherGuardPreference: {
+            /** Format: uuid */
+            bookingId: string;
+            /** Format: uuid */
+            userId?: string;
+            /** @enum {string} */
+            fallback: "RESCHEDULE" | "REFUND";
+            /** Format: uuid */
+            preferredDepartureId?: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SetWeatherGuardPreferenceRequest: {
+            /** @enum {string} */
+            fallback: "RESCHEDULE" | "REFUND";
+            /** Format: uuid */
+            preferredDepartureId?: string;
+        };
+        DecisionReceipt: {
             /** Format: uuid */
             decisionId: string;
             /** Format: uuid */
             departureId: string;
+            /** @description Hex SHA-256 of previous row */
+            prevHash: string;
+            /** @description SHA-256(prevHash + canonicalRowJson) hex lowercase. Canonical row = sorted-key JSON of canonicalRow */
+            hash: string;
+            /** @description { decisionId, departureId, agentMode, riskScore, recommendedAction, confidence, rationale } */
+            canonicalRow: {
+                [key: string]: unknown;
+            };
+            agentMode: components["schemas"]["AgentMode"];
+            decisionAction?: components["schemas"]["DecisionAction"];
+            riskScore?: number;
             /** @enum {string} */
-            agentMode: "GEMINI" | "SIMULATION";
-            /** @enum {string} */
-            recommendedAction: "PROCEED" | "MONITOR" | "CANCEL";
-            /** @enum {string} */
-            executedAction: "NONE" | "CANCELLED";
-            confidence: number;
-            riskScore: number;
-            rationale: string;
-            toolTrace: Record<string, never>[];
+            recommendedAction?: "PROCEED" | "MONITOR" | "CANCEL";
+            confidence?: number;
+            rationale?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Server recomputation at read time (stored vs recomputed hash). */
+            chainValid: boolean;
         };
-        RebookOrRefundRequest: {
-            /** @enum {string} */
-            choice: "REBOOK" | "REFUND";
+        VerifyChainResponse: {
+            valid: boolean;
+            entriesChecked: number;
             /** Format: uuid */
-            targetDepartureId?: string | null;
+            brokenAtDecisionId?: string | null;
+            recomputedTipHash?: string | null;
         };
-        CheckinVerifyRequest: {
+        ConciergeQueryRequest: {
+            /** @example Boat tour tomorrow morning in English under 2000 rupees */
+            query: string;
+            language?: components["schemas"]["LanguageCode"];
+        };
+        ConciergeToolCall: {
+            /**
+             * @description READ-ONLY tools only.
+             * @enum {string}
+             */
+            tool: "search_tours" | "get_health_score";
+            input: {
+                [key: string]: unknown;
+            };
+            output: {
+                [key: string]: unknown;
+            };
+        };
+        ConciergeQueryResponse: {
+            reply: string;
+            /** @description Why these results (filters applied */
+            explanation: string;
+            agentMode: components["schemas"]["AgentMode"];
+            modelName?: string | null;
+            structuredFilters?: {
+                category?: components["schemas"]["TourCategory"];
+                language?: components["schemas"]["LanguageCode"];
+                /** Format: date */
+                date?: string;
+                sameDay?: boolean;
+                maxPriceInr?: number;
+            } & {
+                [key: string]: unknown;
+            };
+            recommendedTours?: components["schemas"]["TourSummary"][];
+            toolCalls?: components["schemas"]["ConciergeToolCall"][];
+        };
+        WaitlistEntry: {
+            /** Format: uuid */
+            id: string;
             /** Format: uuid */
             departureId: string;
-            qrPayload: string;
-        };
-        CheckinVerifyResponse: {
-            /** @enum {string} */
-            result: "VALID" | "ALREADY_USED" | "EXPIRED" | "INVALID_SIGNATURE" | "WRONG_DEPARTURE" | "CANCELLED_DEPARTURE";
             /** Format: uuid */
-            ticketId: string | null;
-            seats: number | null;
+            userId?: string;
+            seats: number;
+            /** @enum {string} */
+            status: "WAITING" | "OFFERED" | "ACCEPTED" | "EXPIRED" | "LEFT";
+            position?: number | null;
             /** Format: date-time */
-            checkedInAt?: string | null;
+            createdAt: string;
+        };
+        JoinWaitlistRequest: {
+            /** Format: uuid */
+            departureId: string;
+            seats: number;
+        };
+        WaitlistOffer: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            entryId: string;
+            /** Format: uuid */
+            departureId: string;
+            seats: number;
+            /** @enum {string} */
+            status: "PENDING" | "ACCEPTED" | "DECLINED" | "EXPIRED";
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        RecoveryMetrics: {
+            retainedRevenuePct: number;
+            seatsRefilled: number;
+            refundsAvoidedInr: number;
+            refundsIssuedInr?: number;
+            cancellations?: number;
+            waitlistEntries?: components["schemas"]["WaitlistEntry"][];
+            /** Format: date-time */
+            computedAt: string;
+        };
+        GuideReplacement: {
+            /** Format: uuid */
+            recommendationId: string;
+            /** Format: uuid */
+            departureId: string;
+            /** Format: uuid */
+            guideId: string;
+            guideName: string;
+            languages: components["schemas"]["LanguageCode"][];
+            matchScore: number;
+            reason?: string;
+            /** @enum {string} */
+            status: "RECOMMENDED" | "APPROVED" | "REJECTED";
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        OfflineManifestTicket: {
+            /** Format: uuid */
+            ticketId: string;
+            /** Format: uuid */
+            bookingId: string;
+            seats: number;
+            /** @description Guide-device manifest only; packed into bundle for assigned departures */
+            guestName?: string;
+        };
+        OfflineManifestDeparture: {
+            /** Format: uuid */
+            departureId: string;
+            tourTitle: string;
+            /** Format: date-time */
+            startsAt: string;
+            pickupPoint?: components["schemas"]["PickupPoint"];
+            tickets: components["schemas"]["OfflineManifestTicket"][];
+        };
+        OfflineBundle: {
+            /** Format: uuid */
+            guideId: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description Ed25519 public key PEM (SPKI). Private key never leaves server (env QR_ED25519_PRIVATE_KEY_PEM). */
+            publicKeyPem: string;
+            /** @description kid embedded in v2 QR payloads; first 16 hex of SHA-256(publicKeyPem). */
+            keyId: string;
+            /** @default Ed25519 */
+            algorithm: string;
+            manifest: components["schemas"]["OfflineManifestDeparture"][];
+        };
+        PublicKeyResponse: {
+            publicKeyPem: string;
+            keyId: string;
+            /** @default Ed25519 */
+            algorithm: string;
+        };
+        CheckinSyncEntry: {
+            /** Format: uuid */
+            ticketId: string;
+            /** Format: uuid */
+            departureId: string;
+            /** Format: date-time */
+            checkedInAt: string;
+            kid: string;
+            /** @description Ed25519 signature (base64) over canonical v2 QR payload bytes */
+            signature: string;
+        };
+        CheckinSyncRequest: {
+            deviceId: string;
+            entries: components["schemas"]["CheckinSyncEntry"][];
+        };
+        CheckinSyncResult: {
+            /** Format: uuid */
+            ticketId: string;
+            /** @enum {string} */
+            outcome: "ACCEPTED" | "DUPLICATE" | "INVALID_SIGNATURE" | "EXPIRED" | "UNKNOWN_TICKET";
+            message?: string;
+        };
+        CheckinSyncResponse: {
+            results: components["schemas"]["CheckinSyncResult"][];
+            /** Format: date-time */
+            syncedAt?: string;
+        };
+        ShareLink: {
+            /** @description Opaque expiring token; store only its hash server-side. */
+            shareToken: string;
+            /** Format: uuid */
+            bookingId: string;
+            /** Format: uuid */
+            departureId: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uri */
+            url: string;
+        };
+        /** @description Read-only, zero PII: no names, emails, phones, booking refs beyond departure. */
+        PickupShareStatus: {
+            /** Format: uuid */
+            departureId: string;
+            tourTitle: string;
+            /** Format: date-time */
+            startsAt: string;
+            guideStatus: components["schemas"]["GuideStatus"];
+            pickupPoint: components["schemas"]["PickupPoint"];
+            etaMinutes?: number | null;
+            /** @example Guide en route — pickup in about 12 minutes */
+            statusLabel: string;
+            /** Format: date-time */
+            expiresAt: string;
         };
     };
-    responses: never;
+    responses: {
+        /** @description Validation failed */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Missing or invalid JWT */
+        Unauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Role not permitted for this endpoint */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Resource not found */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Sold out, replay, or illegal state transition */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /** @description Rate limited */
+        TooManyRequests: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+    };
     parameters: {
+        /** @description Required on booking create/reschedule/refund mutations; replay returns the original result. */
         IdempotencyKey: string;
+        PageSize: number;
+        Page: number;
     };
     requestBodies: never;
     headers: never;

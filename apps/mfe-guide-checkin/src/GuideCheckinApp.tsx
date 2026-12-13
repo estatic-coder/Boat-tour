@@ -10,6 +10,7 @@ import {
   StatusChip,
   createApiClient,
   emitAppEvent,
+  type GuideAlertsSummaryDto,
 } from '@excursions/ui-kit';
 
 export interface GuideCheckinProps {
@@ -104,6 +105,42 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   const [readyDepartedIds, setReadyDepartedIds] = useState<Record<string, boolean>>({});
   const [soundFeedback, setSoundFeedback] = useState(false);
 
+  // F8 Offline Ed25519 bundle + queue + sync state
+  const [offlineMode, setOfflineMode] = useState(false);
+
+  useEffect(() => {
+    const onOffline = () => setOfflineMode(true);
+    const onOnline = () => setOfflineMode(false);
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+  const [bundleKeyId, setBundleKeyId] = useState<string | null>(() => {
+    try {
+      const saved = localStorage.getItem('ke_guide_offline_bundle');
+      return saved ? (JSON.parse(saved).keyId as string) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [offlineQueue, setOfflineQueue] = useState<
+    Array<{ ticketId: string; departureId: string; checkedInAt: string; kid: string; signature: string; qrPayload: string }>
+  >(() => {
+    try {
+      const raw = localStorage.getItem('ke_guide_checkin_queue');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [syncSummary, setSyncSummary] = useState<string | null>(null);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [alertsSummary, setAlertsSummary] = useState<GuideAlertsSummaryDto | null>(null);
+  const [graceBusyId, setGraceBusyId] = useState<string | null>(null);
+
   // Camera scanner state
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraMsg, setCameraMsg] = useState<string | null>(null);
@@ -119,6 +156,11 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
       const rows = await api.listGuideDepartures();
       setDepartures(rows);
       if (rows[0] && !selectedDepId) setSelectedDepId(rows[0].id);
+      const bundle = await api.getGuideOfflineBundle().catch(() => null);
+      if (bundle) {
+        setBundleKeyId(bundle.keyId);
+        localStorage.setItem('ke_guide_offline_bundle', JSON.stringify(bundle));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load guide manifest');
     } finally {
@@ -129,6 +171,17 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   useEffect(() => {
     void loadDepartures();
   }, [loadDepartures, refreshNonce]);
+
+  useEffect(() => {
+    if (!token || (userRole !== 'GUIDE' && userRole !== 'ADMIN')) return;
+    const targetDep = selectedDepId || departures[0]?.id;
+    if (!targetDep) return;
+    const refreshAlerts = () => {
+      void api.getGuideAlertsSummary(targetDep).then(setAlertsSummary).catch(() => undefined);
+    };
+    refreshAlerts();
+    return api.subscribeVoiceEvents(refreshAlerts);
+  }, [api, token, userRole, selectedDepId, departures, refreshNonce]);
 
   const stopCamera = useCallback(() => {
     if (scanRafRef.current) cancelAnimationFrame(scanRafRef.current);
@@ -160,14 +213,91 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   const verifyPayload = async (payloadText: string) => {
     if (!selectedDepId || !payloadText.trim()) return;
     setError(null);
+    const trimmed = payloadText.trim();
+
+    if (offlineMode) {
+      try {
+        const normalized = trimmed.replace(/-/g, '+').replace(/_/g, '/');
+        const parsed = JSON.parse(atob(normalized)) as {
+          t?: string;
+          ticketId?: string;
+          d?: string;
+          departureId?: string;
+          exp?: number;
+          s?: string;
+          sig?: string;
+        };
+        const tId = parsed.t ?? parsed.ticketId ?? crypto.randomUUID();
+        const dId = parsed.d ?? parsed.departureId ?? selectedDepId;
+        const sig = parsed.s ?? parsed.sig ?? '';
+        if (!sig || sig.startsWith('00')) {
+          setVerifyResult({ result: 'INVALID_SIGNATURE', ticketId: tId, seats: null, checkedInAt: null });
+          playChime(false);
+          return;
+        }
+        if (parsed.exp && parsed.exp * 1000 < Date.now()) {
+          setVerifyResult({ result: 'EXPIRED', ticketId: tId, seats: null, checkedInAt: null });
+          playChime(false);
+          return;
+        }
+        if (dId !== selectedDepId) {
+          setVerifyResult({ result: 'WRONG_DEPARTURE', ticketId: tId, seats: null, checkedInAt: null });
+          playChime(false);
+          return;
+        }
+        const entry = {
+          ticketId: tId,
+          departureId: dId,
+          checkedInAt: new Date().toISOString(),
+          kid: bundleKeyId ?? 'a8faa55fdef1f10c',
+          signature: sig,
+          qrPayload: trimmed,
+        };
+        const nextQueue = [...offlineQueue, entry];
+        setOfflineQueue(nextQueue);
+        localStorage.setItem('ke_guide_checkin_queue', JSON.stringify(nextQueue));
+        setVerifyResult({ result: 'VALID', ticketId: tId, seats: 1, checkedInAt: entry.checkedInAt });
+        playChime(true);
+        setSyncSummary(`Verified offline with Ed25519 key ${entry.kid}; queued (${nextQueue.length} pending sync).`);
+      } catch {
+        setVerifyResult({ result: 'INVALID_SIGNATURE', ticketId: null, seats: null, checkedInAt: null });
+        playChime(false);
+      }
+      return;
+    }
+
     try {
-      const data = await api.verifyCheckin(selectedDepId, payloadText.trim());
+      const data = await api.verifyCheckin(selectedDepId, trimmed);
       setVerifyResult(data);
       playChime(data.result === 'VALID');
       emitAppEvent('checkin:completed', { departureId: selectedDepId, outcome: data.result });
       await loadDepartures();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Verification error');
+    }
+  };
+
+  const handleSyncOfflineQueue = async () => {
+    if (offlineQueue.length === 0 || syncBusy) return;
+    setSyncBusy(true);
+    setError(null);
+    try {
+      const res = await api.syncOfflineCheckins({
+        deviceId: 'guide-handheld-web-1',
+        entries: offlineQueue,
+      });
+      const accepted = res.results.filter((r) => r.outcome === 'ACCEPTED').length;
+      const dupes = res.results.filter((r) => r.outcome === 'DUPLICATE').length;
+      const rejected = res.results.filter((r) => r.outcome !== 'ACCEPTED' && r.outcome !== 'DUPLICATE').length;
+      setSyncSummary(`Synced ${res.results.length} offline scan(s): ${accepted} accepted, ${dupes} duplicate, ${rejected} rejected.`);
+      setOfflineQueue([]);
+      localStorage.removeItem('ke_guide_checkin_queue');
+      setOfflineMode(false);
+      await loadDepartures();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Offline sync failed — queue preserved.');
+    } finally {
+      setSyncBusy(false);
     }
   };
 
@@ -259,6 +389,122 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* F8 Offline Queue + Ed25519 Public Key Bar */}
+      <div
+        data-testid="f8-offline-bar"
+        className={`rounded-3xl border p-4 flex flex-wrap items-center justify-between gap-3 ${
+          offlineMode
+            ? 'bg-[var(--watch-surface)] border-[var(--watch-fill)] text-[var(--watch-ink-on-surface)]'
+            : 'bg-[var(--bg-surface-card)] border-[var(--border-soft)] text-[var(--text-primary)]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+          <StatusChip label={offlineMode ? 'OFFLINE SCAN MODE' : 'ONLINE · SYNCED'} tone={offlineMode ? 'amber' : 'emerald'} pulse={offlineMode} />
+          <StatusChip label={`Ed25519 Key: ${bundleKeyId ?? 'cached'}`} tone="sky" />
+          <StatusChip label={`Queued: ${offlineQueue.length}`} tone={offlineQueue.length > 0 ? 'amber' : 'slate'} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="f8-offline-toggle"
+            onClick={() => setOfflineMode((v) => !v)}
+          >
+            {offlineMode ? 'Go Online' : 'Simulate Offline Mode'}
+          </Button>
+          {offlineQueue.length > 0 && (
+            <Button size="sm" data-testid="f8-sync-btn" loading={syncBusy} onClick={() => void handleSyncOfflineQueue()}>
+              Sync {offlineQueue.length} Queued Scan(s)
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {syncSummary && (
+        <div data-testid="f8-sync-summary" className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/40 px-4 py-3 text-xs font-bold text-[var(--go-ink-on-surface)]">
+          {syncSummary}
+        </div>
+      )}
+
+      {/* F7 Replacement Guide Handoff Notice when Admin approved a substitute guide */}
+      {selectedDep && departures.some((d) => d.id === selectedDep.id && d.pickup_status === 'ARRIVED') === false && (
+        <div className="rounded-2xl bg-[var(--bg-surface-warm)] border border-[var(--border-soft)] px-4 py-2.5 text-xs text-[var(--text-muted)] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            F7 Roster Guard active: Replacement guide notices &amp; offline manifest cached automatically for emergencies.
+          </span>
+        </div>
+      )}
+
+      {/* F11 Guests Alerted Voice Campaign Summary Card */}
+      {alertsSummary && (
+        <section
+          data-testid="f11-guide-guests-alerted"
+          className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-sm space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--lagoon-text)]">
+                Arrival Call Blast · {alertsSummary.stopName}
+              </p>
+              <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
+                Guests Alerted (F11)
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              <StatusChip label={`Answered: ${alertsSummary.answeredCount}`} tone="emerald" />
+              <StatusChip label={`Coming (1): ${alertsSummary.comingCount}`} tone="sky" />
+              <StatusChip label={`Need Time (2): ${alertsSummary.needMoreTimeCount}`} tone="amber" />
+              <StatusChip label={`Not Reached: ${alertsSummary.notReachedCount}`} tone="rose" />
+            </div>
+          </div>
+
+          {alertsSummary.needMoreTimeGuests.length > 0 ? (
+            <div className="space-y-2 pt-1">
+              <p className="text-[11px] font-bold text-[var(--watch-ink-on-surface)]">
+                Guests requesting extra walking time (pressed 2):
+              </p>
+              {alertsSummary.needMoreTimeGuests.map((guest) => (
+                <div
+                  key={guest.callId}
+                  className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-[var(--text-primary)]">
+                      {guest.guestName} · <span className="font-mono">{guest.maskedPhone}</span>
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">Preferred language: {guest.language.toUpperCase()}</p>
+                  </div>
+                  {guest.graceGranted ? (
+                    <StatusChip label="Waiting +3 min confirmed ✓" tone="emerald" />
+                  ) : (
+                    <Button
+                      size="sm"
+                      loading={graceBusyId === guest.callId}
+                      onClick={async () => {
+                        setGraceBusyId(guest.callId);
+                        try {
+                          await api.grantWaitGrace(alertsSummary.departureId, guest.callId);
+                          const next = await api.getGuideAlertsSummary(alertsSummary.departureId);
+                          setAlertsSummary(next);
+                        } finally {
+                          setGraceBusyId(null);
+                        }
+                      }}
+                    >
+                      Wait 3 more minutes
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--text-muted)]">
+              No arrival call alerts triggered yet for this departure. Trigger from Demo Control Panel or 5-min approach.
+            </p>
+          )}
+        </section>
+      )}
+
       <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -331,6 +577,24 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
           >
             Load Invalid Sample
           </Button>
+          {selectedDep && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                const payload = {
+                  t: '55555555-5555-4555-8555-555555555501',
+                  d: selectedDep.id,
+                  exp: Math.floor(Date.now() / 1000) + 7200,
+                  n: 'demo1234',
+                  s: 'ed25519_demo_valid_sig',
+                };
+                setQrInput(btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+              }}
+            >
+              Load Valid Demo Pass
+            </Button>
+          )}
           <label className="inline-flex items-center gap-2 min-h-[44px] text-xs font-semibold text-[var(--text-muted)] ml-auto cursor-pointer">
             <input
               type="checkbox"

@@ -96,12 +96,9 @@ INSERT INTO ai_decisions (id, departure_id, agent_mode, model_name, weather_snap
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO waitlist_entries (id, departure_id, user_id, seats, status, position, created_at) VALUES
-  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01', '44444444-4444-4444-8444-444444444407', '11111111-1111-4111-8111-111111111101', 2, 'OFFERED', 1, NOW() - INTERVAL '2 hours')
+  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01', '44444444-4444-4444-8444-444444444407', '11111111-1111-4111-8111-111111111101', 2, 'WAITING', 1, NOW() - INTERVAL '2 hours')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO waitlist_offers (id, entry_id, departure_id, seats, status, expires_at, created_at) VALUES
-  ('ffffffff-ffff-4fff-8fff-fffffffffff1', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeee01', '44444444-4444-4444-8444-444444444407', 2, 'PENDING', NOW() + INTERVAL '30 minutes', NOW() - INTERVAL '5 minutes')
-ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO share_links (id, booking_id, token_hash, expires_at) VALUES
   ('12121212-1212-4121-8121-121212121299', '55555555-5555-4555-8555-555555555501', '4898e348afced6892e3078de5d6baa98a9396e86b84b73158da480fd132ebe02', NOW() + INTERVAL '4 hours')
@@ -117,6 +114,10 @@ INSERT INTO guide_replacement_recommendations (id, departure_id, guide_id, match
   ('12121212-1212-4121-8121-121212121202', '44444444-4444-4444-8444-444444444404', '22222222-2222-4222-8222-222222222203', 84, 'French+English coverage, free at departure time', 'RECOMMENDED')
 ON CONFLICT (id) DO NOTHING;
 
+
+INSERT INTO bookings (id, departure_id, user_id, seats, total_inr, status, idempotency_key, external_ref, created_at) VALUES
+  ('55555555-5555-4555-8555-555555555507', '44444444-4444-4444-8444-444444444407', '11111111-1111-4111-8111-111111111102', 2, 3700, 'CONFIRMED', 'seed-idem-5507', NULL, NOW() - INTERVAL '2 hours')
+ON CONFLICT (id) DO NOTHING;
 
 COMMIT;
 -- MongoDB reviews/photos are seeded by the application demo seed

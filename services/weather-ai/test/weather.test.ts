@@ -264,3 +264,120 @@ describe('Weather metrics exposition (prometheus gauges)', () => {
     expect(text).toContain('excursions_service_up 1');
   });
 });
+
+describe('V2 F1/F3: health levels + decision receipt chain', () => {
+  const chainRow = (decisionId: string, prevHash: string, rationale: string) => ({
+    decisionId,
+    departureId: 'dep-1',
+    agentMode: 'SIMULATION',
+    riskScore: 48,
+    recommendedAction: 'MONITOR',
+    confidence: 0.73,
+    rationale,
+  });
+
+  it('maps scores to GO/WATCH/AT_RISK levels', async () => {
+    const { healthLevelForScore } = await import('../src/weather-ai.service.js');
+    expect(healthLevelForScore(18)).toBe('GO');
+    expect(healthLevelForScore(34)).toBe('GO');
+    expect(healthLevelForScore(35)).toBe('WATCH');
+    expect(healthLevelForScore(55)).toBe('WATCH');
+    expect(healthLevelForScore(74)).toBe('WATCH');
+    expect(healthLevelForScore(75)).toBe('AT_RISK');
+    expect(healthLevelForScore(88)).toBe('AT_RISK');
+  });
+
+  it('receipt recomputes hash and flags tampered rationale', async () => {
+    const { WeatherAiService, computeChainHash } = await import('../src/weather-ai.service.js');
+    const canonical = chainRow('dec-r', 'GENESIS', 'Rain building offshore.');
+    const hash = computeChainHash('GENESIS', canonical);
+    const dbRow = (rationale: string) => ({
+      id: 'dec-r',
+      departure_id: 'dep-1',
+      agent_mode: 'SIMULATION',
+      model_name: 'scripted-simulation',
+      recommended_action: 'MONITOR',
+      executed_action: 'NONE',
+      admin_override_action: null,
+      confidence: 0.73,
+      rationale,
+      risk_evaluation: { riskScore: 48 },
+      prev_hash: 'GENESIS',
+      hash,
+      created_at: new Date('2026-12-12T10:00:00Z'),
+    });
+    const makeSvc = (row: ReturnType<typeof dbRow>) => {
+      const svc = Object.create(WeatherAiService.prototype) as any;
+      svc.pool = {
+        query: vi.fn(async (sql: string) => {
+          if (sql.includes('FROM bookings')) return { rows: [{ '?column?': 1 }] };
+          if (sql.includes('ORDER BY created_at DESC, id DESC')) return { rows: [] };
+          return { rows: [row] };
+        }),
+      };
+      return svc;
+    };
+    const ok = await makeSvc(dbRow('Rain building offshore.')).getDecisionReceipt('dec-r', { userId: 'u1', role: 'TOURIST' });
+    expect(ok.chainValid).toBe(true);
+    expect(ok.hash).toBe(hash);
+    expect(ok.decisionAction).toBe('RECOMMENDED');
+    const bad = await makeSvc(dbRow('Tampered rationale.')).getDecisionReceipt('dec-r', { userId: 'u1', role: 'TOURIST' });
+    expect(bad.chainValid).toBe(false);
+  });
+
+  it('verifyChain detects the first broken link', async () => {
+    const { WeatherAiService, computeChainHash } = await import('../src/weather-ai.service.js');
+    const r1 = chainRow('dec-1', 'GENESIS', 'First decision.');
+    const h1 = computeChainHash('GENESIS', r1);
+    const r2 = chainRow('dec-2', h1, 'Second decision.');
+    const h2 = computeChainHash(h1, r2);
+    const toDb = (c: ReturnType<typeof chainRow>, prevHash: string, hash: string, rationale: string) => ({
+      id: c.decisionId,
+      departure_id: 'dep-1',
+      agent_mode: 'SIMULATION',
+      recommended_action: 'MONITOR',
+      confidence: 0.73,
+      rationale,
+      risk_evaluation: { riskScore: 48 },
+      prev_hash: prevHash,
+      hash,
+    });
+    const svc = Object.create(WeatherAiService.prototype) as any;
+    svc.pool = {
+      query: vi.fn(async () => ({
+        rows: [toDb(r1, 'GENESIS', h1, 'First decision.'), toDb(r2, h1, h2, 'Tampered second rationale.')],
+      })),
+    };
+    const res = await svc.verifyDecisionChain();
+    expect(res.valid).toBe(false);
+    expect(res.brokenAtDecisionId).toBe('dec-2');
+  });
+});
+
+describe('V2 F5 concierge (read-only, SIMULATION fallback)', () => {
+  it('parses filters and grounds answers in read-only tools without keys', async () => {
+    const prevO = process.env.OPENROUTER_API_KEY;
+    const prevG = process.env.GEMINI_API_KEY;
+    const prevF = globalThis.fetch;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    const { WeatherAiService } = await import('../src/weather-ai.service.js');
+    const svc = Object.create(WeatherAiService.prototype) as any;
+    svc.getDepartureHealth = vi.fn(async () => ({ score: 18, level: 'GO', source: 'LIVE' }));
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ tours: [{ id: 't1', title: 'Alleppey Boat', priceInr: 1200, departures: [{ id: 'd1' }] }] }), { status: 200 }),
+    ) as any;
+    try {
+      const res = await svc.conciergeQuery({ query: 'Boat tour in English under 2000 rupees' });
+      expect(res.agentMode).toBe('SIMULATION');
+      expect(res.structuredFilters).toMatchObject({ category: 'BOAT', language: 'en', maxPriceInr: 2000 });
+      expect(res.recommendedTours).toHaveLength(1);
+      expect(res.toolCalls.map((t: any) => t.tool)).toEqual(['search_tours', 'get_health_score']);
+      expect(res.explanation).toContain('Read-only search');
+    } finally {
+      if (prevO === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = prevO;
+      if (prevG === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prevG;
+      globalThis.fetch = prevF;
+    }
+  });
+});

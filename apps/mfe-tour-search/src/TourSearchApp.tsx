@@ -11,12 +11,14 @@ import {
   BoardingPassTicket,
   BottomSheet,
   Button,
+  DecisionReceipt,
   EmptyState,
   ErrorState,
   Icon,
   LanguagePicker,
   LoadingCard,
   Modal,
+  PhoneConsentField,
   SimulationBadge,
   StatusChip,
   StatusStepper,
@@ -24,6 +26,12 @@ import {
   WeatherSkyCard,
   createApiClient,
   emitAppEvent,
+  validateE164Phone,
+  type ConciergeQueryResponseDto,
+  type DecisionReceiptDto,
+  type DepartureHealthDto,
+  type ShareLinkDto,
+  type WaitlistOfferDto,
 } from '@excursions/ui-kit';
 
 export interface TourSearchProps {
@@ -33,6 +41,7 @@ export interface TourSearchProps {
   userRole?: string | null;
   refreshNonce?: number;
   onOpenPickup?: (departureId: string) => void;
+  onOpenShare?: (shareToken: string) => void;
   onRequireLogin?: () => void;
 }
 
@@ -60,6 +69,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   user,
   refreshNonce = 0,
   onOpenPickup,
+  onOpenShare,
   onRequireLogin,
 }) => {
   const api = useMemo(() => createApiClient(bffUrl, token), [bffUrl, token]);
@@ -68,9 +78,14 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   const [cacheHit, setCacheHit] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [healthByDep, setHealthByDep] = useState<Record<string, DepartureHealthDto>>({});
+  const [detailHealth, setDetailHealth] = useState<DepartureHealthDto | null>(null);
 
-  // Full search filters
+  // Full search filters + F5 Read-Only Concierge
   const [query, setQuery] = useState('');
+  const [conciergePrompt, setConciergePrompt] = useState('');
+  const [conciergeBusy, setConciergeBusy] = useState(false);
+  const [conciergeResult, setConciergeResult] = useState<ConciergeQueryResponseDto | null>(null);
   const [sameDay, setSameDay] = useState(true);
   const [dateFilter, setDateFilter] = useState('');
   const [timeSlot, setTimeSlot] = useState<'all' | 'morning' | 'afternoon' | 'evening'>('all');
@@ -78,7 +93,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   const [category, setCategory] = useState('');
   const [availableOnly, setAvailableOnly] = useState(false);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const [checkoutStep, setCheckoutStep] = useState<'seats' | 'details' | 'pay'>('seats');
+  const [checkoutStep, setCheckoutStep] = useState<'seats' | 'details' | 'guard' | 'pay'>('seats');
 
   const [detailTour, setDetailTour] = useState<TourDetailPayload | null>(null);
   const [detailImgBroken, setDetailImgBroken] = useState(false);
@@ -86,6 +101,11 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   const [selectedDep, setSelectedDep] = useState<DepartureSummary | null>(null);
   const [travellerName, setTravellerName] = useState(user?.fullName ?? 'Ananya Nair');
   const [seats, setSeats] = useState(1);
+  const [weatherGuardChoice, setWeatherGuardChoice] = useState<'RESCHEDULE' | 'REFUND'>('RESCHEDULE');
+  const [countryCode, setCountryCode] = useState('+91');
+  const [nationalPhone, setNationalPhone] = useState('');
+  const [voiceLanguage, setVoiceLanguage] = useState<LanguageCode>('en');
+  const [voiceConsent, setVoiceConsent] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'MOCK_UPI' | 'MOCK_CARD'>('MOCK_UPI');
   const [simulateDecline, setSimulateDecline] = useState(false);
   const [bookingBusy, setBookingBusy] = useState(false);
@@ -95,8 +115,13 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   const [bookings, setBookings] = useState<BookingResponse[]>([]);
   const [activeBooking, setActiveBooking] = useState<BookingResponse | null>(null);
   const [alternativesByBooking, setAlternativesByBooking] = useState<Record<string, AlternativeDeparture[]>>({});
+  const [guardByBooking, setGuardByBooking] = useState<Record<string, { fallback: 'RESCHEDULE' | 'REFUND'; preferredDepartureId?: string | null }>>({});
   const [swapBusyId, setSwapBusyId] = useState<string | null>(null);
   const [swapMsg, setSwapMsg] = useState<string | null>(null);
+  const [receiptModal, setReceiptModal] = useState<DecisionReceiptDto | null>(null);
+  const [shareModal, setShareModal] = useState<ShareLinkDto | null>(null);
+  const [waitlistOffers, setWaitlistOffers] = useState<WaitlistOfferDto[]>([]);
+  const [waitlistMsg, setWaitlistMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (user?.fullName) setTravellerName(user.fullName);
@@ -130,6 +155,20 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
               .filter((t) => t.departures.length > 0);
       setTours(filteredByTime);
       setCacheHit(data.cacheHit);
+
+      // F1: fetch health scores for displayed tours' primary departures
+      const depIds = filteredByTime.map((t) => t.departures[0]?.id).filter(Boolean) as string[];
+      const healthEntries = await Promise.all(
+        depIds.map(async (id) => {
+          const h = await api.getDepartureHealth(id).catch(() => null);
+          return h ? ([id, h] as const) : null;
+        }),
+      );
+      const nextHealth: Record<string, DepartureHealthDto> = {};
+      healthEntries.forEach((item) => {
+        if (item) nextHealth[item[0]] = item[1];
+      });
+      setHealthByDep(nextHealth);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load tours');
     } finally {
@@ -144,17 +183,25 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       return;
     }
     try {
-      const list = await api.listBookings(user ?? undefined);
+      const [list, offers] = await Promise.all([
+        api.listBookings(user ?? undefined),
+        api.listWaitlistOffers().catch(() => []),
+      ]);
       setBookings(list);
+      setWaitlistOffers(offers);
       localStorage.setItem('ke_offline_bookings', JSON.stringify(list));
       navigator.serviceWorker?.controller?.postMessage({ type: 'CACHE_TICKETS', payload: list });
 
+      const guardMap: Record<string, { fallback: 'RESCHEDULE' | 'REFUND'; preferredDepartureId?: string | null }> = {};
       for (const b of list) {
+        const g = api.getWeatherGuardMockPref(b.id);
+        if (g) guardMap[b.id] = { fallback: g.fallback, preferredDepartureId: g.preferredDepartureId };
         if (b.status === 'CANCELLED') {
           const alts = await api.findAlternatives(b.id).catch(() => []);
           setAlternativesByBooking((prev) => ({ ...prev, [b.id]: alts }));
         }
       }
+      setGuardByBooking((prev) => ({ ...guardMap, ...prev }));
     } catch {
       const cached = localStorage.getItem('ke_offline_bookings');
       if (cached) setBookings(JSON.parse(cached) as BookingResponse[]);
@@ -172,8 +219,14 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   const openDetail = async (tourId: string) => {
     try {
       setDetailImgBroken(false);
+      setDetailHealth(null);
       const detail = await api.getTourDetail(tourId);
       setDetailTour(detail);
+      const primaryDep = detail.departures?.[0]?.id;
+      if (primaryDep) {
+        const h = await api.getDepartureHealth(primaryDep).catch(() => null);
+        if (h) setDetailHealth(h);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load tour details');
     }
@@ -185,6 +238,11 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
     setSelectedTour(tour);
     setSelectedDep(dep);
     setSeats(1);
+    setWeatherGuardChoice('RESCHEDULE');
+    setCountryCode('+91');
+    setNationalPhone('');
+    setVoiceLanguage((dep.language as LanguageCode) || 'en');
+    setVoiceConsent(false);
     setCheckoutStep('seats');
     emitAppEvent('departure:selected', { departureId: dep.id, tourId: tour.id });
   };
@@ -193,6 +251,11 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
     if (!selectedDep || bookingBusy) return;
     if (!token) {
       onRequireLogin?.();
+      return;
+    }
+    const phoneCheck = validateE164Phone(countryCode, nationalPhone);
+    if (!phoneCheck.valid) {
+      setBookingError(phoneCheck.error ?? 'Invalid phone number');
       return;
     }
     setBookingBusy(true);
@@ -204,10 +267,21 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           seats,
           paymentMethod,
           simulatePaymentFailure: simulateDecline,
+          phoneE164: phoneCheck.e164,
+          preferredLanguage: voiceLanguage,
+          voiceCallConsent: Boolean(voiceConsent && phoneCheck.e164),
         },
         pendingIdempotencyRef.current,
         user ?? undefined,
       );
+      // F2: persist Weather Guard backup choice (requires explicit confirm tap on cancellation)
+      const preferredAltId = selectedTour?.departures.find((d) => d.id !== selectedDep.id && d.seatsRemaining > 0)?.id;
+      await api.setWeatherGuard(created.id, weatherGuardChoice, preferredAltId, user?.id).catch(() => undefined);
+      setGuardByBooking((prev) => ({
+        ...prev,
+        [created.id]: { fallback: weatherGuardChoice, preferredDepartureId: preferredAltId },
+      }));
+
       setActiveBooking(created);
       setSelectedDep(null);
       setSimulateDecline(false);
@@ -215,7 +289,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       emitAppEvent('notification:received', {
         id: crypto.randomUUID(),
         title: 'Boarding Pass Ready',
-        body: `${created.tourTitle ?? 'Tour'} (${created.seats} seat) confirmed.`,
+        body: `${created.tourTitle ?? 'Tour'} (${created.seats} seat) confirmed · Weather Guard (${weatherGuardChoice}) saved.`,
         tone: 'success',
       });
       await fetchTours();
@@ -224,6 +298,72 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       setBookingError(err instanceof Error ? err.message : 'Booking failed. Safe to retry.');
     } finally {
       setBookingBusy(false);
+    }
+  };
+
+  const handleConciergeSearch = async (promptText: string, langHint?: LanguageCode) => {
+    const trimmed = promptText.trim();
+    if (!trimmed) return;
+    setConciergeBusy(true);
+    try {
+      const res = await api.queryConcierge(trimmed, langHint ?? (language || undefined));
+      setConciergeResult(res);
+      if (res.structuredFilters?.category) setCategory(res.structuredFilters.category);
+      if (res.structuredFilters?.language) setLanguage(res.structuredFilters.language as LanguageCode);
+      if (typeof res.structuredFilters?.location === 'string') setQuery(res.structuredFilters.location);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI Concierge unavailable right now.');
+    } finally {
+      setConciergeBusy(false);
+    }
+  };
+
+  const handleJoinWaitlist = async (tour: TourSummary, dep: DepartureSummary) => {
+    if (!token) {
+      onRequireLogin?.();
+      return;
+    }
+    try {
+      const entry = await api.joinWaitlist(dep.id, 1, user?.id);
+      setWaitlistMsg(`Added to Smart Waitlist (#${entry.position}) for ${tour.title}. We notify you if a seat opens.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to join waitlist.');
+    }
+  };
+
+  const handleWaitlistOffer = async (offerId: string, accept: boolean) => {
+    try {
+      if (accept) {
+        await api.acceptWaitlistOffer(offerId, crypto.randomUUID());
+        setWaitlistMsg('Waitlist seat accepted and confirmed!');
+      } else {
+        await api.declineWaitlistOffer(offerId);
+        setWaitlistMsg('Waitlist offer declined; passed to next traveller in queue.');
+      }
+      await fetchBookings();
+      await fetchTours();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to process waitlist offer.');
+    }
+  };
+
+  const handleSharePickup = async (bookingId: string) => {
+    try {
+      const link = await api.createShareLink(bookingId, 240);
+      setShareModal(link);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create pickup share link.');
+    }
+  };
+
+  const openDecisionReceipt = async () => {
+    try {
+      const decisions = await api.listAdminWeatherDecisions().catch(() => []);
+      const firstId = decisions[0]?.id ?? '88888888-8888-4888-8888-888888888903';
+      const receipt = await api.getDecisionReceipt(firstId);
+      setReceiptModal(receipt);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load decision receipt.');
     }
   };
 
@@ -367,8 +507,8 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 key={chip.lang}
                 type="button"
                 onClick={() => {
-                  setQuery(chip.query);
-                  setLanguage(chip.lang);
+                  setConciergePrompt(chip.text);
+                  void handleConciergeSearch(chip.text, chip.lang);
                 }}
                 className="shrink-0 min-h-[44px] px-3.5 py-2 rounded-2xl bg-[#12202B]/35 hover:bg-[#12202B]/55 text-[#FBF7F0] border border-white/20 text-xs font-semibold ke-ease"
               >
@@ -376,6 +516,59 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
               </button>
             ))}
           </div>
+
+          {/* F5 Read-Only AI Concierge Search Bar */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleConciergeSearch(conciergePrompt);
+            }}
+            className="flex flex-col sm:flex-row gap-2 pt-1"
+          >
+            <input
+              aria-label="Ask AI Concierge"
+              data-testid="f5-concierge-input"
+              type="text"
+              value={conciergePrompt}
+              onChange={(e) => setConciergePrompt(e.target.value)}
+              placeholder="Ask AI Concierge (read-only): e.g. Boat tour tomorrow in Alleppey..."
+              className="flex-1 min-h-[44px] px-4 py-2 rounded-xl bg-black/30 border border-white/25 text-xs sm:text-sm text-white placeholder:text-[#F1E8D8]/70 focus:outline-none focus:ring-2 focus:ring-[#F2A93B]"
+            />
+            <Button type="submit" variant="accent" size="sm" loading={conciergeBusy}>
+              <Icon name="sparkles" className="w-3.5 h-3.5" />
+              Ask AI Concierge
+            </Button>
+          </form>
+
+          {conciergeResult && (
+            <div
+              data-testid="f5-concierge-result"
+              className="rounded-2xl bg-[#12202B]/80 border border-white/20 p-3.5 text-xs space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <SimulationBadge mode={conciergeResult.agentMode} modelName={conciergeResult.modelName ?? undefined} />
+                  <StatusChip label="READ-ONLY · NEVER BOOKS" tone="sky" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConciergeResult(null)}
+                  className="text-[#F1E8D8] underline text-[11px]"
+                >
+                  Dismiss
+                </button>
+              </div>
+              <p className="font-semibold text-white">{conciergeResult.reply}</p>
+              <p className="text-[#F1E8D8]/90">{conciergeResult.explanation}</p>
+              <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+                {(conciergeResult.toolCalls ?? []).map((tc, i) => (
+                  <span key={i} className="px-2 py-0.5 rounded bg-black/40 text-[#F2A93B] border border-white/10">
+                    {tc.tool}({JSON.stringify(tc.output)})
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Search & Multi-Filter Card */}
@@ -421,7 +614,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 variant="outline"
                 size="sm"
                 className="md:hidden"
-                aria-label="Open filter bottom sheet"
+                aria-label="Filters and schedule drawer"
                 onClick={() => setFilterSheetOpen(true)}
               >
                 <Icon name="sliders" className="w-4 h-4" />
@@ -476,19 +669,57 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
       {error && <ErrorState message={error} onRetry={() => void fetchTours()} />}
 
       {swapMsg && (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3.5 text-sm font-semibold text-emerald-950 flex items-center gap-2.5 shadow-sm">
-          <Icon name="check" className="w-4 h-4 text-emerald-700 shrink-0" />
+        <div className="rounded-2xl bg-[var(--go-surface)] border border-[var(--go)]/40 px-4 py-3.5 text-sm font-semibold text-[var(--go-ink-on-surface)] flex items-center gap-2.5 shadow-sm">
+          <Icon name="check" className="w-4 h-4 shrink-0" />
           <span>{swapMsg}</span>
         </div>
       )}
 
-      {/* Workflow 3: Weather Cancellation Notice + Explicit One-Tap Reschedule / Refund */}
+      {waitlistMsg && (
+        <div className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/40 px-4 py-3 text-xs font-bold text-[var(--watch-ink-on-surface)] flex items-center justify-between gap-2">
+          <span>{waitlistMsg}</span>
+          <button type="button" onClick={() => setWaitlistMsg(null)} className="underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* F6 Waitlist Seat Offers */}
+      {waitlistOffers.filter((o) => o.status === 'PENDING').length > 0 && (
+        <section className="rounded-3xl border-2 border-[var(--accent)] bg-[var(--bg-surface-card)] p-5 shadow-[var(--shadow-soft)] space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">Smart Waitlist Seat Offer Ready</h3>
+            <StatusChip label="OFFER EXPIRING" tone="amber" pulse />
+          </div>
+          {waitlistOffers
+            .filter((o) => o.status === 'PENDING')
+            .map((offer) => (
+              <div key={offer.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--bg-surface-subtle)] p-4 border border-[var(--border-soft)]">
+                <p className="text-xs font-semibold text-[var(--text-primary)]">
+                  {offer.seats} seat(s) opened on your waitlisted departure · Expires {new Date(offer.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </p>
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => void handleWaitlistOffer(offer.id, true)}>
+                    Accept Offer
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => void handleWaitlistOffer(offer.id, false)}>
+                    Decline
+                  </Button>
+                </div>
+              </div>
+            ))}
+        </section>
+      )}
+
+      {/* Workflow 3: Weather Cancellation Notice + F2 Pre-filled Weather Guard + F3 Decision Receipt */}
       {bookings
         .filter((b) => b.status === 'CANCELLED')
         .map((cancelled) => {
           const alts = alternativesByBooking[cancelled.id] ?? [];
-          const primaryAlt = alts[0];
-          const otherAlts = alts.slice(1);
+          const guardPref = guardByBooking[cancelled.id];
+          const primaryAlt =
+            alts.find((a) => a.departureId === guardPref?.preferredDepartureId) ?? alts[0];
+          const otherAlts = alts.filter((a) => a.departureId !== primaryAlt?.departureId);
           return (
             <section
               key={cancelled.id}
@@ -500,21 +731,37 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusChip label="WEATHER CANCELLATION" tone="rose" pulse />
                     <SimulationBadge mode="SIMULATION" label="AI SAFETY AGENT · SIMULATION" />
+                    {guardPref && (
+                      <StatusChip
+                        label={`Weather Guard pre-selected: ${guardPref.fallback}`}
+                        tone="amber"
+                      />
+                    )}
                   </div>
                   <h3 className="font-display text-xl font-bold text-[var(--text-primary)]">
                     Your {cancelled.tourTitle} departure is paused for safety
                   </h3>
                   <p className="text-sm text-[var(--text-primary)] max-w-2xl">
-                    Reason: Monsoon rain &amp; winds breached verified safety thresholds for this route. We never move your booking automatically—tap to switch to a covered departure or refund in full:
+                    Reason: Rain &amp; wind exceeded verified safety limits. We never move your booking automatically—confirm your preferred option below:
                   </p>
                 </div>
+                <Button variant="outline" size="sm" onClick={() => void openDecisionReceipt()}>
+                  View Decision Receipt
+                </Button>
               </div>
 
               {primaryAlt ? (
                 <div className="rounded-2xl bg-[var(--bg-surface-card)] border-2 border-[var(--go)]/40 p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <StatusChip label={`Recommended (${primaryAlt.matchScore}% match)`} tone="emerald" />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusChip
+                        label={
+                          guardPref?.fallback === 'RESCHEDULE'
+                            ? `Weather Guard Backup · ${primaryAlt.matchScore}% match`
+                            : `Recommended (${primaryAlt.matchScore}% match)`
+                        }
+                        tone="emerald"
+                      />
                       <span className="text-xs font-bold text-[var(--text-muted)]">
                         {primaryAlt.language.toUpperCase()} · {primaryAlt.seatsRemaining} seats left
                       </span>
@@ -526,13 +773,14 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                   </div>
                   <div className="flex flex-wrap gap-2.5">
                     <Button
+                      variant={guardPref?.fallback === 'REFUND' ? 'outline' : 'primary'}
                       loading={swapBusyId === cancelled.id}
                       onClick={() => void handleRebookOrRefund(cancelled.id, 'REBOOK', primaryAlt.departureId)}
                     >
                       Reschedule to {new Date(primaryAlt.startsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </Button>
                     <Button
-                      variant="outline"
+                      variant={guardPref?.fallback === 'REFUND' ? 'primary' : 'outline'}
                       loading={swapBusyId === cancelled.id}
                       onClick={() => void handleRebookOrRefund(cancelled.id, 'REFUND')}
                     >
@@ -598,6 +846,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             pickupPointName={activeBooking.pickupPointName}
             seats={activeBooking.seats}
             onTrackPickup={() => onOpenPickup?.(activeBooking.departureId)}
+            onSharePickup={() => void handleSharePickup(activeBooking.id)}
           />
         </section>
       )}
@@ -627,18 +876,25 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
         />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {tours.map((tour) => (
-            <TourCard
-              key={tour.id}
-              tour={tour}
-              onInspectReviews={(id) => void openDetail(id)}
-              onOpenPickup={(depId) => {
-                emitAppEvent('departure:selected', { departureId: depId, tourId: tour.id });
-                onOpenPickup?.(depId);
-              }}
-              onBookDeparture={openCheckout}
-            />
-          ))}
+          {tours.map((tour) => {
+            const dep0 = tour.departures[0];
+            const h = dep0 ? healthByDep[dep0.id] : undefined;
+            return (
+              <TourCard
+                key={tour.id}
+                tour={tour}
+                healthScore={h?.score}
+                healthVerdict={h?.level}
+                onInspectReviews={(id) => void openDetail(id)}
+                onOpenPickup={(depId) => {
+                  emitAppEvent('departure:selected', { departureId: depId, tourId: tour.id });
+                  onOpenPickup?.(depId);
+                }}
+                onBookDeparture={openCheckout}
+                onJoinWaitlist={(t, d) => void handleJoinWaitlist(t, d)}
+              />
+            );
+          })}
         </div>
       )}
 
@@ -699,6 +955,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
               steps={[
                 { key: 'seats', label: 'Seats' },
                 { key: 'details', label: 'Guest' },
+                { key: 'guard', label: 'Weather Guard' },
                 { key: 'pay', label: 'Confirm & QR' },
               ]}
             />
@@ -744,6 +1001,51 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 >
                   +
                 </Button>
+              </div>
+            </div>
+
+            {/* F11 Optional Arrival Voice Alerts & Consent (unchecked by default) */}
+            <PhoneConsentField
+              countryCode={countryCode}
+              nationalPhone={nationalPhone}
+              preferredLanguage={voiceLanguage}
+              voiceConsent={voiceConsent}
+              onChangeCountryCode={setCountryCode}
+              onChangeNationalPhone={setNationalPhone}
+              onChangeLanguage={setVoiceLanguage}
+              onChangeConsent={setVoiceConsent}
+            />
+
+            {/* F2 Weather Guard Choice */}
+            <div className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--primary)]">
+                  Weather Guard Backup (F2)
+                </span>
+                <StatusChip label="Always asks to confirm" tone="sky" />
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Pre-choose your backup if monsoon weather pauses this trip. Nothing moves without your confirm tap.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {(['RESCHEDULE', 'REFUND'] as const).map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    data-testid={`weather-guard-${choice.toLowerCase()}`}
+                    onClick={() => {
+                      setWeatherGuardChoice(choice);
+                      setCheckoutStep('guard');
+                    }}
+                    className={`min-h-[44px] px-3 py-2 rounded-xl border-2 text-left text-xs font-bold ke-ease ${
+                      weatherGuardChoice === choice
+                        ? 'border-[var(--primary)] bg-[var(--go-surface)] text-[var(--text-primary)]'
+                        : 'border-[var(--border-soft)] bg-[var(--bg-surface-card)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {choice === 'RESCHEDULE' ? 'Auto-suggest swap' : 'Prefer full refund'}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -823,9 +1125,28 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
               </div>
             )}
             <WeatherSkyCard
-              scenario={detailTour.departures.some((d) => d.status === 'CANCELLED') ? 'RAIN' : 'CLEAR'}
+              scenario={
+                detailHealth?.level === 'AT_RISK'
+                  ? 'ROUGH_SEA'
+                  : detailHealth?.level === 'WATCH'
+                    ? 'HIGH_WIND'
+                    : detailTour.departures.some((d) => d.status === 'CANCELLED')
+                      ? 'RAIN'
+                      : 'CLEAR'
+              }
               title={detailTour.pickupPointName}
-              summary={`Verified coastal departure monitor · ${detailTour.departures.filter((d) => d.status !== 'CANCELLED').length} open slot(s) today. Detailed 48h Health outlook syncs with contracts-v2.`}
+              healthScore={detailHealth?.score}
+              summary={
+                detailHealth
+                  ? `${detailHealth.level} (Risk ${detailHealth.score}/100 · ${detailHealth.source}): ${detailHealth.factors.map((f) => f.label).join(' · ')}`
+                  : `Verified coastal departure monitor · ${detailTour.departures.filter((d) => d.status !== 'CANCELLED').length} open slot(s) today.`
+              }
+              outlook={detailHealth?.outlook48h?.map((slot) => ({
+                timeLabel: new Date(slot.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                condition: slot.riskScore >= 70 ? 'Squall Risk' : slot.riskScore >= 40 ? 'Breezy' : 'Calm',
+                rainMm: slot.rainMmPerHr ?? 0,
+                score: slot.riskScore,
+              }))}
             />
             <p className="text-sm text-[var(--text-primary)]">{detailTour.description}</p>
             <div className="rounded-2xl bg-[var(--bg-surface-subtle)] p-3.5 text-xs text-[var(--text-primary)] border border-[var(--border-soft)]">
@@ -846,6 +1167,69 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                     <p className="text-xs text-[var(--text-muted)]">{r.comment}</p>
                   </div>
                 ))
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* F3 Decision Receipt Modal */}
+      <Modal
+        open={Boolean(receiptModal)}
+        title="Cryptographic Decision Receipt (F3)"
+        subtitle="Hash-chained audit record (SHA-256)"
+        onClose={() => setReceiptModal(null)}
+      >
+        {receiptModal && (
+          <DecisionReceipt
+            decisionId={receiptModal.decisionId ?? ''}
+            agentMode={receiptModal.agentMode ?? 'SIMULATION'}
+            action={receiptModal.decisionAction ?? 'RECOMMENDED'}
+            hash={receiptModal.hash}
+            prevHash={receiptModal.prevHash}
+            chainVerified={receiptModal.chainValid}
+            rationale={receiptModal.rationale ?? 'Decision recorded in immutable audit chain.'}
+          />
+        )}
+      </Modal>
+
+      {/* F9 Share Live Pickup Modal */}
+      <Modal
+        open={Boolean(shareModal)}
+        title="Share Live Pickup Link (F9)"
+        subtitle="Read-only · Expiring token · Zero PII shared"
+        onClose={() => setShareModal(null)}
+      >
+        {shareModal && (
+          <div data-testid="f9-share-modal" className="space-y-4">
+            <div className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3.5 text-xs space-y-1.5">
+              <p className="font-bold text-[var(--text-primary)]">Anyone with this link sees only pickup jetty &amp; shuttle ETA:</p>
+              <p className="font-mono break-all text-[var(--lagoon-text)]">{shareModal.url}</p>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Expires at {new Date(shareModal.expiresAt).toLocaleString()}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(shareModal.url);
+                }}
+              >
+                Copy Link
+              </Button>
+              {onOpenShare && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const tok = shareModal.shareToken;
+                    setShareModal(null);
+                    onOpenShare(tok);
+                  }}
+                >
+                  Open Live Share View
+                </Button>
               )}
             </div>
           </div>

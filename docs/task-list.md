@@ -66,17 +66,19 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] Verify Playwright E2E (Workflows 1–3, `MapFallback`, RBAC guard, `390px` mobile & `1280px` desktop) + `@axe-core/playwright` (`0` serious/critical violations on 5 key screens) in `VITE_API_MODE=mock`
 - [x] Capture 9 screenshots in `docs/screenshots/`, `docs/recordings/wf1-walkthrough.webm`, manual recording steps in `docs/recordings/README.md`, and `docs/walkthroughs/antigravity-slice-1..7.md`
 - [x] V2 Track A (`Monsoon & Backwater` WCAG AA light/dark tokens, `Fraunces`/`Manrope`/`Noto Sans Malayalam & Devanagari`, `BottomSheet`, `BoardingPassTicket` boost, `F4` on-device pickup assistant, PWA install, Story Stepper, Playwright + Axe `4 passed`) — [antigravity-v2-track-a.md](docs/walkthroughs/antigravity-v2-track-a.md)
-- [x] V2 Stage 0b contracts delivered (`packages/contracts` v2.0.0-proposal.0: OpenAPI +16 paths, 6 events, data-model, 21 fixtures incl. hash-chain/edge cases) — **awaiting owner approval + `contracts-v2` tag** (Track B gated on tag)
-- [ ] V2 Track B priorities (cut order F9 → F5 → F7 → F8 → F6; never cut P0):
-  - [ ] **P0** F1 Tour Health Score + 48h outlook (backend risk engine → frontend display)
-  - [ ] **P0** F3 Decision Receipt + hash-chain verification
-  - [ ] **P1** F2 Weather Guard pre-chosen fallback (confirm tap still required)
-  - [ ] **P1** F4 “Can I make it?” on-device assistant (Track A shipped UI; backend none needed)
-  - [ ] **P2** F6 Smart Waitlist + Recovery Dashboard
-  - [ ] **P2** F7 Guide no-show replacement (admin approves)
-  - [ ] **P2** F8 Offline check-in (Ed25519, queued sync) — cuttable before F6 only per order F9,F5,F7,F8,F6
-  - [ ] **P2** F5 AI Concierge (read-only tools)
-  - [ ] **P2** F9 Share live pickup link (first cut)
+- [x] V2 Stage 0b contracts approved & tagged (`contracts-v2` at `4dcad63`)
+- [x] V2 Track B (`VITE_API_MODE=mock` complete — `F1`, `F2`, `F3`, `F5`, `F6`, `F7`, `F8`, `F9` + 4/4 Playwright + Axe `0` serious/critical violations + 33/33 Vitest) — [antigravity-v2-track-b.md](docs/walkthroughs/antigravity-v2-track-b.md):
+  - [x] **P0** F1 Tour Health Score + 48h outlook (backend endpoint live; frontend `HealthChip` + `WeatherSkyCard` 48h strip verified)
+  - [x] **P0** F3 Decision Receipt + hash-chain verification (backend endpoints live; frontend `DecisionReceipt` + tamper alert verified)
+  - [x] **P1** F2 Weather Guard pre-chosen fallback (checkout selector + cancellation pre-fill verified in mock mode; real-mode backend live — POST/PUT endpoints, non-owner 403)
+  - [x] **P1** F4 “Can I make it?” on-device assistant (Track A shipped UI + 3 unit tests)
+  - [x] **P2** F6 Smart Waitlist + Recovery Dashboard (`Join Waitlist`, offers accept/decline, `RecoveryStat` `SEEDED DEMO METRICS`; real-mode backend live — refund frees seats → offer → accept flow verified)
+  - [x] **P2** F7 Guide no-show replacement (admin approves + guide roster notice; real-mode backend live — ranked candidates + approve verified)
+  - [x] **P2** F8 Offline check-in (Ed25519 key indicator, queued local scans, `/checkins/sync` batch flush)
+  - [x] **P2** F5 AI Concierge (read-only `search_tours` + `get_health_score`, `SIMULATION` badge; real-mode backend live with OpenRouter GEMINI path when keyed)
+  - [x] **P2** F9 Share live pickup link (`Share` modal + chromeless `/share/:token` valid & expired 410 views; real-mode backend live — hashed tokens, zero-PII status)
+- [x] V2.1 Track A (`F10` GeoJSON curved waterway animation, `VoyageProgressLine`, 5-step `TripPhase` stepper, SVG `MapFallback`, `prefers-reduced-motion`, `TripCompleteScreen`, `PhoneConsentField`, `IncomingCallModal`, `maskPhoneNumber`, **CR-011** Stage 0c request) — [antigravity-v2-1-track-a.md](docs/walkthroughs/antigravity-v2-1-track-a.md)
+- [x] V2.1 Track B (`VITE_API_MODE=mock` under **CR-011**: 10x `/demo/sail`, `/demo/trigger-arrival-calls`, E.164 checkout & `/account` consent, Tourist `IncomingCallModal`, Guide `"Guests Alerted"` + `Wait 3 more minutes`, Admin `/admin/calls`, **5 passed** Playwright + **0** serious/critical Axe, `v2-1-sail-and-calls.webm`) — [antigravity-v2-1.md](docs/walkthroughs/antigravity-v2-1.md) *(OpenAPI type re-sync pending OpenCode `contracts-v2.1` tag)*
 - [ ] Switch `VITE_API_MODE=real` and re-verify against live BFF + record voiced 3-minute demo (awaiting explicit switch instruction)
 
 ## Codex — Backend and AI

@@ -2,12 +2,14 @@ import {
   BadGatewayException,
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpException,
   OnModuleDestroy,
   Param,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -166,6 +168,162 @@ export class BffController implements OnModuleDestroy {
     });
   }
 
+  @Get('share/:token')
+  async sharePickupStatus(@Param('token') token: string) {
+    try {
+      return await this.proxy(`${this.cbUrl}/internal/share/${token}`);
+    } catch (err) {
+      if (err instanceof HttpException && err.getStatus() === 410) {
+        throw new HttpException(
+          { error: { code: 'SHARE_LINK_EXPIRED', message: 'This pickup share link has expired.' } },
+          410,
+        );
+      }
+      throw err;
+    }
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Post('bookings/:bookingId/weather-guard')
+  setWeatherGuardPost(
+    @Param('bookingId') bookingId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/bookings/${bookingId}/weather-guard`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Put('bookings/:bookingId/weather-guard')
+  setWeatherGuardPut(
+    @Param('bookingId') bookingId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/bookings/${bookingId}/weather-guard`, {
+      method: 'PUT',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Post('bookings/:bookingId/share-link')
+  createShareLink(
+    @Param('bookingId') bookingId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/bookings/${bookingId}/share-link`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST')
+  @Post('waitlist')
+  joinWaitlist(@Req() req: Request & { user: AuthUser }, @Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.cbUrl}/internal/waitlist`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Delete('waitlist/:entryId')
+  leaveWaitlist(@Param('entryId') entryId: string, @Req() req: Request & { user: AuthUser }) {
+    return this.proxy(
+      `${this.cbUrl}/internal/waitlist/${entryId}?userId=${req.user.sub}&role=${req.user.role}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST')
+  @Get('waitlist/offers')
+  listWaitlistOffers(@Req() req: Request & { user: AuthUser }) {
+    return this.proxy(`${this.cbUrl}/internal/waitlist/offers?userId=${req.user.sub}`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST')
+  @Post('waitlist/offers/:offerId/accept')
+  acceptWaitlistOffer(
+    @Param('offerId') offerId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+    @Headers('idempotency-key') idempotencyKey: string,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/waitlist/offers/${offerId}/accept`, {
+      method: 'POST',
+      headers: { 'idempotency-key': idempotencyKey ?? '' },
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST')
+  @Post('waitlist/offers/:offerId/decline')
+  declineWaitlistOffer(
+    @Param('offerId') offerId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(`${this.cbUrl}/internal/waitlist/offers/${offerId}/decline`, {
+      method: 'POST',
+      body: JSON.stringify({ ...body, userId: req.user.sub, role: req.user.role }),
+    });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/recovery-metrics')
+  recoveryMetrics() {
+    return this.proxy(`${this.cbUrl}/internal/admin/recovery-metrics`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('admin/departures/:departureId/guide-replacements')
+  guideReplacements(@Param('departureId') departureId: string) {
+    return this.proxy(`${this.cbUrl}/internal/admin/departures/${departureId}/guide-replacements`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Post('admin/departures/:departureId/guide-replacements/:recommendationId/approve')
+  approveGuideReplacement(
+    @Param('departureId') departureId: string,
+    @Param('recommendationId') recommendationId: string,
+    @Req() req: Request & { user: AuthUser },
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.proxy(
+      `${this.cbUrl}/internal/admin/departures/${departureId}/guide-replacements/${recommendationId}/approve`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ ...body, actorId: req.user.sub, role: req.user.role }),
+      },
+    );
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'GUIDE', 'ADMIN')
+  @Post('concierge/query')
+  conciergeQuery(@Body() body: Record<string, unknown>) {
+    return this.proxy(`${this.waiUrl}/internal/concierge/query`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
   @Get('departures/:departureId/pickup')
   getPickup(@Param('departureId') departureId: string) {
     return this.proxy(`${this.toUrl}/internal/departures/${departureId}/pickup`);
@@ -205,6 +363,27 @@ export class BffController implements OnModuleDestroy {
   @Get('notifications')
   listNotifications(@Req() req: Request & { user: AuthUser }) {
     return this.proxy(`${this.waiUrl}/internal/notifications?userId=${req.user.sub}`);
+  }
+
+  @Get('departures/:departureId/health')
+  departureHealth(@Param('departureId') departureId: string) {
+    return this.proxy(`${this.waiUrl}/internal/departures/${departureId}/health`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('decisions/verify-chain')
+  verifyDecisionChain() {
+    return this.proxy(`${this.waiUrl}/internal/decisions/verify-chain`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Get('decisions/:decisionId/receipt')
+  decisionReceipt(@Param('decisionId') decisionId: string, @Req() req: Request & { user: AuthUser }) {
+    return this.proxy(
+      `${this.waiUrl}/internal/decisions/${decisionId}/receipt?userId=${req.user.sub}&role=${req.user.role}`,
+    );
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)

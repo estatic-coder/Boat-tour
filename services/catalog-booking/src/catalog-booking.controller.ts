@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Header, Headers, Param, Post, Query, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, Headers, Param, Post, Put, Query, UnauthorizedException } from '@nestjs/common';
 import { z } from 'zod';
 import { CatalogBookingService } from './catalog-booking.service.js';
 
@@ -92,5 +92,104 @@ export class CatalogBookingController {
     const parsed = RebookRefundSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.flatten());
     return this.svc.rebookOrRefund({ bookingId, ...parsed.data, idempotencyKey });
+  }
+
+  @Post('bookings/:bookingId/weather-guard')
+  setWeatherGuard(
+    @Param('bookingId') bookingId: string,
+    @Body() body: { userId?: string; role?: string; fallback: 'RESCHEDULE' | 'REFUND'; preferredDepartureId?: string },
+  ) {
+    return this.svc.setWeatherGuardPreference({
+      bookingId,
+      userId: body.userId ?? '',
+      role: body.role ?? '',
+      fallback: body.fallback,
+      preferredDepartureId: body.preferredDepartureId,
+    });
+  }
+
+  @Put('bookings/:bookingId/weather-guard')
+  upsertWeatherGuard(
+    @Param('bookingId') bookingId: string,
+    @Body() body: { userId?: string; role?: string; fallback: 'RESCHEDULE' | 'REFUND'; preferredDepartureId?: string },
+  ) {
+    return this.svc.setWeatherGuardPreference({
+      bookingId,
+      userId: body.userId ?? '',
+      role: body.role ?? '',
+      fallback: body.fallback,
+      preferredDepartureId: body.preferredDepartureId,
+    });
+  }
+
+  @Post('bookings/:bookingId/share-link')
+  createShareLink(
+    @Param('bookingId') bookingId: string,
+    @Body() body: { userId?: string; role?: string; expiresInMinutes?: number },
+  ) {
+    return this.svc.createShareLink({
+      bookingId,
+      userId: body.userId ?? '',
+      role: body.role ?? '',
+      expiresInMinutes: body.expiresInMinutes,
+    });
+  }
+
+  @Get('share/:token')
+  shareStatus(@Param('token') token: string) {
+    return this.svc.getShareStatus(token);
+  }
+
+  @Post('waitlist')
+  joinWaitlist(@Body() body: { userId?: string; departureId: string; seats: number }) {
+    return this.svc.joinWaitlist({ userId: body.userId ?? '', departureId: body.departureId, seats: body.seats });
+  }
+
+  @Delete('waitlist/:entryId')
+  leaveWaitlist(@Param('entryId') entryId: string, @Query('userId') userId: string, @Query('role') role: string) {
+    return this.svc.leaveWaitlist({ entryId, userId: userId ?? '', role: role ?? '' });
+  }
+
+  @Get('waitlist/offers')
+  listWaitlistOffers(@Query('userId') userId: string) {
+    return this.svc.listMyWaitlistOffers(userId ?? '');
+  }
+
+  @Post('waitlist/offers/:offerId/accept')
+  acceptOffer(
+    @Param('offerId') offerId: string,
+    @Body() body: { userId?: string; role?: string },
+    @Headers('idempotency-key') idempotencyKey: string,
+  ) {
+    return this.svc.acceptWaitlistOffer({ offerId, userId: body.userId ?? '', role: body.role ?? '', idempotencyKey });
+  }
+
+  @Post('waitlist/offers/:offerId/decline')
+  declineOffer(@Param('offerId') offerId: string, @Body() body: { userId?: string; role?: string }) {
+    return this.svc.declineWaitlistOffer({ offerId, userId: body.userId ?? '', role: body.role ?? '' });
+  }
+
+  @Get('admin/recovery-metrics')
+  recoveryMetrics() {
+    return this.svc.getRecoveryMetrics();
+  }
+
+  @Get('admin/departures/:departureId/guide-replacements')
+  guideReplacements(@Param('departureId') departureId: string) {
+    return this.svc.listGuideReplacements(departureId);
+  }
+
+  @Post('admin/departures/:departureId/guide-replacements/:recommendationId/approve')
+  approveGuideReplacement(
+    @Param('departureId') departureId: string,
+    @Param('recommendationId') recommendationId: string,
+    @Body() body: { actorId?: string; role?: string },
+  ) {
+    return this.svc.approveGuideReplacement({
+      departureId,
+      recommendationId,
+      actorId: body.actorId ?? '',
+      role: body.role ?? '',
+    });
   }
 }

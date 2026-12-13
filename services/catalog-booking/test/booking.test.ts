@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEMO_IDS } from '@excursions/shared-types';
 import { signQrPayload, verifyQrPayload } from '@excursions/observability';
 import { compensateSeatsAtomic, decrementSeatsAtomic } from '../src/redis-seats.js';
-import { CatalogBookingService, rankAlternativeDepartures } from '../src/catalog-booking.service.js';
+import { CatalogBookingService, hashShareToken, rankAlternativeDepartures } from '../src/catalog-booking.service.js';
 
 const TEST_QR_SECRET = 'test_qr_secret_for_deterministic_unit_suite_only';
 
@@ -202,5 +202,121 @@ describe('Catalog metrics exposition (prometheus gauges)', () => {
     expect(text).toContain('excursions_cancellations_total 3');
     expect(text).toContain('excursions_redis_hit_total 0');
     expect(text).toContain('excursions_redis_miss_total 0');
+  });
+});
+
+describe('V2 F2/F9: Weather Guard preference + share links', () => {
+  const mockSvc = (overrides: { ownerId?: string } = {}) => {
+    const svc = Object.create(CatalogBookingService.prototype) as any;
+    const calls: unknown[][] = [];
+    svc.pool = {
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        calls.push([sql, params]);
+        if (sql.includes('FROM bookings WHERE')) {
+          return { rows: [{ id: 'b1', user_id: overrides.ownerId ?? 'u-owner', departure_id: 'd1' }] };
+        }
+        if (sql.includes('INSERT INTO weather_guard_preferences')) {
+          return {
+            rows: [{
+              booking_id: 'b1',
+              user_id: params?.[1],
+              fallback: params?.[2],
+              preferred_departure_id: params?.[3] ?? null,
+              updated_at: new Date('2026-12-12T13:00:00Z'),
+            }],
+          };
+        }
+        if (sql.includes('INSERT INTO share_links')) {
+          return { rows: [{ expires_at: new Date('2026-12-12T17:00:00Z') }] };
+        }
+        return { rows: [{ '1': 1 }] };
+      }),
+    };
+    return { svc, calls };
+  };
+
+  it('hashes share tokens deterministically (64-hex, not the token)', () => {
+    const h = hashShareToken('share-demo-token-not-a-secret');
+    expect(h).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashShareToken('share-demo-token-not-a-secret')).toBe(h);
+    expect(h).not.toContain('share-demo');
+  });
+
+  it('sets Weather Guard preference for owner, rejects non-owner', async () => {
+    const { svc } = mockSvc();
+    const pref = await svc.setWeatherGuardPreference({
+      bookingId: 'b1', userId: 'u-owner', role: 'TOURIST', fallback: 'REFUND',
+    });
+    expect(pref).toMatchObject({ bookingId: 'b1', userId: 'u-owner', fallback: 'REFUND', preferredDepartureId: null });
+    await expect(
+      svc.setWeatherGuardPreference({ bookingId: 'b1', userId: 'u-other', role: 'TOURIST', fallback: 'REFUND' }),
+    ).rejects.toThrow(/belongs to the booking owner/);
+  });
+
+  it('creates share link storing only the token hash', async () => {
+    const { svc, calls } = mockSvc();
+    const link = await svc.createShareLink({ bookingId: 'b1', userId: 'u-owner', role: 'TOURIST' });
+    expect(link.shareToken.length).toBeGreaterThanOrEqual(32);
+    expect(link.url).toContain(`/share/${link.shareToken}`);
+    const insertCall = calls.find(([sql]) => String(sql).includes('INSERT INTO share_links')) as any;
+    const storedHash = insertCall[1][2] as string;
+    expect(storedHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(storedHash).not.toBe(link.shareToken);
+    expect(storedHash).toBe(hashShareToken(link.shareToken));
+  });
+});
+
+describe('V2 F6/F7: waitlist + guide replacement scoring/approval', () => {
+  it('scores replacements deterministically', async () => {
+    const { scoreGuideReplacement } = await import('../src/catalog-booking.service.js');
+    expect(scoreGuideReplacement({ guideLanguages: ['ml', 'en'], departureLanguage: 'ml', tourLanguages: ['ml', 'en'], completedCount: 0 })).toBe(70);
+    expect(scoreGuideReplacement({ guideLanguages: ['fr', 'en'], departureLanguage: 'ml', tourLanguages: ['ml', 'en'], completedCount: 10 })).toBe(75);
+    expect(scoreGuideReplacement({ guideLanguages: ['hi'], departureLanguage: 'ml', tourLanguages: ['ml'], completedCount: 0 })).toBe(20);
+  });
+
+  it('joinWaitlist rejects when seats available and positions when sold out', async () => {
+    const mk = (remaining: number) => {
+      const svc = Object.create(CatalogBookingService.prototype) as any;
+      svc.pool = {
+        query: vi.fn(async (sql: string) => {
+          if (sql.includes('count(*)')) return { rows: [{ n: '2' }] };
+          if (sql.includes('INSERT INTO waitlist_entries')) {
+            return { rows: [{ id: 'e1', departure_id: 'd1', user_id: 'u1', seats: 2, status: 'WAITING', position: 3, created_at: new Date() }] };
+          }
+          if (sql.includes('FROM waitlist_entries')) return { rows: [] };
+          if (sql.includes('FROM departures WHERE')) return { rows: [{ id: 'd1', seats_remaining: remaining }] };
+          return { rows: [] };
+        }),
+      };
+      return svc;
+    };
+    await expect(mk(5).joinWaitlist({ userId: 'u1', departureId: 'd1', seats: 2 })).rejects.toThrow(/seats available/);
+    const joined = await mk(0).joinWaitlist({ userId: 'u1', departureId: 'd1', seats: 2 });
+    expect(joined).toMatchObject({ status: 'WAITING', position: 3 });
+  });
+
+  it('approveGuideReplacement reassigns guide and stamps APPROVED', async () => {
+    const svc = Object.create(CatalogBookingService.prototype) as any;
+    const sqls: string[] = [];
+    svc.pool = {
+      query: vi.fn(async (sql: string) => {
+        sqls.push(sql);
+        if (sql.includes('FROM guide_replacement_recommendations')) {
+          return {
+            rows: [{
+              id: 'r1', departure_id: 'd1', guide_id: 'g2', guide_name: 'Meera Pillai',
+              languages: ['ml', 'en'], match_score: 92, reason: 'Exact language match (ml)',
+              status: 'RECOMMENDED', created_at: new Date(),
+            }],
+          };
+        }
+        if (sql.includes('SELECT guide_arrived_at')) return { rows: [{ guide_arrived_at: null }] };
+        return { rows: [] };
+      }),
+      connect: vi.fn(async () => ({ query: vi.fn(async () => ({ rows: [] })), release: vi.fn() })),
+    };
+    const out = await svc.approveGuideReplacement({ departureId: 'd1', recommendationId: 'r1', actorId: 'a1', role: 'ADMIN' });
+    expect(out.status).toBe('APPROVED');
+    expect(sqls.some((s) => s.includes('UPDATE departures SET guide_id'))).toBe(true);
   });
 });
