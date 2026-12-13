@@ -70,6 +70,88 @@ export class Bookings {
     private layout = v2,
   ) {}
 
+  async list(actor: Actor, query: unknown) {
+    if (actor.role === 'guide') throw new Error('FORBIDDEN');
+    const { status, page, pageSize } = z
+      .object({
+        status: z.enum(['PENDING', 'CONFIRMED', 'CHECKED_IN', 'CANCELLED', 'RESCHEDULED', 'REFUNDED']).optional(),
+        page: z.coerce.number().int().min(1).max(2147483647).default(1),
+        pageSize: z.coerce.number().int().min(1).max(100).default(20),
+      })
+      .strict()
+      .parse(query);
+    return this.read(actor, { status, limit: pageSize, offset: (page - 1) * pageSize });
+  }
+
+  async detail(actor: Actor, bookingId: string) {
+    if (actor.role === 'guide') throw new Error('FORBIDDEN');
+    const [booking] = await this.read(actor, { bookingId: id.parse(bookingId), limit: 1 });
+    if (!booking) throw new Error('BOOKING_UNAVAILABLE');
+    return booking;
+  }
+
+  async ticket(actor: Actor, ticketId: string) {
+    const [booking] = await this.read(actor, { ticketId: id.parse(ticketId), limit: 1 });
+    if (!booking?.ticket) throw new Error('TICKET_UNAVAILABLE');
+    return booking.ticket;
+  }
+
+  private async read(
+    actor: Actor,
+    filter: { bookingId?: string; ticketId?: string; status?: string; limit: number; offset?: number },
+  ) {
+    // Restrict access in SQL. Admins can inspect bookings without receiving
+    // another traveller's pass. List pages omit the pass entirely.
+    const owner = actor.role === 'admin' && !filter.ticketId ? null : actor.id;
+    const includeTicket = Boolean(filter.ticketId || filter.bookingId);
+    const { rows } = await this.pool.query<Booking & { nonce: string | null; sig: string | null }>(
+      `
+      SELECT b.id, b.user_id AS "userId", b.departure_id AS "departureId", b.seats,
+        b.total_inr AS "totalInr", 'INR' AS currency, b.status, b.created_at AS "createdAt",
+        ${this.layout.updated ? 'b.updated_at' : 'b.created_at'} AS "updatedAt",
+        CASE WHEN b.user_id=$6 AND $7 THEN t.nonce END AS nonce,
+        CASE WHEN b.user_id=$6 AND $7 THEN t.hmac_sig END AS sig,
+        CASE WHEN t.id IS NOT NULL AND $7 THEN json_build_object(
+          'ticketId',t.id,'bookingId',b.id,'departureId',b.departure_id,
+          'expiresAt',t.expires_at,'status',CASE
+          WHEN t.status='ACTIVE' AND d.status='CANCELLED' THEN 'REVOKED'
+          WHEN t.status='ACTIVE' AND t.expires_at<=now() THEN 'EXPIRED'
+          ELSE t.status END) END AS ticket
+      FROM bookings b JOIN departures d ON d.id=b.departure_id
+      LEFT JOIN tickets t ON t.booking_id=b.id
+      WHERE ($1::uuid IS NULL OR b.user_id=$1)
+        AND ($2::uuid IS NULL OR b.id=$2) AND ($3::uuid IS NULL OR t.id=$3)
+        AND ($4::text IS NULL OR b.status=$4)
+      ORDER BY b.created_at DESC,b.id LIMIT $5 OFFSET $8`,
+      [
+        owner,
+        filter.bookingId,
+        filter.ticketId,
+        filter.status,
+        filter.limit,
+        actor.id,
+        includeTicket,
+        filter.offset ?? 0,
+      ],
+    );
+    return rows.map(({ nonce, sig, ...booking }) => {
+      const ticket = booking.ticket;
+      if (ticket) {
+        ticket.expiresAt = new Date(ticket.expiresAt).toISOString();
+        if (nonce && sig && ticket.status === 'ACTIVE' && booking.status === 'CONFIRMED') {
+          ticket.qrPayload = this.codec.encode({
+            ticketId: ticket.ticketId,
+            departureId: ticket.departureId,
+            exp: Math.floor(Date.parse(ticket.expiresAt) / 1000),
+            nonce,
+            sig,
+          });
+        }
+      }
+      return booking;
+    });
+  }
+
   private async restore(db: PoolClient, b: Booking) {
     if (b.ticket?.status === 'ACTIVE') {
       const {

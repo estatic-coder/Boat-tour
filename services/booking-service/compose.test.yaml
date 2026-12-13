@@ -18,3 +18,20 @@ services:
     image: redis:7-alpine
     ports: ["127.0.0.1::6379"]
     tmpfs: [/data]
+  booking:
+    profiles: ["image"]
+    build: .
+    environment:
+      DATABASE_URL: postgres://postgres:${TEST_DB_PASSWORD}@db:5432/booking_test
+      REDIS_URL: redis://cache:6379
+      JWT_SECRET: ${TEST_JWT_SECRET:-}
+      QR_HMAC_SECRET: ${TEST_QR_SECRET:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      cache:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then(async r=>{if(!r.ok||(await r.json()).status!=='ok')process.exit(1)})"]
+      interval: 2s
+      retries: 15

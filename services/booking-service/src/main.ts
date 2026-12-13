@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { startPayouts } from './payouts.js';
 import { Bookings } from './bookings.js';
 import { Seats } from './seats.js';
 import { MockProvider } from './payment.js';
@@ -17,6 +18,7 @@ const config = z
     QR_HMAC_SECRET: z.string().min(32),
     DATABASE_URL: z.string().url(),
     REDIS_URL: z.string().url(),
+    GUIDE_PAYOUT_INR: z.coerce.number().int().positive().max(2147483647).optional(),
     PORT: z.coerce.number().int().positive().default(3002),
   })
   .parse(process.env);
@@ -35,7 +37,12 @@ db.on('error', () => console.warn('Postgres unavailable'));
   ],
 })
 class BookingModule {
+  private stopPayouts?: () => void;
+  onApplicationBootstrap() {
+    this.stopPayouts = startPayouts(db, config.GUIDE_PAYOUT_INR);
+  }
   async onApplicationShutdown() {
+    this.stopPayouts?.();
     redis.disconnect();
     await db.end();
   }

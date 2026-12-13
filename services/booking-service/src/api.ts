@@ -1,6 +1,6 @@
 import { Bookings } from './bookings.js';
 import { SoldOut } from './seats.js';
-import { Body, Controller, Get, Headers, HttpCode, HttpException, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, HttpException, Param, Post, Query } from '@nestjs/common';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { TicketService, type Actor } from './checkin.js';
@@ -45,6 +45,7 @@ async function request<T>(run: () => Promise<T>) {
     if (error instanceof Error) {
       if (error.message === 'FORBIDDEN') fail('FORBIDDEN', 403);
       if (error instanceof SoldOut) fail('SOLD_OUT', 409);
+      if (error.message === 'TICKET_UNAVAILABLE') fail('TICKET_UNAVAILABLE', 404);
       if (error.message === 'BOOKING_UNAVAILABLE') fail('BOOKING_UNAVAILABLE', 404);
       if (
         [
@@ -70,6 +71,18 @@ export class Api {
     private tickets: TicketService,
     private bookings: Bookings,
   ) {}
+  @Get('api/v1/bookings')
+  list(@Headers('authorization') auth: string, @Query() query: unknown) {
+    return request(() => this.bookings.list(authenticate(auth, process.env.JWT_SECRET!, false), query));
+  }
+  @Get('api/v1/bookings/:bookingId')
+  detail(@Headers('authorization') auth: string, @Param('bookingId') bookingId: string) {
+    return request(() => this.bookings.detail(authenticate(auth, process.env.JWT_SECRET!, false), bookingId));
+  }
+  @Get('api/v1/tickets/:ticketId')
+  ticket(@Headers('authorization') auth: string, @Param('ticketId') ticketId: string) {
+    return request(() => this.bookings.ticket(authenticate(auth, process.env.JWT_SECRET!, false), ticketId));
+  }
   private mutate(auth: string, key: string, body: unknown, command: object) {
     return request(async () => {
       const actor = authenticate(auth, process.env.JWT_SECRET!, false);

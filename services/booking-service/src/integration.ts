@@ -1,3 +1,4 @@
+import { recordPayouts } from './payouts.js';
 import { NestFactory } from '@nestjs/core';
 import jwt from 'jsonwebtoken';
 import { Api } from './api.js';
@@ -136,11 +137,59 @@ test('OpenCode SQL fixtures in isolated Compose', async (t) => {
       assert.equal((await send(admin)).status, 403);
       const result = await send(actor);
       assert.equal(result.status, 201);
-      assert.deepEqual(await result.json(), await (await send(actor)).json());
+      const booked = (await result.json()) as { id: string; ticket: { ticketId: string; qrPayload: string } };
+      assert.deepEqual(booked, await (await send(actor)).json());
+      const get = (path: string, user: { id: string; role: string } = actor) =>
+        fetch(url + '/api/v1/' + path, {
+          headers: {
+            Authorization:
+              'Bearer ' + jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET!, { expiresIn: 60 }),
+          },
+        });
+      const other = { id: '11111111-1111-4111-8111-111111111102', role: 'tourist' };
+      const path = 'bookings/' + booked.id;
+      const pass = 'tickets/' + booked.ticket.ticketId;
+      assert.equal((await get(path, other)).status, 404);
+      assert.equal((await get(pass, other)).status, 404);
+      assert.equal((await get(pass, admin)).status, 404);
+      assert.equal((await get('bookings', { id: actor.id, role: 'guide' })).status, 403);
+      assert.equal((await get('bookings?pageSize=101')).status, 400);
+      assert.equal((await get('bookings?status=UNKNOWN')).status, 400);
+      const first = (await (await get('bookings?status=CONFIRMED&pageSize=1')).json()) as {
+        id: string;
+        ticket: null;
+      }[];
+      assert.equal(first.length, 1);
+      assert.equal(first[0].id, booked.id);
+      assert.equal(first[0].ticket, null);
+      const all = (await (await get('bookings', admin)).json()) as { userId: string }[];
+      assert.ok(all.some((row) => row.userId === other.id));
+      assert.deepEqual(await (await get(pass)).json(), booked.ticket);
+      const ownerView = (await (await get(path)).json()) as typeof booked;
+      assert.deepEqual(ownerView.ticket, booked.ticket);
+      const adminView = (await (await get(path, admin)).json()) as typeof booked;
+      assert.equal(adminView.ticket.qrPayload, undefined);
+      await tickets.checkIn(admin, booked.ticket.ticketId);
+      const used = (await (await get(pass)).json()) as { status: string; qrPayload?: string };
+      assert.equal(used.status, 'USED');
+      assert.equal(used.qrPayload, undefined);
+
       assert.equal((await send(actor, 2)).status, 409);
       assert.equal(await count("audit_logs WHERE metadata::text LIKE '%qrPayload%'"), 0);
     } finally {
       await app.close();
     }
+  });
+
+  await t.test('completed departures get one payout record and missing rates stay held', async () => {
+    assert.equal(await recordPayouts(db, 350), 0);
+    await db.query("UPDATE departures SET status='COMPLETED' WHERE id=$1", [dep(3)]);
+    await Promise.all(Array.from({ length: 10 }, () => recordPayouts(db, 350)));
+    assert.equal(await count("guide_payouts WHERE status='PENDING' AND amount_inr=350"), 1);
+    await db.query("UPDATE departures SET status='COMPLETED' WHERE id=$1", [dep(4)]);
+    assert.equal(await recordPayouts(db), 1);
+    assert.equal(await recordPayouts(db, 450), 0);
+    assert.equal(await count("guide_payouts WHERE status='HELD' AND amount_inr=0"), 1);
+    assert.equal(await count('guide_payouts'), 2);
   });
 });
