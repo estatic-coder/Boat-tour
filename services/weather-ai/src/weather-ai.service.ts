@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { createHash, randomUUID } from 'node:crypto';
+import { ForbiddenException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Redis } from 'ioredis';
 import { MongoClient, type Db } from 'mongodb';
 import type { Pool } from 'pg';
@@ -10,9 +10,84 @@ import {
   type WeatherForecast,
 } from '@excursions/shared-types';
 import { OutboxRelay, StructuredLogger, createEventEnvelope, createPgPool, insertOutboxEvent } from '@excursions/observability';
-import { evaluateDeterministicRisk } from './risk-engine.js';
+import { RISK_CONFIG, evaluateDeterministicRisk } from './risk-engine.js';
 import { type WeatherFixtureKey, fetchWeatherForecast } from './weather-provider.js';
 import { runWeatherAgent } from './ai-agent.js';
+
+/** F1: score → display level (contract fixtures: 18 GO / 55 WATCH / 88 AT_RISK). */
+export function healthLevelForScore(score: number): 'GO' | 'WATCH' | 'AT_RISK' {
+  if (score >= 75) return 'AT_RISK';
+  if (score >= 35) return 'WATCH';
+  return 'GO';
+}
+
+/** F1: per-factor contributions mirroring risk-engine increments (RISK_CONFIG). */
+export function buildHealthFactors(
+  category: TourCategory,
+  forecast: WeatherForecast,
+): Array<{ key: string; label: string; value: number | null; contribution: number }> {
+  const cfg = RISK_CONFIG[category];
+  const factors: Array<{ key: string; label: string; value: number | null; contribution: number }> = [];
+  const band = (v: number, hard: number, soft: number, hardPts: number, softPts: number): number =>
+    v >= hard ? hardPts : v >= soft ? softPts : 0;
+  factors.push({
+    key: 'rain',
+    label: `Rain ${forecast.rainMmPerHr} mm/h${forecast.rainMmPerHr >= cfg.hardRainMmPerHr ? ' (hard breach)' : forecast.rainMmPerHr >= cfg.softRainMmPerHr ? ' (monitor band)' : ''}`,
+    value: forecast.rainMmPerHr,
+    contribution: band(forecast.rainMmPerHr, cfg.hardRainMmPerHr, cfg.softRainMmPerHr, 45, 22),
+  });
+  factors.push({
+    key: 'wind',
+    label: `Wind ${forecast.windSpeedKnots} knots${forecast.windSpeedKnots >= cfg.hardWindKnots ? ' (hard breach)' : forecast.windSpeedKnots >= cfg.softWindKnots ? ' (monitor band)' : ''}`,
+    value: forecast.windSpeedKnots,
+    contribution: band(forecast.windSpeedKnots, cfg.hardWindKnots, cfg.softWindKnots, 35, 18),
+  });
+  if (cfg.hardWaveMeters !== undefined && forecast.waveHeightMeters !== null) {
+    factors.push({
+      key: 'wave',
+      label: `Wave height ${forecast.waveHeightMeters} m`,
+      value: forecast.waveHeightMeters,
+      contribution: forecast.waveHeightMeters >= cfg.hardWaveMeters ? 35 : 0,
+    });
+  }
+  if (forecast.thunderstormRisk) {
+    factors.push({
+      key: 'thunderstorm',
+      label: 'Thunderstorm risk present',
+      value: null,
+      contribution: cfg.hardThunderstorm ? 40 : 0,
+    });
+  }
+  if (cfg.hardMinVisibilityKm !== undefined) {
+    factors.push({
+      key: 'visibility',
+      label: `Visibility ${forecast.visibilityKm} km`,
+      value: forecast.visibilityKm,
+      contribution:
+        forecast.visibilityKm <= cfg.hardMinVisibilityKm ? 30 : forecast.visibilityKm <= cfg.hardMinVisibilityKm * 2.5 ? 16 : 0,
+    });
+  }
+  if (cfg.hardHeatC !== undefined) {
+    factors.push({
+      key: 'heat',
+      label: `Temperature ${forecast.temperatureC} C`,
+      value: forecast.temperatureC,
+      contribution: forecast.temperatureC >= cfg.hardHeatC ? 30 : 0,
+    });
+  }
+  return factors;
+}
+
+/** F3: canonical row JSON (sorted keys, no whitespace) + SHA-256 chain hash. */
+export function canonicaliseDecisionRow(row: Record<string, unknown>): string {
+  const sorted: Record<string, unknown> = {};
+  for (const k of Object.keys(row).sort()) sorted[k] = row[k];
+  return JSON.stringify(sorted);
+}
+
+export function computeChainHash(prevHash: string, canonicalRow: Record<string, unknown>): string {
+  return createHash('sha256').update(prevHash + canonicaliseDecisionRow(canonicalRow), 'utf8').digest('hex');
+}
 
 @Injectable()
 export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
@@ -326,6 +401,212 @@ export class WeatherAiService implements OnModuleInit, OnModuleDestroy {
       emitClient.release();
     }
     return { decisionId, action, reason };
+  }
+
+  private decisionCanonicalRow(row: {
+    id: string;
+    departure_id: string;
+    agent_mode: string;
+    recommended_action: string;
+    confidence: number;
+    rationale: string;
+    risk_evaluation: { riskScore?: number } | null;
+  }): Record<string, unknown> {
+    return {
+      decisionId: row.id,
+      departureId: row.departure_id,
+      agentMode: row.agent_mode,
+      riskScore: row.risk_evaluation?.riskScore ?? 0,
+      recommendedAction: row.recommended_action,
+      confidence: Number(row.confidence),
+      rationale: row.rationale,
+    };
+  }
+
+  /** F1: deterministic health score + 48h outlook for a departure. */
+  async getDepartureHealth(departureId: string) {
+    const { rows } = await this.pool.query<{
+      id: string;
+      tour_id: string;
+      starts_at: Date;
+      category: TourCategory;
+      location_name: string;
+      pickup_lat: number;
+      pickup_lng: number;
+    }>(
+      `SELECT d.id, d.tour_id, d.starts_at, t.category, t.location_name, t.pickup_lat, t.pickup_lng
+       FROM departures d JOIN tours t ON t.id = d.tour_id WHERE d.id = $1`,
+      [departureId],
+    );
+    const dep = rows[0];
+    if (!dep) throw new NotFoundException('Departure not found');
+
+    // Freshest recent decision (<6h) reflects latest injected/live evaluation.
+    const latest = await this.pool.query<{ weather_snapshot: WeatherForecast | null }>(
+      `SELECT weather_snapshot FROM ai_decisions
+       WHERE departure_id = $1 AND created_at > NOW() - INTERVAL '6 hours'
+       ORDER BY created_at DESC LIMIT 1`,
+      [departureId],
+    );
+    let forecast: WeatherForecast;
+    const snap = latest.rows[0]?.weather_snapshot;
+    if (snap && typeof snap.rainMmPerHr === 'number') {
+      forecast = snap;
+    } else {
+      forecast = await fetchWeatherForecast({
+        locationName: dep.location_name,
+        lat: dep.pickup_lat,
+        lng: dep.pickup_lng,
+        category: dep.category,
+        timeIso: dep.starts_at.toISOString(),
+      });
+    }
+    const risk = evaluateDeterministicRisk(dep.id, dep.category, forecast, true);
+
+    const outlook48h: Array<{
+      at: string;
+      rainMmPerHr: number;
+      windKnots: number;
+      waveHeightM: number | null;
+      riskScore: number;
+    }> = [];
+    for (const hours of [0, 12, 24, 48]) {
+      try {
+        const at = new Date(Date.now() + hours * 3600 * 1000);
+        const fc =
+          hours === 0
+            ? forecast
+            : await fetchWeatherForecast({
+                locationName: dep.location_name,
+                lat: dep.pickup_lat,
+                lng: dep.pickup_lng,
+                category: dep.category,
+                timeIso: at.toISOString(),
+              });
+        const r = hours === 0 ? risk : evaluateDeterministicRisk(dep.id, dep.category, fc, true);
+        outlook48h.push({
+          at: at.toISOString(),
+          rainMmPerHr: fc.rainMmPerHr,
+          windKnots: fc.windSpeedKnots,
+          waveHeightM: fc.waveHeightMeters,
+          riskScore: r.riskScore,
+        });
+      } catch {
+        /* skip failed outlook point */
+      }
+    }
+
+    return {
+      departureId: dep.id,
+      tourId: dep.tour_id,
+      score: risk.riskScore,
+      level: healthLevelForScore(risk.riskScore),
+      factors: buildHealthFactors(dep.category, forecast),
+      source: forecast.source === 'OPEN_METEO' ? 'LIVE' : 'FIXTURE',
+      forecastWindowHours: 48,
+      outlook48h,
+      computedAt: new Date().toISOString(),
+    };
+  }
+
+  /** F3: receipt for one decision with recomputed chain validity. */
+  async getDecisionReceipt(decisionId: string, requester: { userId?: string; role?: string }) {
+    const { rows } = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      agent_mode: string;
+      model_name: string | null;
+      recommended_action: string;
+      executed_action: string;
+      admin_override_action: string | null;
+      confidence: number;
+      rationale: string;
+      risk_evaluation: { riskScore?: number } | null;
+      prev_hash: string | null;
+      hash: string | null;
+      created_at: Date;
+    }>(
+      `SELECT id, departure_id, agent_mode, model_name, recommended_action, executed_action,
+              admin_override_action, confidence, rationale, risk_evaluation, prev_hash, hash, created_at
+       FROM ai_decisions WHERE id = $1`,
+      [decisionId],
+    );
+    const row = rows[0];
+    if (!row) throw new NotFoundException('AI decision not found');
+
+    if (requester.role !== 'ADMIN') {
+      const owns = await this.pool.query(
+        'SELECT 1 FROM bookings WHERE departure_id = $1 AND user_id = $2 LIMIT 1',
+        [row.departure_id, requester.userId ?? ''],
+      );
+      if (!owns.rows[0]) throw new ForbiddenException('Receipt restricted to admin or affected traveller');
+    }
+
+    const canonicalRow = this.decisionCanonicalRow(row);
+    const storedPrev = row.prev_hash ?? 'GENESIS';
+    const recomputed = computeChainHash(storedPrev, canonicalRow);
+    const prevRes = await this.pool.query<{ hash: string }>(
+      `SELECT hash FROM ai_decisions
+       WHERE prev_hash IS NOT NULL AND (created_at, id) < ($1, $2)
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [new Date(row.created_at).toISOString(), row.id],
+    );
+    const expectedPrev = prevRes.rows[0]?.hash ?? 'GENESIS';
+    const chainValid = row.hash !== null && row.hash === recomputed && storedPrev === expectedPrev;
+    const decisionAction =
+      row.admin_override_action === 'KEEP_ACTIVE'
+        ? 'OVERRIDDEN'
+        : row.admin_override_action === 'APPROVE_CANCEL' || row.executed_action === 'CANCELLED'
+          ? 'EXECUTED'
+          : 'RECOMMENDED';
+
+    return {
+      decisionId: row.id,
+      departureId: row.departure_id,
+      prevHash: storedPrev,
+      hash: row.hash ?? recomputed,
+      canonicalRow,
+      agentMode: row.agent_mode,
+      decisionAction,
+      riskScore: canonicalRow.riskScore,
+      recommendedAction: row.recommended_action,
+      confidence: Number(row.confidence),
+      rationale: row.rationale,
+      createdAt: new Date(row.created_at).toISOString(),
+      chainValid,
+    };
+  }
+
+  /** F3: verify the whole chained segment (rows carrying prev_hash/hash). */
+  async verifyDecisionChain() {
+    const { rows } = await this.pool.query<{
+      id: string;
+      departure_id: string;
+      agent_mode: string;
+      recommended_action: string;
+      confidence: number;
+      rationale: string;
+      risk_evaluation: { riskScore?: number } | null;
+      prev_hash: string;
+      hash: string;
+    }>(
+      `SELECT id, departure_id, agent_mode, recommended_action, confidence, rationale, risk_evaluation, prev_hash, hash
+       FROM ai_decisions WHERE prev_hash IS NOT NULL ORDER BY created_at ASC, id ASC`,
+    );
+    let prev = 'GENESIS';
+    for (let i = 0; i < rows.length; i += 1) {
+      const row = rows[i];
+      if (row.prev_hash !== prev || computeChainHash(prev, this.decisionCanonicalRow(row)) !== row.hash) {
+        return { valid: false, entriesChecked: i + 1, brokenAtDecisionId: row.id, recomputedTipHash: null };
+      }
+      prev = row.hash;
+    }
+    return {
+      valid: true,
+      entriesChecked: rows.length,
+      brokenAtDecisionId: null,
+      recomputedTipHash: rows.length > 0 ? prev : null,
+    };
   }
 
   async listDecisions() {

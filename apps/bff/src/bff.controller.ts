@@ -207,6 +207,27 @@ export class BffController implements OnModuleDestroy {
     return this.proxy(`${this.waiUrl}/internal/notifications?userId=${req.user.sub}`);
   }
 
+  @Get('departures/:departureId/health')
+  departureHealth(@Param('departureId') departureId: string) {
+    return this.proxy(`${this.waiUrl}/internal/departures/${departureId}/health`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
+  @Get('decisions/verify-chain')
+  verifyDecisionChain() {
+    return this.proxy(`${this.waiUrl}/internal/decisions/verify-chain`);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('TOURIST', 'ADMIN')
+  @Get('decisions/:decisionId/receipt')
+  decisionReceipt(@Param('decisionId') decisionId: string, @Req() req: Request & { user: AuthUser }) {
+    return this.proxy(
+      `${this.waiUrl}/internal/decisions/${decisionId}/receipt?userId=${req.user.sub}&role=${req.user.role}`,
+    );
+  }
+
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('GUIDE', 'ADMIN')
   @Get('guide/departures')

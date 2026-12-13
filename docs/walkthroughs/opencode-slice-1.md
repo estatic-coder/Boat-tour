@@ -364,6 +364,29 @@ Still NOT VERIFIED: F1–F9 feature implementations (backend/frontend lanes;
 contracts tagged + seeded data ready for them), human-narrated video,
 consumer-lag exporter, credential alignment.
 
+## Addendum 10 — F1/F3 features built (P0s) (2026-12-12)
+
+Owner-directed continuation into backend+BFF for P0 features (additive):
+
+- **F1 health** (`GET /departures/{id}/health`, public): deterministic score
+  via existing risk engine; latest decision <6h preferred so demo rain
+  injection drives AT_RISK, else live/fixture forecast at departure time;
+  factors mirror engine increments; 48h outlook sampled 0/+12/+24/+48h.
+  Live: GO/10/LIVE with 4 outlook points on Alleppey morning.
+- **F3 receipts** (`GET /decisions/{id}/receipt`, `GET /decisions/verify-chain`):
+  canonical-row recomputation + linkage check; admin or booking-owner
+  access; decisionAction derived (RECOMMENDED/EXECUTED/OVERRIDDEN).
+  Live: verify-chain valid (5 seeded entries, tip matches Python);
+  receipt for `…8905` chainValid=true EXECUTED. Unit tests: level
+  thresholds, receipt valid/tampered, chain broken-link detection.
+- **Guard-decorator leak caught+fixed**: BFF insert initially inherited
+  `guide/departures` guards (health wrongly 401, guide route unguarded);
+  restructured + verified (public 200 / guide 401 / tourist verify 403 /
+  admin valid). Caught only because live auth probes were run.
+
+Still NOT VERIFIED: F2/F5/F6/F7/F8/F9 feature builds, human narration,
+consumer-lag exporter, credential alignment.
+
 ## Addendum 4 — Metrics endpoint, verify-live profiles, v1.1 proposal (2026-12-12)
 
 - **legacy-sync `/internal/metrics`** (owned service): DB-derived Prometheus

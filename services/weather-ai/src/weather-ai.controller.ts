@@ -42,6 +42,25 @@ export class WeatherAiController {
     return this.svc.overrideDecision(decisionId, parsed.data.action, parsed.data.reason, parsed.data.actorId);
   }
 
+  @Get('departures/:departureId/health')
+  departureHealth(@Param('departureId') departureId: string) {
+    return this.svc.getDepartureHealth(departureId);
+  }
+
+  @Get('decisions/verify-chain')
+  verifyChain() {
+    return this.svc.verifyDecisionChain();
+  }
+
+  @Get('decisions/:decisionId/receipt')
+  receipt(
+    @Param('decisionId') decisionId: string,
+    @Query('userId') userId?: string,
+    @Query('role') role?: string,
+  ) {
+    return this.svc.getDecisionReceipt(decisionId, { userId, role });
+  }
+
   @Get('weather/decisions')
   listDecisions() {
     return this.svc.listDecisions();

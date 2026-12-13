@@ -68,8 +68,8 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] V2 Track A (`Monsoon & Backwater` WCAG AA light/dark tokens, `Fraunces`/`Manrope`/`Noto Sans Malayalam & Devanagari`, `BottomSheet`, `BoardingPassTicket` boost, `F4` on-device pickup assistant, PWA install, Story Stepper, Playwright + Axe `4 passed`) — [antigravity-v2-track-a.md](docs/walkthroughs/antigravity-v2-track-a.md)
 - [x] V2 Stage 0b contracts delivered (`packages/contracts` v2.0.0-proposal.0: OpenAPI +16 paths, 6 events, data-model, 21 fixtures incl. hash-chain/edge cases) — **awaiting owner approval + `contracts-v2` tag** (Track B gated on tag)
 - [ ] V2 Track B priorities (cut order F9 → F5 → F7 → F8 → F6; never cut P0):
-  - [ ] **P0** F1 Tour Health Score + 48h outlook (backend risk engine → frontend display)
-  - [ ] **P0** F3 Decision Receipt + hash-chain verification
+  - [x] **P0** F1 Tour Health Score + 48h outlook (backend endpoint live; frontend display owned by frontend lane)
+  - [x] **P0** F3 Decision Receipt + hash-chain verification (endpoints live; seeded chain verifies; tamper tests)
   - [ ] **P1** F2 Weather Guard pre-chosen fallback (confirm tap still required)
   - [ ] **P1** F4 “Can I make it?” on-device assistant (Track A shipped UI; backend none needed)
   - [ ] **P2** F6 Smart Waitlist + Recovery Dashboard

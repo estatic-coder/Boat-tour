@@ -31,4 +31,6 @@ Every item is marked strictly based on observed execution in this session:
 | V2 Grafana panels (retained/seats/health/waitlist) | **VERIFIED (contract)** | Dashboard JSON valid (14 panels); emitter metrics specified in `infra/monitoring/README.md`, data pending F1/F6 builds |
 | CI drift/hash/secret checks | **VERIFIED (local + CI-wired)** | Validator drift+secret scans pass; hash selftest passes; integration job verifies DB chain |
 | Submission V2 pack (Innovation/Impact slides, receipt walkthrough, Q&A) | **VERIFIED (authored)** | `ppt-outline.md` slides 13–14 (impact labelled SEEDED), `decision-receipt.md`, `qa-prep.md` |
+| F1 Tour Health endpoint | **VERIFIED (live)** | Public `GET /departures/{id}/health`: GO/10/LIVE + factors + 4-point 48h outlook; unit-tested level thresholds |
+| F3 Decision Receipt + verify-chain endpoints | **VERIFIED (live)** | Admin verify-chain valid (5 seeded, tip matches); receipt chainValid EXECUTED; tourist verify-chain 403; tamper unit tests |
 | Screenshots from the real app | **VERIFIED** | `docs/submission/screenshots/` web-shell-home.png, mfe-tour-search.png, mfe-live-pickup.png (Chromium, live stack) |

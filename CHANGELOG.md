@@ -50,6 +50,9 @@ All notable changes to this project will be documented in this file.
 - Grafana +4 V2 panels (retained revenue, seats refilled, health distribution, waitlist conversion) + emitter contract.
 - CI: contract-drift + fixture-secret checks in validator; hash-chain selftest (verify) + DB verification (integration).
 - Submission: Innovation + Impact (labelled seeded) slides, Decision Receipt walkthrough, Q&A prep.
+### V2 features F1/F3 (2026-12-12)
+- F1 `GET /departures/{id}/health`: deterministic score/level/factors + 48h outlook (latest-decision preference for demo determinism); live GO response verified.
+- F3 `GET /decisions/{id}/receipt` + `GET /decisions/verify-chain`: recomputed hash-chain validity with owner/admin access control; live verified on seeded chain + unit tamper tests. Fixed a BFF guard-decorator leak caught by live auth probes.
 ### Contracts v1.1 (2026-12-12)
 - Additive event types `booking.cancelled`, `ticket.checked_in`, `alert.missing_guide`, `weather.decision.recorded` emitted from catalog/tracking/weather services (live-verified in `outbox_events`); schema + TS union extended. Repaired 2 pre-existing JSON syntax errors in canonical v1 schema (now parse-validated). Tagged `contracts-v1.1`.
 
