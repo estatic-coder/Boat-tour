@@ -3,7 +3,7 @@ import { Controller, Get, Param, Res, HttpException } from '@nestjs/common';
 import type { ServerResponse as Response } from 'node:http';
 import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
-import { forecast } from './forecast.js';
+import { forecast, type Scenario } from './forecast.js';
 import { health, type Health, type Departure } from './risk.js';
 
 // OpenCode migrations 001-003 store the pickup on tours and the routing
@@ -32,7 +32,8 @@ export class HealthService {
     } = await this.db.query<Departure>(lookup, [id]);
     if (!d) throw new HttpException({ error: { code: 'NOT_FOUND', message: 'Departure unavailable' } }, 404);
     const now = new Date();
-    const result = health(d, await this.provider(d, now), now);
+    const scenario = process.env.DEMO_MODE === 'true' ? await this.redis.get('scenario:' + id) : null;
+    const result = health(d, await this.provider(d, now, fetch, (scenario as Scenario) ?? undefined), now);
     const client = await this.db.connect();
     try {
       await client.query('BEGIN');

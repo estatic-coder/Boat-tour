@@ -87,3 +87,24 @@ test('tagged receipt hash and tampered fixture', () => {
   }
   assert.equal(verifyChain([rows[0], rows[2], rows[1], rows[3]]).valid, false);
 });
+import { grounded, permitted, toolArgs } from './agent.js';
+test('policy needs all conditions and grounded results', () => {
+  assert.ok(permitted(true, 0.9, 0.85, true));
+  assert.ok(!permitted(true, 0.3, 0.85, true));
+  assert.ok(!permitted(false, 1, 0.85, true));
+  assert.ok(!permitted(true, 1, 0.85, false));
+  const input = { action: 'CANCEL', confidence: 0.9, rationale: 'Wind 40 kt', toolCallRefs: [0, 1] };
+  assert.throws(() => grounded(input, 'Wind 22 kt', 'CANCEL'));
+  assert.throws(() => grounded(input, input.rationale, 'MONITOR'));
+  assert.throws(() => toolArgs({ departureId: 'bad', extra: true }, 'id'));
+});
+import { checkIds, parseQuery, readOnly } from './concierge.js';
+test('read-only tools reject writes and unreturned tours', () => {
+  assert.throws(() => readOnly.parse({ tool: 'cancel_departure', input: {} }));
+  assert.throws(() => checkIds(['fake'], [{ id: 'real' }]));
+});
+test('SIMULATION language filters', () => {
+  assert.equal(parseQuery('നാളെ മലയാളം ബോട്ട്').category, 'BOAT');
+  assert.equal(parseQuery('हिंदी में नाव').language, 'hi');
+  assert.equal(parseQuery('randonnée en français demain').category, 'HIKE');
+});

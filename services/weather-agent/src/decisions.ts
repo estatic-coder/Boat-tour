@@ -1,3 +1,4 @@
+import { cancel } from './actions.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Controller, Get, Headers, HttpException, Param } from '@nestjs/common';
 import type { Pool } from 'pg';
@@ -63,9 +64,15 @@ export class Decisions {
       ]);
       if (!result.rowCount) throw failure('FORBIDDEN', 403);
     }
-    return { ...row, canonicalRow: canonical(row), chainValid: verifyChain(rows).valid };
+    const {
+      rows: [evidence],
+    } = await this.db.query(
+      'SELECT weather_snapshot AS forecast,risk_evaluation AS risk,tool_calls AS "toolCalls" FROM ai_decisions WHERE id=$1',
+      [id],
+    );
+    return { ...row, ...evidence, canonicalRow: canonical(row), chainValid: verifyChain(rows).valid };
   }
-  async append(row: Canonical, model: string, weather: object, risk: object, calls: object[]) {
+  async append(row: Canonical, model: string, weather: object, risk: object, calls: object[], auto = false) {
     const client = await this.db.connect();
     try {
       // Acquire the session lock before opening the serializable snapshot.
@@ -96,11 +103,31 @@ export class Decisions {
         ],
       );
       const { decisionId, departureId, agentMode, riskScore, recommendedAction } = row;
+      const executed =
+        auto &&
+        row.recommendedAction === 'CANCEL' &&
+        (await cancel(
+          client,
+          departureId,
+          decisionId,
+          row.rationale,
+          agentMode === 'SIMULATION' ? 'WEATHER_AI_SIMULATION' : 'WEATHER_AI_AUTO',
+        ));
+      if (executed)
+        await client.query(
+          "UPDATE ai_decisions SET executed_action='CANCELLED',tool_calls=tool_calls||$2::jsonb WHERE id=$1",
+          [
+            decisionId,
+            JSON.stringify([
+              { tool: 'cancel_departure', input: { departureId, reason: row.rationale }, output: { cancelled: true } },
+            ]),
+          ],
+        );
       const payload = {
         decisionId,
         departureId,
         agentMode,
-        decisionAction: 'RECOMMENDED',
+        decisionAction: executed ? 'EXECUTED' : 'RECOMMENDED',
         riskScore,
         recommendedAction,
       };
@@ -134,10 +161,10 @@ export class Decisions {
   }
 }
 
-function failure(code: string, status: number) {
+export function failure(code: string, status: number) {
   return new HttpException({ error: { code, message: code.replaceAll('_', ' ').toLowerCase() } }, status);
 }
-function authorize(header?: string) {
+export function authorize(header?: string) {
   if (!header?.startsWith('Bearer ')) throw failure('UNAUTHORIZED', 401);
   try {
     return z
