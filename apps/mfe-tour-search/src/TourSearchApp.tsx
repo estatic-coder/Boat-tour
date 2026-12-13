@@ -648,15 +648,15 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
             </div>
             <StatusChip label="Sorted by schedule & seats" tone="emerald" />
           </div>
-          <div className="flex gap-3 overflow-x-auto max-w-full pb-2 snap-x">
-            {bestBetTours.slice(0, 4).map((t) => {
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
+            {bestBetTours.slice(0, 3).map((t) => {
               const firstDep = t.departures[0];
               return (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => void openDetail(t.id)}
-                  className="snap-start shrink-0 w-72 text-left rounded-2xl ch-glass hover:border-[var(--accent)] p-3.5 shadow-[var(--shadow-glass)] ch-ease"
+                  className="w-full text-left rounded-2xl ch-glass hover:border-[var(--accent)] p-4 shadow-[var(--shadow-glass)] ch-ease"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--accent-hover)]">
@@ -886,7 +886,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           }
         />
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full">
           {tours.map((tour) => {
             const dep0 = tour.departures[0];
             const h = dep0 ? healthByDep[dep0.id] : undefined;

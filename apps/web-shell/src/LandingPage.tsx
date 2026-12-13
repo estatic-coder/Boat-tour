@@ -425,7 +425,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 2. LIVE SHEET STRIP */}
-      <section id="live-pickup" className="max-w-[1440px] mx-auto px-4 sm:px-8 py-14 sm:py-20">
+      <section id="live-pickup" className="w-full px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-5 space-y-3">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
@@ -450,7 +450,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 3. HOW IT WORKS */}
-      <section id="how-it-works" className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16">
+      <section id="how-it-works" className="w-full px-4 sm:px-6 lg:px-10 py-12 sm:py-16">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
             {t.howEyebrow}
@@ -478,7 +478,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 4. WEATHER GUARD SPLIT SHOWCASE */}
-      <section className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-18">
+      <section className="w-full px-4 sm:px-6 lg:px-10 py-12 sm:py-18">
         <GlassCard className="p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-6 space-y-4">
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
@@ -545,7 +545,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 5. DESTINATIONS */}
-      <section id="destinations" className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 sm:py-16">
+      <section id="destinations" className="w-full px-4 sm:px-6 lg:px-10 py-12 sm:py-16">
         <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[var(--accent-hover)] font-semibold">
@@ -600,7 +600,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 6. TRUST BAND & 7. LANGUAGES */}
-      <section className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 space-y-10">
+      <section className="w-full px-4 sm:px-6 lg:px-10 py-12 space-y-10">
         <GlassCard className="p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
             <h2 className="font-display-italic font-bold text-xl sm:text-2xl text-[var(--text-primary)]">
@@ -665,7 +665,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* 8. FAQ + CLOSING CTA + FOOTER */}
-      <section id="faq" className="max-w-4xl mx-auto px-4 sm:px-6 py-12 space-y-4">
+      <section id="faq" className="w-full px-4 sm:px-6 lg:px-10 py-12 space-y-4">
         <h2 className="font-display-italic font-bold text-2xl sm:text-3xl text-[var(--text-primary)] text-center mb-6">
           {t.faqTitle}
         </h2>

@@ -691,7 +691,10 @@ export const TourCard: React.FC<{
         )}
         <div
           className="absolute inset-0"
-          style={{ background: 'linear-gradient(180deg, rgba(11,8,7,0.12) 0%, rgba(11,8,7,0.88) 100%)' }}
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(11,8,7,0.72) 0%, rgba(11,8,7,0.22) 38%, rgba(11,8,7,0.92) 100%)',
+          }}
         />
         <div className="absolute top-3.5 left-3.5 flex flex-wrap gap-2">
           <span className="px-2.5 py-1 rounded-full ch-glass-strong text-[11px] font-bold text-[var(--text-primary)]">

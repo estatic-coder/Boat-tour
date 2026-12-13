@@ -21,7 +21,6 @@ import {
   PhoneConsentField,
   QRTicket,
   SimulationBadge,
-  SiteLoader,
   StatusChip,
   ToastStack,
   type IncomingCallPreviewDto,
@@ -40,8 +39,6 @@ import { LandingPage } from './LandingPage';
 const TourSearchMfe = lazy(() => import('mfe_tour_search/TourSearchApp'));
 const LivePickupMfe = lazy(() => import('mfe_live_pickup/LivePickupApp'));
 const GuideCheckinMfe = lazy(() => import('mfe_guide_checkin/GuideCheckinApp'));
-
-const LOADER_SESSION_KEY = 'ke_v3_loader_seen';
 
 class MfeBoundary extends Component<{ name: string; children: React.ReactNode }, { hasError: boolean }> {
   state = { hasError: false };
@@ -228,20 +225,26 @@ export const App: React.FC = () => {
   const [isOnline, setIsOnline] = useState(true);
   const [scrolled, setScrolled] = useState(false);
   const [uiLanguage, setUiLanguage] = useState<LanguageCode>('en');
-
-  // V3 SiteLoader + initial data readiness
-  const [showFullLoader, setShowFullLoader] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    if (window.location.pathname.startsWith('/dev/loader')) return false;
-    return sessionStorage.getItem(LOADER_SESSION_KEY) !== '1';
-  });
-  const [loaderReady, setLoaderReady] = useState(false);
-  const [showCrossingTransition, setShowCrossingTransition] = useState(false);
-  const [showMiniLoader, setShowMiniLoader] = useState(false);
   const [initialTours, setInitialTours] = useState<TourSummary[]>([]);
   const [toursFetchError, setToursFetchError] = useState<string | null>(null);
 
   const api = useMemo(() => createApiClient(bffUrl, token), [bffUrl, token]);
+
+  const smoothNavigate = useCallback(
+    (to: string) => {
+      const doc = document as Document & { startViewTransition?: (cb: () => void) => void };
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!prefersReduced && typeof doc.startViewTransition === 'function') {
+        doc.startViewTransition(() => navigate(to));
+      } else {
+        navigate(to);
+      }
+    },
+    [navigate],
+  );
 
   const loadInitialTours = useCallback(async () => {
     setToursFetchError(null);
@@ -254,37 +257,9 @@ export const App: React.FC = () => {
   }, [api]);
 
   useEffect(() => {
-    // Always enforce V3 dark Copper Horizon class
     document.documentElement.classList.add('dark');
-    const preBoot = document.getElementById('ch-boot-loader');
-    if (preBoot) preBoot.remove();
-
-    let settled = false;
-    const fontsReady = document.fonts?.ready ?? Promise.resolve();
-    void Promise.allSettled([fontsReady, loadInitialTours()]).finally(() => {
-      if (!settled) setLoaderReady(true);
-    });
-    return () => {
-      settled = true;
-    };
+    void loadInitialTours();
   }, [loadInitialTours]);
-
-  // Whole-page Cruise Ship Crossing when navigating Landing ('/') -> Main Page ('/tours'),
-  // and crisp 600ms waterline mini strip on other intra-app transitions.
-  const prevPathRef = React.useRef(location.pathname);
-  useEffect(() => {
-    const prev = prevPathRef.current;
-    if (prev !== location.pathname) {
-      prevPathRef.current = location.pathname;
-      if (!showFullLoader && !location.pathname.startsWith('/dev/loader')) {
-        if (prev === '/' && location.pathname.startsWith('/tours')) {
-          setShowCrossingTransition(true);
-        } else {
-          setShowMiniLoader(true);
-        }
-      }
-    }
-  }, [location.pathname, showFullLoader]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18);
@@ -479,25 +454,10 @@ export const App: React.FC = () => {
     }
   }, [refreshNonce, location.pathname]);
 
-  const handleFullLoaderComplete = useCallback(() => {
-    if (typeof window !== 'undefined') {
-      sessionStorage.setItem(LOADER_SESSION_KEY, '1');
-    }
-    setShowFullLoader(false);
-  }, []);
-
-  const handleMiniLoaderComplete = useCallback(() => {
-    setShowMiniLoader(false);
-  }, []);
-
-  const handleCrossingTransitionComplete = useCallback(() => {
-    setShowCrossingTransition(false);
-  }, []);
-
   const jumpToLandingSection = (id: string) => {
     setMobileMenuOpen(false);
     if (location.pathname !== '/') {
-      navigate('/');
+      smoothNavigate('/');
       setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 180);
     } else {
       document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -505,32 +465,10 @@ export const App: React.FC = () => {
   };
 
   return (
-    <>
-      {showFullLoader && (
-        <SiteLoader
-          variant="full"
-          readySignal={loaderReady}
-          headline="Loading your journey"
-          onComplete={handleFullLoaderComplete}
-        />
-      )}
-      {!showFullLoader && showCrossingTransition && (
-        <SiteLoader
-          variant="full"
-          readySignal={true}
-          headline="Setting sail to TideWatch"
-          onComplete={handleCrossingTransitionComplete}
-        />
-      )}
-      {!showFullLoader && !showCrossingTransition && showMiniLoader && (
-        <SiteLoader variant="mini" readySignal={true} onComplete={handleMiniLoaderComplete} />
-      )}
-
-      <div
-        id="app-shell-content"
-        aria-hidden={showFullLoader || showCrossingTransition ? true : undefined}
-        className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[var(--bg-base)] text-[var(--text-primary)]"
-      >
+    <div
+      id="app-shell-content"
+      className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-[var(--bg-base)] text-[var(--text-primary)]"
+    >
         <ToastStack items={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
 
         {!isOnline && (
@@ -563,23 +501,35 @@ export const App: React.FC = () => {
               : 'bg-transparent border-b border-transparent'
           }`}
         >
-          <div className="w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-2.5 flex items-center justify-between gap-2">
+          <div className="w-full px-3 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => navigate('/')}
-              className="flex items-center gap-2.5 text-left min-w-0 flex-1 md:flex-none md:shrink-0 min-h-[44px]"
+              onClick={() => smoothNavigate('/')}
+              className="flex items-center gap-3 text-left min-w-0 flex-1 md:flex-none md:shrink-0 min-h-[48px] group"
             >
               <div
-                className="h-9 w-9 sm:h-10 sm:w-10 rounded-2xl text-[var(--accent-ink)] flex items-center justify-center shadow-[var(--shadow-glow)] shrink-0"
-                style={{ background: 'var(--ember-gradient)' }}
+                className="h-11 w-11 sm:h-12 sm:w-12 rounded-2xl border border-[var(--border-strong)] flex items-center justify-center shadow-[var(--shadow-glow)] shrink-0 overflow-hidden bg-[var(--bg-base)] group-hover:scale-105 ch-ease"
               >
-                <Icon name="compass" className="w-5 h-5" />
+                <svg viewBox="0 0 64 64" className="w-9 h-9" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="twHeaderEmblem" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stopColor="#FFB27A" />
+                      <stop offset="60%" stopColor="#E8743B" />
+                      <stop offset="100%" stopColor="#8A2F0E" />
+                    </linearGradient>
+                  </defs>
+                  <circle cx="32" cy="24" r="14" fill="url(#twHeaderEmblem)" opacity="0.28" />
+                  <path d="M12 36 L52 36 L47 26 L19 26 Z" fill="#F6EFE8" />
+                  <path d="M14 32 L50 32" stroke="#E8743B" strokeWidth="2.8" />
+                  <path d="M8 44 Q20 38 32 44 T56 44 L52 54 L12 54 Z" fill="#0E3A44" stroke="#CFEFF0" strokeWidth="1.6" />
+                </svg>
               </div>
               <div className="min-w-0">
-                <span className="block font-display-italic text-sm sm:text-base font-bold text-[var(--text-primary)] tracking-tight leading-none truncate">
-                  TideWatch
+                <span className="block font-display-italic text-xl sm:text-2xl lg:text-[1.65rem] font-extrabold tracking-tight leading-none truncate">
+                  <span className="text-[var(--text-primary)]">Tide</span>
+                  <span className="text-[var(--accent-hover)]">Watch</span>
                 </span>
-                <span className="block text-[10px] sm:text-[11px] font-mono font-medium text-[var(--text-muted)] mt-1 truncate">
+                <span className="block text-[10px] sm:text-[11px] font-mono font-semibold text-[var(--text-muted)] mt-1 truncate">
                   Copper Horizon · {apiMode === 'mock' ? 'MOCK' : 'LIVE BFF'}
                 </span>
               </div>
@@ -590,13 +540,13 @@ export const App: React.FC = () => {
               <nav aria-label="Primary navigation" className="flex items-center gap-1 ch-glass p-1 rounded-2xl">
                 {isLanding && !user ? (
                   <>
-                    <button type="button" onClick={() => navigate('/tours')} className={navBtn(false)}>
+                    <button type="button" onClick={() => smoothNavigate('/tours')} className={navBtn(false)}>
                       Tours
                     </button>
                     <button type="button" onClick={() => jumpToLandingSection('destinations')} className={navBtn(false)}>
                       Destinations
                     </button>
-                    <button type="button" onClick={() => navigate('/pickup')} className={navBtn(false)}>
+                    <button type="button" onClick={() => smoothNavigate('/pickup')} className={navBtn(false)}>
                       Live pickup
                     </button>
                     <button type="button" onClick={() => jumpToLandingSection('how-it-works')} className={navBtn(false)}>
@@ -608,16 +558,16 @@ export const App: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    <button type="button" onClick={() => navigate('/tours')} className={navBtn(isRoute('/tours'))}>
+                    <button type="button" onClick={() => smoothNavigate('/tours')} className={navBtn(isRoute('/tours'))}>
                       Tours
                     </button>
-                    <button type="button" onClick={() => navigate('/pickup')} className={navBtn(isRoute('/pickup'))}>
+                    <button type="button" onClick={() => smoothNavigate('/pickup')} className={navBtn(isRoute('/pickup'))}>
                       Live Pickup
                     </button>
-                    <button type="button" onClick={() => navigate('/guide')} className={navBtn(isRoute('/guide'))}>
+                    <button type="button" onClick={() => smoothNavigate('/guide')} className={navBtn(isRoute('/guide'))}>
                       Guide
                     </button>
-                    <button type="button" onClick={() => navigate('/account')} className={navBtn(isRoute('/account'))}>
+                    <button type="button" onClick={() => smoothNavigate('/account')} className={navBtn(isRoute('/account'))}>
                       Passes
                     </button>
                     {user?.role === 'ADMIN' && (
@@ -704,7 +654,7 @@ export const App: React.FC = () => {
                     <span>Demo Sign In</span>
                   </GhostButton>
                   {isLanding && (
-                    <CopperButton size="sm" className="max-sm:hidden" onClick={() => navigate('/tours')}>
+                    <CopperButton size="sm" className="max-sm:hidden" onClick={() => smoothNavigate('/tours')}>
                       Book a tour
                     </CopperButton>
                   )}
@@ -724,22 +674,23 @@ export const App: React.FC = () => {
           </div>
         </header>
 
-        {/* Main Route Outlet */}
-        <main className={isLanding ? 'flex-1 w-full pb-24 md:pb-0' : 'flex-1 w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-10 py-6 pb-32 md:pb-24'}>
-          <Routes>
-            <Route
-              path="/"
-              element={
-                <LandingPage
-                  tours={initialTours}
-                  fetchError={toursFetchError}
-                  onRetryTours={() => void loadInitialTours()}
-                  language={uiLanguage}
-                  onLanguageChange={setUiLanguage}
-                  onNavigate={(to) => navigate(to)}
-                />
-              }
-            />
+        {/* Main Route Outlet with smooth transition */}
+        <main className={isLanding ? 'flex-1 w-full pb-24 md:pb-0' : 'flex-1 w-full px-3 sm:px-6 lg:px-8 py-5 pb-32 md:pb-20'}>
+          <div key={location.pathname} className="ch-page-enter w-full">
+            <Routes>
+              <Route
+                path="/"
+                element={
+                  <LandingPage
+                    tours={initialTours}
+                    fetchError={toursFetchError}
+                    onRetryTours={() => void loadInitialTours()}
+                    language={uiLanguage}
+                    onLanguageChange={setUiLanguage}
+                    onNavigate={(to) => smoothNavigate(to)}
+                  />
+                }
+              />
             <Route path="/dev/loader" element={<DevLoaderPage />} />
             <Route path="/bookings/:bookingId/reschedule" element={<Navigate to="/tours" replace />} />
             <Route
@@ -951,7 +902,8 @@ export const App: React.FC = () => {
             />
             <Route path="/share/:token" element={<SharePickupRoute bffUrl={bffUrl} />} />
             <Route path="*" element={<Navigate to="/tours" replace />} />
-          </Routes>
+            </Routes>
+          </div>
         </main>
 
         {/* Mobile Bottom Navigation (390px viewport) */}
@@ -1241,8 +1193,7 @@ export const App: React.FC = () => {
             </button>
           </div>
         </Modal>
-      </div>
-    </>
+    </div>
   );
 };
 

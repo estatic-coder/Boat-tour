@@ -374,57 +374,51 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     }
   });
 
-  test('V3 Copper Horizon: Landing Hero, SiteLoader Session Lifecycle, 6s Max Exit, Reduced Motion & /dev/loader Screenshots + Video', async ({
+  test('V3 Copper Horizon: Instant Hero, Enlarged TideWatch Brand, Smooth Transition & Full-Width Fit + /dev/loader', async ({
     browser,
   }) => {
-    // 1. Fresh session visit: full crossing overlay shows once, then skips on reload; records video + landing screenshots + Axe
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
       recordVideo: { dir: TMP_VIDEO_DIR, size: { width: 1280, height: 800 } },
     });
     const page = await context.newPage();
 
+    // 1. Instant interactive landing with zero blocking loader overlay
     await page.goto('/');
-    const loader = page.getByTestId('site-loader');
-    await expect(loader).toBeVisible();
-    await expect(page.getByTestId('site-loader-ship')).toBeVisible();
-    await expect(loader).toBeHidden({ timeout: 7500 });
+    await expect(page.getByTestId('site-loader')).toHaveCount(0);
+    await expect(page).toHaveTitle(/TideWatch/i);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/One pass for every/i);
 
-    // Keyboard reachability after loader exits
     await page.keyboard.press('Tab');
     const focusedTag = await page.evaluate(() => document.activeElement?.tagName ?? '');
     expect(['BUTTON', 'A', 'INPUT']).toContain(focusedTag);
 
-    await expect(page).toHaveTitle(/TideWatch/i);
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(/One pass for every/i);
     const axeLanding = await new AxeBuilder({ page }).analyze();
     expect(axeLanding.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-landing-desktop.png'), fullPage: true });
 
-    // Reload in same session -> SiteLoader does not replay
-    await page.reload();
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByTestId('site-loader')).toHaveCount(0);
-
-    // Navigating Landing ('/') -> Main Page ('/tours') covers whole screen with moving TideWatch cruise ship
+    // 2. Smooth page transition ('/' -> '/tours') without blocking loading screen
     await page.getByRole('button', { name: 'Book a tour' }).first().click();
-    const crossing = page.getByTestId('site-loader');
-    await expect(crossing).toBeVisible();
-    await expect(crossing).toContainText(/Setting sail to TideWatch/i);
-    await expect(page.getByTestId('site-loader-ship')).toBeVisible();
-    await expect(crossing).toBeHidden({ timeout: 5000 });
+    await expect(page.getByTestId('site-loader')).toHaveCount(0);
+    await expect(page.locator('.ch-page-enter')).toBeVisible();
     await expect(page.getByLabel('Search destination or tour')).toBeVisible();
-    await page.goto('/');
 
-    // Mobile 390px Landing check (no horizontal overflow)
+    // 3. Full-width 1920px monitor fit (no artificial 1280px side gutters)
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    const mainWidth = await page.locator('main').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    expect(mainWidth).toBeGreaterThanOrEqual(1850);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-tours-1920.png') });
+
+    // 4. Mobile 390px Landing check (zero horizontal overflow)
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
     const mobileFits = await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     );
     expect(mobileFits).toBe(true);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v3-landing-mobile.png'), fullPage: true });
 
-    // /dev/loader screenshots at 0%, 25%, 50%, 75%, 100% + reduced motion
+    // 5. Optional /dev/loader scrubber screenshots remain intact
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/dev/loader');
     await expect(page.getByTestId('dev-loader-stage')).toBeVisible();
@@ -442,29 +436,5 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     if (v3Video) {
       copyFileSync(v3Video, join(RECORDINGS_DIR, 'v3-loader-reveal.webm'));
     }
-
-    // 2. System prefers-reduced-motion disables ship bob and waves on live SiteLoader
-    const rmContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const rmPage = await rmContext.newPage();
-    await rmPage.emulateMedia({ reducedMotion: 'reduce' });
-    await rmPage.goto('/');
-    const rmLoader = rmPage.getByTestId('site-loader');
-    await expect(rmLoader).toBeVisible();
-    await expect(rmLoader).toHaveAttribute('data-reduced-motion', 'true');
-    await expect(rmPage.locator('.ke-boat-bob')).toHaveCount(0);
-    await expect(rmLoader).toBeHidden({ timeout: 7500 });
-    await rmContext.close();
-
-    // 3. Hard 6s maximum timeout when an API call stalls/fails
-    const failContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-    const failPage = await failContext.newPage();
-    await failPage.route('**/api/v1/tours*', (route) => route.abort());
-    const t0 = Date.now();
-    await failPage.goto('/');
-    await expect(failPage.getByTestId('site-loader')).toBeVisible();
-    await expect(failPage.getByTestId('site-loader')).toBeHidden({ timeout: 7200 });
-    const elapsed = Date.now() - t0;
-    expect(elapsed).toBeLessThanOrEqual(7000);
-    await failContext.close();
   });
 });
