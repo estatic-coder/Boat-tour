@@ -2,6 +2,10 @@ FROM node:22-alpine AS builder
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@12.25.1 --activate
 ARG APP_DIR
+# Frontend API mode baked at build time (ui-kit client reads VITE_API_MODE):
+# "real" = live BFF, "mock" = in-browser fixtures. Compose defaults to real.
+ARG VITE_API_MODE=real
+ENV VITE_API_MODE=${VITE_API_MODE}
 
 COPY package.json pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages ./packages

@@ -33,7 +33,8 @@ evidence refs in brackets. Unchecked = remaining.
 - [x] GPS publish→Redpanda→`rpk` consume (offsets 0/1, ~3.006s apart) [live]
 - [x] Monitoring live (Prometheus/Grafana healthy); Debezium CDC real `cdc.public.tours` event consumed [live]
 - [x] Playwright E2E 2/2 (WF1 book+QR, WF3 rain) after selector alignment; 3 real screenshots [live]
-- [x] `make verify-live` clean-slate **ALL 8 STEPS PASS** (found+fixed env-leak, producer hang, seed ordering) [exit 0]
+- [x] `make verify-live` clean-slate **ALL 8 STEPS PASS** (found+fixed env-leak, producer hang, seed ordering, migration sequencing, credential order) [exit 0, re-verified after alignment]
+- [x] Real-mode UI recording (`docs/submission/demo-real-mode.webm`, 65.7s, LIVE BFF detected; frontend builds bake VITE_API_MODE=real by default)
 - [x] Automated demo videos: silent WF1+WF3 WebM (33.5s) + TTS-narrated MP4 (3m16s, ffprobe-checked)
 
 ## 4. Security hardening (scans executed locally + in CI)

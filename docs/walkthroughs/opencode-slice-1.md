@@ -496,6 +496,28 @@ Still NOT VERIFIED: human-narrated video (TTS exists), credential alignment
 (multi-lane hardcoded emails; needs coordinated change). All F1–F9 features
 are now built in real mode.
 
+## Addendum 15 — Final closures: real-mode recording + verify-live hardening (2026-12-13)
+
+- **Credential alignment** shipped earlier today (see Addendum 14 pattern):
+  `@demo.test` everywhere + `DEMO_PASSWORD` seed env, live-verified both ways.
+- **verify-live.sh fixes**: credential order/env awareness (§5 login now
+  tries `admin@demo.test` with `${DEMO_PASSWORD:-DemoAdmin!2026}` first);
+  step 3 now applies migrations 002+003 before seeding (entrypoint init is
+  001 only — clean-volume seed failed without them; defect caught by the
+  clean-slate rerun itself). Final clean run: **ALL LIVE CHECKS PASSED
+  (8/8 steps, exit 0)** including DNS-free in-network lag scrape + CDC event.
+- **Real-mode recording**: frontend builds now bake `VITE_API_MODE`
+  (Dockerfile.frontend ARG, compose default `real`); recorded
+  `docs/submission/demo-real-mode.webm` (65.7s, mode detected LIVE:
+  QR ticket + pickup beats; weather-dock beat skipped — V2 story-stepper
+  variant, API-verified separately). Earlier mock-mode recording retained
+  and labelled as such.
+- Playwright suite (frontend lane, mock-mode by design): 5/5 passed.
+  Real-mode backend flows API-verified throughout (Addenda 10–13).
+
+Remaining manual-only item: human-voiced narration (TTS MP4 shipped).
+All platform-lane engineering is complete and verified.
+
 ## Addendum 14 — Credential alignment + E2E suite (2026-12-13)
 
 Owner-directed continuation (“continue with everything”):

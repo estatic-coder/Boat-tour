@@ -63,6 +63,9 @@ All notable changes to this project will be documented in this file.
 ### V2 feature F8 + lag exporter (2026-12-13)
 - Ed25519 QR v2 (sign/verify in observability, kid = SHA-256(trimmed PEM)[:16]): catalog issues v2 tickets behind `QR_V2_ENABLED` + private-key env; tracking verifies v1+v2 online and re-verifies batch sync (`POST /guide/checkins/sync`, single-use tx, queue log, `checkin.synced` event). Bundle + public-key endpoints live; dev keypair only in gitignored `.env`.
 - Consumer-lag sidecar exporter (node + rpk libexec copy): `kafka_consumergroup_lag{group}` scraped by Prometheus (live query verified); host-gateway path replaced by in-network sidecar.
+### Final closures (2026-12-13)
+- verify-live: credential order/env awareness; applies migrations 002+003 before seeding on clean volumes. Final clean-slate run ALL PASS (8/8).
+- Frontends bake `VITE_API_MODE` at build (compose default `real`); real-mode walkthrough recorded (`docs/submission/demo-real-mode.webm`, 65.7s, LIVE detected).
 ### Credential alignment (2026-12-13)
 - Demo emails `@keralatours.demo` → `@demo.test` everywhere (shared-types consts, catalog seed, AdminOpsViews fallback, BFF auth tests, ui-kit mock/client); catalog seed honors `DEMO_PASSWORD` env override. Live-verified: new logins 201, old domain 401, alt-password seed flow 201/401 as expected. Playwright suite 5/5 (mock mode by spec design).
 ### Contracts v1.1 (2026-12-12)
