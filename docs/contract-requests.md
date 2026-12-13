@@ -227,3 +227,24 @@ prefixed to avoid colliding with Antigravity's CR-009.
 - **Proposal**: `openapi-typescript` (`@redocly/openapi-core`) rejects unquoted `: ` inside `PickupShareStatus` line 584 (`description: Read-only, zero PII: ...`, also indented at 8 spaces instead of 6) and line 1459 (`summary: F8 — Offline bundle for guide device: ...`). Please quote both YAML scalar strings.
 - **Assumption until fixed upstream**: Antigravity pre-quotes those two lines in `/tmp/contracts-v2-openapi.yaml` before invoking `openapi-typescript` without touching `/packages/contracts`.
 - **Stage 0b delivered (OpenCode, 2026-12-12)**: `packages/contracts` extended to v2.0.0-proposal.0 — OpenAPI additions for F1–F9 (prompt Stage 0b paths canonical; CR-shaped variants accommodated where compatible: F2 also as booking field expectation noted, F3 receipt/verify-chain superset covers verify intent, F5 response includes `reply`+`recommendedTours`+`explanation`, F8 adds `/tickets/public-key` alias), 6 new event schemas, data-model additions (hash chain canonicalisation, 6 tables, Ed25519 handling), 21 new fixtures incl. real computed hash chain (verified + tampered), expired share link (410), mixed sync batch (accepted/invalid/duplicate). Validator + strict tsc green. **Awaiting owner approval → tag `contracts-v2`.**
+
+### CR-CODEX-012 — Weather Guard confirmation selected by owner
+
+Please require a boolean `confirm` with the sole accepted value `true` in
+RescheduleBookingRequest and RefundBookingRequest, make the refund body
+required, and document 400 CONFIRMATION_REQUIRED for false or missing values.
+Examples are `{"targetDepartureId":"22222222-2222-4222-8222-222222222225","confirm":true}`
+and `{"confirm":true}`. No preference, scheduled agent or notification can
+supply the confirmation. The traveller must explicitly confirm the offer.
+The execution schema amendment is pending OpenCode approval and publication.
+
+### Codex platform handoff for F1 and F3
+
+Please include weather-agent PORT 3003, DATABASE_URL, REDIS_URL, JWT_SECRET,
+HEALTH_TTL_SECONDS (default 300), WEATHER_MODE (fixtures_only for demo),
+OPEN_METEO_FORECAST_URL and OPEN_METEO_MARINE_URL in the environment example.
+OpenCode migrations 001–003 use seats_remaining, ai_decisions, pickup columns
+on tours and the routing key inside the outbox envelope. Both Codex services
+now use those physical names. Please coordinate the split-service cutover
+before switching Compose. The current combined weather-ai and apps/bff paths
+also have F1/F3 handlers on master and share the intended ports.

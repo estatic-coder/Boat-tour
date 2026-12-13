@@ -86,3 +86,7 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 - [x] Booking reads and payout recording verified against isolated SQL fixtures. Production migration verification pending.
 - [x] Stage 0b tag contracts-v2 verified at 4dcad63 with owner approval annotation.
 - [ ] Steps 2–6 in sequence after booking verification — tours, outbox, BFF, weather agent and notifications.
+- [x] Codex booking image and isolated Postgres/Redis suite on OpenCode migrations 001–003. The default booking layout now matches those migrations.
+- [x] F1 weather-agent HTTP health, fixture fallback, TTL and transition events tested. Warm local p95 1.06 ms for 100 requests. BFF and search measurements remain open.
+- [ ] F2 preference save and missing-confirm rejection tested. Execution pending CR-CODEX-012 and pre-filled offer integration.
+- [ ] F3 tagged chain verifier, serializable writer and receipt API tested. Pending full agent integration and receipt fields requested in CR-CODEX-011.

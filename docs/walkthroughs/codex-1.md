@@ -102,3 +102,21 @@ Container booking-test-da918d4e767a-booking-1 Healthy
 ℹ pass 7
 ℹ fail 0
 ```
+
+## Migration 003 follow-up
+
+The service now defaults to the actual columns from OpenCode migrations
+001 through 003. The test adapter is no longer needed for that layout.
+Booking and ticket modification timestamps still need platform columns.
+Ran bash integration.sh --image again after the migration and guard changes.
+
+```text
+Successfully built 22c4ef55cf06
+Container booking-test-5d6b05168e00-booking-1 Healthy
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+ℹ tests 8
+ℹ pass 8
+ℹ fail 0
+```
