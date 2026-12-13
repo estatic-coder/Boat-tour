@@ -1,7 +1,7 @@
 # Codex step 1 — booking components (partial)
 
 The objective is a durable booking saga with single-use tickets. The owner
-approved v2 in CR-009. The service lives in `services/booking-service`.
+approved v2 in CR-CODEX-009. The service lives in `services/booking-service`.
 The Dockerfile, package and compiler/lint config support the NestJS entry point
 in src/main.ts. api.ts, checkin.ts and ticket.ts implement ticket routes,
 transactional check-in SQL and signed passes. seats.ts, payment.ts and replay.ts
@@ -70,9 +70,35 @@ Final run excerpts from the two Node test processes follow.
 The 50 callers exercised the booking service directly. The HTTP test used
 NestJS on a loopback port. Both used real isolated Postgres and Redis.
 The audit entry stores a response snapshot without the QR. Replay rebuilds
-the pass from the ticket. See CR-010 for OpenCode confirmation.
+the pass from the ticket. See CR-CODEX-010 for OpenCode confirmation.
 
 Pending work includes the production migration run, payout rule, booking
 reads, container build and full demo integration. No Stage 0b feature work
 or latency measurement was started. Only contracts-v1 was present locally.
 The origin lookup for refs/tags/contracts-v2 returned exit status 2.
+
+## Booking reads and payout follow-up
+
+Added paginated reads, owner passes and payout scanning in src/api.ts,
+src/bookings.ts, src/main.ts and src/payouts.ts. Updated src/integration.ts,
+Dockerfile, .dockerignore, compose.test.yaml, integration.sh and npm metadata.
+The payout worker records a single PENDING flat amount per completed departure
+when GUIDE_PAYOUT_INR is set. Unconfigured amounts stay HELD at zero for
+manual review. No money transfers are performed.
+
+Ran npm run typecheck, npm run lint, npm run build and bash integration.sh --image.
+The Docker liveness check ran against the built container. HTTP transaction
+tests ran on the fixture adapter as above. The image build reported six npm
+dependency findings (five moderate, one high). No production migration run.
+
+```text
+Successfully built a1939f73fd5b
+Container booking-test-da918d4e767a-booking-1 Healthy
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+✔ completed departures get one payout record and missing rates stay held (7.02925ms)
+ℹ tests 7
+ℹ pass 7
+ℹ fail 0
+```

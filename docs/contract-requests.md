@@ -121,7 +121,7 @@ Basis: the owner was presented CR-001…CR-008 with recommendations and replied
   the Stage 0 proposal (future v2), validated by
   `node packages/contracts/scripts/validate.mjs`; adopting it requires a new CR.
 
-## CR-009 — Codex backend target and booking persistence (pending owner and OpenCode)
+## CR-CODEX-009 — Codex backend target and booking persistence (pending owner and OpenCode)
 
 The new backend brief assigns five split services under `services/` and requires
 `packages/contracts/openapi.yaml` exactly. The tagged resolution above keeps
@@ -140,7 +140,7 @@ replay an original response after rescheduling. Confirm the payout calculation
 and uniqueness per guide and departure. For the platform env example, document
 the Postgres and Redis connections and a dedicated QR HMAC secret without values.
 
-### CR-009 decision — owner selected A (v2)
+### CR-CODEX-009 decision — owner selected A (v2)
 
 Use `packages/contracts` for the five split services. Preserve the historical
 v1 tag. OpenCode still needs to provide the v2 migration, seed, Redis warm-up,
@@ -158,9 +158,9 @@ update timestamp and no outbox key. No replacement schema was created.
   so an admin check-in on an unassigned departure returns 409 GUIDE_REQUIRED.
 - Build the Dockerfile with services/booking-service as its build context.
 
-### CR-010 — OpenCode Stage 0b, pending contracts-v2
+### CR-CODEX-010 — OpenCode Stage 0b, pending contracts-v2
 
-The upgrade requires a new approved tag. CR-009 selected the split baseline
+The upgrade requires a new approved tag. CR-CODEX-009 selected the split baseline
 and does not approve Stage 0b. Please publish the following in the tag.
 
 - F1 score formula, levels, time buckets, TTL, health response examples and
@@ -183,3 +183,20 @@ model. Booking replay uses audit_logs.id as the unique request UUID with
 a digest and snapshot in metadata, reconstructing the pass from tickets.
 Please confirm that mapping or specify dedicated receipt storage. Keep
 booking receipts separate from the F3 decision chain.
+
+### CR-CODEX-011 — tagged Stage 0b clarifications
+
+The contracts-v2 tag annotation approves 4dcad63. Codex request IDs are
+prefixed to avoid colliding with Antigravity's CR-009.
+
+- OpenCode please document GUIDE_PAYOUT_INR (optional positive integer
+  per completed departure, HELD at zero without configuration).
+- F2 requires explicit confirmation but the tagged reschedule and refund
+  request schemas lack a confirmation field. Please specify a required
+  confirm flag and example for both actions, and the rejected response.
+- F3 only hashes seven fields and returns brokenAtDecisionId. Please add a
+  first broken index and receipt details for forecast, thresholds, breaches
+  and tool calls if those must appear in the response.
+- F8 needs ticket version, key ID and signature persistence, updated
+  Ticket descriptions, and a migration for existing HMAC passes.
+- Please specify the missing demo/story-step contract and seed.

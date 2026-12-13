@@ -63,6 +63,6 @@ Status legend: `[x]` Done (code/unit verified) · `[!]` Pending Docker Host Veri
 
 - [x] Compare the tagged v1 resolution, split-service proposal and booking migrations. Proposal structural validation passed.
 - [x] Verify booking mutations, concurrent reservations, check-in and HTTP replay using isolated Compose with OpenCode SQL fixtures.
-- [ ] Step 1 remaining work includes production migration verification, booking reads and guide payouts.
-- [ ] Stage 0b upgrade gated on OpenCode contracts-v2 (CR-010). No features cut.
+- [x] Booking reads and payout recording verified against isolated SQL fixtures. Production migration verification pending.
+- [x] Stage 0b tag contracts-v2 verified at 4dcad63 with owner approval annotation.
 - [ ] Steps 2–6 in sequence after booking verification — tours, outbox, BFF, weather agent and notifications.
