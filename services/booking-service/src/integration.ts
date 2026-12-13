@@ -28,17 +28,10 @@ test('OpenCode SQL fixtures in isolated Compose', async (t) => {
     cache.disconnect();
     await db.end();
   });
-  const layout = {
-    remaining: 'seats_remaining',
-    adjustment: 'seats_remaining=seats_remaining-$2',
-    updated: '',
-    checked: '',
-    routing: false,
-  };
   const codec = new TicketCodec(randomBytes(32).toString('hex'));
   const failKey = randomUUID();
-  const service = new Bookings(db, new Seats(cache), codec, new MockProvider((k) => k === failKey), layout);
-  const tickets = new TicketService(db, cache, codec, layout);
+  const service = new Bookings(db, new Seats(cache), codec, new MockProvider((k) => k === failKey));
+  const tickets = new TicketService(db, cache, codec);
   const actor = { id: '11111111-1111-4111-8111-111111111101', role: 'tourist' as const };
   const admin = { id: '11111111-1111-4111-8111-111111111301', role: 'admin' as const };
   const dep = (n: number) => '44444444-4444-4444-8444-44444444440' + n;
@@ -181,6 +174,27 @@ test('OpenCode SQL fixtures in isolated Compose', async (t) => {
     }
   });
 
+  await t.test('Weather Guard preferences never authorize a mutation', async () => {
+    const b = await create(3);
+    const before = await count('payments');
+    const preference = { fallback: 'RESCHEDULE', preferredDepartureId: dep(2) };
+    await assert.rejects(service.guard(admin, b.id, preference), /FORBIDDEN/);
+    await assert.rejects(service.guard({ ...actor, id: randomUUID() }, b.id, preference), /BOOKING_UNAVAILABLE/);
+    assert.equal((await service.guard(actor, b.id, preference)).preferredDepartureId, dep(2));
+    assert.equal((await service.guard(actor, b.id, { fallback: 'REFUND' })).preferredDepartureId, null);
+    await db.query("UPDATE departures SET status='CANCELLED' WHERE id=$1", [dep(3)]);
+    await assert.rejects(
+      service.mutate(actor, randomUUID(), { kind: 'move', bookingId: b.id, targetDepartureId: dep(2) }),
+      /CONFIRMATION_REQUIRED/,
+    );
+    await assert.rejects(
+      service.mutate(actor, randomUUID(), { kind: 'refund', bookingId: b.id }),
+      /CONFIRMATION_REQUIRED/,
+    );
+    assert.equal((await service.detail(actor, b.id)).status, 'CONFIRMED');
+    assert.equal(await count('payments'), before);
+    await check(3, 5);
+  });
   await t.test('completed departures get one payout record and missing rates stay held', async () => {
     assert.equal(await recordPayouts(db, 350), 0);
     await db.query("UPDATE departures SET status='COMPLETED' WHERE id=$1", [dep(3)]);

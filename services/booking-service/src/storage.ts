@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
+// OpenCode's applied migrations 001–003 store available seats directly.
+export const applied = {
+  remaining: 'seats_remaining',
+  adjustment: 'seats_remaining=seats_remaining-$2',
+  updated: '',
+  checked: '',
+  routing: false,
+};
 export const v2 = {
   remaining: 'capacity-seats_booked',
   adjustment: 'seats_booked=seats_booked+$2',

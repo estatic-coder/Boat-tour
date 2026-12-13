@@ -1,4 +1,4 @@
-import { v2, enqueue } from './storage.js';
+import { applied, enqueue } from './storage.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
@@ -31,7 +31,7 @@ export class TicketService {
     private db: Pool,
     private redis: Redis,
     private codec: TicketCodec,
-    private layout = v2,
+    private layout = applied,
   ) {}
   async verify(actor: Actor, qrPayload: string, departureId?: string) {
     if (actor.role !== 'admin' && actor.role !== 'guide') throw new Error('FORBIDDEN');

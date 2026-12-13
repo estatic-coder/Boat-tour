@@ -1,3 +1,4 @@
+import { saveGuard } from './guard.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
@@ -6,7 +7,7 @@ import type { TicketCodec } from './ticket.js';
 import { Seats, SoldOut } from './seats.js';
 import type { PaymentProvider } from './payment.js';
 import { once, type ReceiptStore } from './replay.js';
-import { enqueue, v2 } from './storage.js';
+import { enqueue, applied } from './storage.js';
 
 const id = z
   .string()
@@ -67,9 +68,12 @@ export class Bookings {
     private seats: Seats,
     private codec: TicketCodec,
     private provider: PaymentProvider,
-    private layout = v2,
+    private layout = applied,
   ) {}
 
+  guard(actor: Actor, bookingId: string, input: unknown) {
+    return saveGuard(this.pool, actor, bookingId, input);
+  }
   async list(actor: Actor, query: unknown) {
     if (actor.role === 'guide') throw new Error('FORBIDDEN');
     const { status, page, pageSize } = z
@@ -268,6 +272,11 @@ export class Bookings {
             )
           ).rows[0];
     if (cmd.kind !== 'create' && !old) throw new Error('BOOKING_UNAVAILABLE');
+    // CR-CODEX-012: fail closed on guarded bookings until the explicit
+    // confirmation request is published. Never infer consent from a preference.
+    if (old && (await db.query('SELECT 1 FROM weather_guard_preferences WHERE booking_id=$1', [old.id])).rowCount) {
+      throw new Error('CONFIRMATION_REQUIRED');
+    }
     const target = cmd.kind === 'create' ? cmd.departureId : cmd.kind === 'move' ? cmd.targetDepartureId : undefined;
     if (target && old?.departure_id === target) throw new Error('SAME_DEPARTURE');
     const ids = [target, old?.departure_id].filter(Boolean);

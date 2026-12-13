@@ -1,3 +1,4 @@
+import { Put } from '@nestjs/common';
 import { Bookings } from './bookings.js';
 import { SoldOut } from './seats.js';
 import { Body, Controller, Get, Headers, HttpCode, HttpException, Param, Post, Query } from '@nestjs/common';
@@ -44,6 +45,7 @@ async function request<T>(run: () => Promise<T>) {
     if (error instanceof z.ZodError) fail('INVALID_REQUEST', 400);
     if (error instanceof Error) {
       if (error.message === 'FORBIDDEN') fail('FORBIDDEN', 403);
+      if (error.message === 'CONFIRMATION_REQUIRED') fail(error.message, 400);
       if (error instanceof SoldOut) fail('SOLD_OUT', 409);
       if (error.message === 'TICKET_UNAVAILABLE') fail('TICKET_UNAVAILABLE', 404);
       if (error.message === 'BOOKING_UNAVAILABLE') fail('BOOKING_UNAVAILABLE', 404);
@@ -82,6 +84,15 @@ export class Api {
   @Get('api/v1/tickets/:ticketId')
   ticket(@Headers('authorization') auth: string, @Param('ticketId') ticketId: string) {
     return request(() => this.bookings.ticket(authenticate(auth, process.env.JWT_SECRET!, false), ticketId));
+  }
+  @Post('api/v1/bookings/:bookingId/weather-guard')
+  @HttpCode(200)
+  guard(@Headers('authorization') auth: string, @Param('bookingId') bookingId: string, @Body() input: unknown) {
+    return request(() => this.bookings.guard(authenticate(auth, process.env.JWT_SECRET!, false), bookingId, input));
+  }
+  @Put('api/v1/bookings/:bookingId/weather-guard')
+  updateGuard(@Headers('authorization') auth: string, @Param('bookingId') bookingId: string, @Body() input: unknown) {
+    return this.guard(auth, bookingId, input);
   }
   private mutate(auth: string, key: string, body: unknown, command: object) {
     return request(async () => {

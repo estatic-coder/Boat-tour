@@ -10,6 +10,7 @@ services:
       - ../../infra/db/seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
       - ../../infra/db/migrations/001_init.sql:/docker-entrypoint-initdb.d/001.sql:ro
       - ../../infra/db/migrations/002_prompt_tables.sql:/docker-entrypoint-initdb.d/002.sql:ro
+      - ../../infra/db/migrations/003_v2_tables.sql:/docker-entrypoint-initdb.d/003.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "booking_test"]
       interval: 1s
