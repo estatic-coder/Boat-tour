@@ -496,6 +496,34 @@ Still NOT VERIFIED: human-narrated video (TTS exists), credential alignment
 (multi-lane hardcoded emails; needs coordinated change). All F1–F9 features
 are now built in real mode.
 
+## Addendum 18 — codex/backend-ai merged into master (2026-12-13)
+
+Owner-directed merge (“yes”). `codex/backend-ai` (23 commits ahead of
+merge-base `76eff9f`, 99 files: split services `tour-service` /
+`booking-service` / `weather-agent` / `notification-service` + split BFF
+Compose files) merged into `master` with **only 3 content conflicts**,
+resolved as unions:
+- `docs/contract-requests.md`: Stage 0c-delivered note + CR-CODEX-013 kept
+  (merge note appended; follow-ups tracked there).
+- `docs/task-list.md`: current Track B lines kept (real-mode switch already
+  verified by frontend lane) + Codex section appended.
+- `packages/ui-kit/src/api/client.ts`: union — codex's real-mode
+  simulate-failure guard kept, consent/phone fields still forwarded
+  (restBody), mock path untouched.
+Everything else auto-merged. Post-merge verification (real output):
+`pnpm install` ok; **typecheck exit 0** workspace-wide (after rebuilding
+stale ui-kit/shared-types dists); **tests 52/52**; root stack rebuilt via
+Compose deploy images → BFF aggregate health ok ×5, `make demo` seeds,
+tours serve. CR-CODEX-013 env additions published to `.env.example`
+(split-stack section). Split stack coexists with root stack per CR-013
+(“keep root stack separate until cutover”) — cutover decision remains
+owner/Codex-lane. Their requested endpoints (admin CRUD, share revoke,
+receipt-by-booking, MOCK_EMAIL, push route, legacy filter) remain open
+CR items, not silently built here.
+
+Still NOT VERIFIED: human-narrated video (TTS shipped). Credential alignment
+closed; all platform-lane items complete.
+
 ## Addendum 15 — Final closures: real-mode recording + verify-live hardening (2026-12-13)
 
 - **Credential alignment** shipped earlier today (see Addendum 14 pattern):
