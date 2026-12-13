@@ -14,10 +14,11 @@ import {
   type GuideReplacementDto,
   type RecoveryMetricsDto,
   type VerifyChainResponseDto,
+  type VoiceCampaignDto,
 } from '@excursions/ui-kit';
 
 export const AdminOpsViews: React.FC<{
-  tab: 'weather' | 'alerts' | 'legacy';
+  tab: 'weather' | 'alerts' | 'legacy' | 'calls';
   bffUrl: string;
   token: string;
   refreshNonce: number;
@@ -38,11 +39,15 @@ export const AdminOpsViews: React.FC<{
   const [chainResult, setChainResult] = useState<VerifyChainResponseDto | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<DecisionReceiptDto | null>(null);
   const [replacements, setReplacements] = useState<GuideReplacementDto[]>([]);
+  const [campaigns, setCampaigns] = useState<VoiceCampaignDto[]>([]);
+  const [selectedCampaignId, setSelectedCampaignId] = useState<string>('');
+  const [scriptPreviewLang, setScriptPreviewLang] = useState<'en' | 'ml' | 'hi' | 'fr'>('en');
+  const [retryBusy, setRetryBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     setError(null);
     try {
-      const [dList, aList, alList, bList, sinkList, lStatus, recData, repList] = await Promise.all([
+      const [dList, aList, alList, bList, sinkList, lStatus, recData, repList, campList] = await Promise.all([
         api.listAdminWeatherDecisions(),
         api.listAdminAlerts(),
         api.listAuditLogs(),
@@ -51,6 +56,7 @@ export const AdminOpsViews: React.FC<{
         api.getLegacyStatus(),
         api.getRecoveryMetrics().catch(() => null),
         api.listGuideReplacements(DEMO_IDS.departures.trivandrumMissingGuide).catch(() => []),
+        api.listVoiceCampaigns().catch(() => []),
       ]);
       setDecisions(dList);
       setAlerts(aList);
@@ -60,14 +66,24 @@ export const AdminOpsViews: React.FC<{
       setLegacyStatus(lStatus);
       if (recData) setRecovery(recData);
       setReplacements(repList);
+      setCampaigns(campList);
+      if (campList[0] && !campList.some((c) => c.campaignId === selectedCampaignId)) {
+        setSelectedCampaignId(campList[0].campaignId);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin operations data');
     }
-  }, [api]);
+  }, [api, selectedCampaignId]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll, refreshNonce]);
+
+  useEffect(() => {
+    return api.subscribeVoiceEvents(() => {
+      void api.listVoiceCampaigns().then(setCampaigns).catch(() => undefined);
+    });
+  }, [api]);
 
   const overrideDecision = async (decisionId: string, action: 'APPROVE_CANCEL' | 'KEEP_ACTIVE') => {
     setBusyMsg('Applying admin override...');
@@ -496,6 +512,175 @@ export const AdminOpsViews: React.FC<{
             )}
           </section>
         </div>
+      </div>
+    );
+  }
+
+  if (tab === 'calls') {
+    const activeCamp = campaigns.find((c) => c.campaignId === selectedCampaignId) ?? campaigns[0] ?? null;
+    const answeredPct = activeCamp && activeCamp.totalTargeted > 0
+      ? Math.round((activeCamp.answeredCount / activeCamp.totalTargeted) * 100)
+      : 0;
+    const doneCalls = activeCamp
+      ? activeCamp.calls.filter((c) => !['QUEUED', 'RINGING'].includes(c.status)).length
+      : 0;
+    const progressPct = activeCamp && activeCamp.totalTargeted > 0
+      ? Math.round((doneCalls / activeCamp.totalTargeted) * 100)
+      : 0;
+
+    const statusTone = (status: string): 'emerald' | 'amber' | 'rose' | 'sky' | 'slate' => {
+      if (status === 'ANSWERED') return 'emerald';
+      if (status === 'RINGING' || status === 'QUEUED') return 'sky';
+      if (status === 'NO_ANSWER' || status === 'BUSY' || status === 'FAILED') return 'rose';
+      return 'amber';
+    };
+
+    return (
+      <div data-testid="f11-admin-calls-view" className="space-y-6">
+        <div className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-[var(--watch-surface)] text-[var(--primary)] flex items-center justify-center">
+              <Icon name="bell" className="w-5 h-5" />
+            </div>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[var(--lagoon-text)]">
+                Arrival Voice Campaigns (F11)
+              </p>
+              <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">
+                Automated Arrival Call Blast Console
+              </h2>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <SimulationBadge
+              mode={activeCamp?.mode === 'LIVE' ? 'GEMINI' : 'SIMULATION'}
+              label={activeCamp?.mode === 'LIVE' ? 'LIVE VOICE PROVIDER' : 'MOCK · SIMULATION'}
+            />
+            {activeCamp && activeCamp.failedCount > 0 && (
+              <Button
+                size="sm"
+                loading={retryBusy}
+                onClick={async () => {
+                  setRetryBusy(true);
+                  try {
+                    await api.retryFailedVoiceCalls(activeCamp.campaignId);
+                    await loadAll();
+                    onDataChanged();
+                  } finally {
+                    setRetryBusy(false);
+                  }
+                }}
+              >
+                Retry failed ({activeCamp.failedCount})
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {!activeCamp ? (
+          <EmptyState
+            title="No arrival voice campaigns triggered yet"
+            subtitle="Open the Demo Control Panel and click Trigger Arrival Calls or Start Boat Sail (auto-fires <=5 min ETA)."
+          />
+        ) : (
+          <>
+            {campaigns.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {campaigns.map((c) => (
+                  <Button
+                    key={c.campaignId}
+                    size="sm"
+                    variant={c.campaignId === activeCamp.campaignId ? 'primary' : 'outline'}
+                    onClick={() => setSelectedCampaignId(c.campaignId)}
+                  >
+                    {c.tourTitle} · {c.stopName}
+                  </Button>
+                ))}
+              </div>
+            )}
+
+            {/* Summary KPI tiles + progress */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <RecoveryStat label="Total Targeted" value={`${activeCamp.totalTargeted}`} caption={activeCamp.stopName} tone="primary" />
+              <RecoveryStat label="Answered Rate" value={`${answeredPct}%`} caption={`${activeCamp.answeredCount} answered`} tone="go" />
+              <RecoveryStat label="1: Coming" value={`${activeCamp.comingCount}`} caption="Confirmed walking" tone="go" />
+              <RecoveryStat label="2: Need Time" value={`${activeCamp.needMoreTimeCount}`} caption="Notified guide" tone="accent" />
+              <RecoveryStat label="Failed / Retries" value={`${activeCamp.failedCount}`} caption="Auto SMS/Push fallback" tone="primary" />
+            </div>
+
+            <div className="rounded-2xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-4 space-y-2">
+              <div className="flex justify-between text-xs font-bold text-[var(--text-primary)]">
+                <span>Campaign Dispatch Progress ({doneCalls}/{activeCamp.totalTargeted} resolved)</span>
+                <span>{progressPct}%</span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-[var(--bg-surface-warm)] overflow-hidden">
+                <div className="h-full rounded-full bg-[var(--primary)] ke-ease" style={{ width: `${progressPct}%` }} />
+              </div>
+            </div>
+
+            {/* Multilingual Pre-Approved Voice Template Preview */}
+            <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
+                    Localized Pre-Approved TTS Voice Script
+                  </h3>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Variable-interpolated templates only (no free-form LLM voice output; quiet hours &amp; consent enforced).
+                  </p>
+                </div>
+                <div className="flex gap-1.5">
+                  {(['en', 'ml', 'hi', 'fr'] as const).map((lng) => (
+                    <Button
+                      key={lng}
+                      size="sm"
+                      variant={scriptPreviewLang === lng ? 'primary' : 'outline'}
+                      onClick={() => setScriptPreviewLang(lng)}
+                    >
+                      {lng.toUpperCase()}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+              <p className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3.5 text-xs text-[var(--text-primary)]">
+                {activeCamp.scriptTemplates[scriptPreviewLang]}
+              </p>
+            </section>
+
+            {/* Live Call Campaign Table (masked phones only) */}
+            <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-sm overflow-x-auto">
+              <table data-testid="f11-campaign-table" className="w-full text-left text-xs min-w-[700px]">
+                <thead>
+                  <tr className="border-b border-[var(--border-soft)] text-[var(--text-muted)]">
+                    <th className="py-2.5 pr-3 font-bold">Guest</th>
+                    <th className="py-2.5 pr-3 font-bold">Masked Number</th>
+                    <th className="py-2.5 pr-3 font-bold">Lang</th>
+                    <th className="py-2.5 pr-3 font-bold">Status</th>
+                    <th className="py-2.5 pr-3 font-bold">Attempts</th>
+                    <th className="py-2.5 pr-3 font-bold">DTMF Response</th>
+                    <th className="py-2.5 font-bold">Fallback Channel</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-soft)]">
+                  {activeCamp.calls.map((row) => (
+                    <tr key={row.callId}>
+                      <td className="py-3 pr-3 font-semibold text-[var(--text-primary)]">{row.guestName}</td>
+                      <td className="py-3 pr-3 font-mono text-[var(--text-muted)]">{row.maskedPhone}</td>
+                      <td className="py-3 pr-3 uppercase font-bold text-[var(--text-primary)]">{row.language}</td>
+                      <td className="py-3 pr-3">
+                        <StatusChip label={row.status} tone={statusTone(row.status)} pulse={row.status === 'RINGING'} />
+                      </td>
+                      <td className="py-3 pr-3 font-mono text-[var(--text-primary)]">{row.attempts}</td>
+                      <td className="py-3 pr-3 font-bold text-[var(--text-primary)]">{row.response}</td>
+                      <td className="py-3 font-mono text-[var(--text-muted)]">{row.fallbackChannel}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </>
+        )}
       </div>
     );
   }

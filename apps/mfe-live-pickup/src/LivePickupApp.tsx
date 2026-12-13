@@ -317,18 +317,18 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
     }
 
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+    setVoyageSample(targetSample);
     if (prefersReducedMotion || gapMeters > routeProfile.totalMeters * 0.45 || gapMeters < 1) {
       currentProgressRef.current = targetProgress;
       const sample = interpolateRouteAtProgress(routeProfile, targetProgress);
       applySampleToMap(sample);
-      setVoyageSample(sample);
       if (followBoatRef.current && phase !== 'APPROACHING') {
         map.panTo([sample.lat, sample.lng], { animate: !prefersReducedMotion });
       }
     } else {
       const startProgress = currentProgressRef.current;
       const startTime = performance.now();
-      const duration = 950;
+      const duration = 280;
       const tick = (now: number) => {
         const linearT = Math.min(1, (now - startTime) / duration);
         const easedT = 1 - Math.pow(1 - linearT, 3);
@@ -338,11 +338,8 @@ export const LivePickupApp: React.FC<LivePickupProps> = ({
         applySampleToMap(sample);
         if (linearT < 1) {
           animFrameRef.current = requestAnimationFrame(tick);
-        } else {
-          setVoyageSample(sample);
-          if (followBoatRef.current && phase !== 'APPROACHING') {
-            map.panTo([sample.lat, sample.lng], { animate: true });
-          }
+        } else if (followBoatRef.current && phase !== 'APPROACHING') {
+          map.panTo([sample.lat, sample.lng], { animate: true });
         }
       };
       animFrameRef.current = requestAnimationFrame(tick);

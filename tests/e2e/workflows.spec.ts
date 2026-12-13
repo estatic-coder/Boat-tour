@@ -44,8 +44,9 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-detail-desktop.png') });
     await page.getByRole('button', { name: 'Close modal' }).click();
 
-    // Key Screen 3: Checkout Modal Stepper + F2 Weather Guard Choice + Axe check 3
+    // Key Screen 3: Checkout Modal Stepper + F2 Weather Guard Choice + F11 Consent Default + Axe check 3
     await card.getByRole('button', { name: 'Book' }).first().click();
+    await expect(page.getByTestId('f11-voice-consent-checkbox')).not.toBeChecked();
     await page.getByTestId('weather-guard-reschedule').click();
     await expect(page.getByRole('button', { name: /Pay ₹/i })).toBeVisible();
     const axeCheckout = await new AxeBuilder({ page }).analyze();
@@ -85,7 +86,7 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     );
     expect(fitsMobileWidth).toBe(true);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'wf1-mobile-390.png') });
-    await page.getByRole('button', { name: 'Open filter bottom sheet' }).click();
+    await page.getByRole('button', { name: 'Filters and schedule drawer' }).click();
     await expect(page.getByRole('dialog', { name: 'Filter Tours' })).toBeVisible();
     await page.getByRole('button', { name: 'Close sheet' }).click();
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-discovery-mobile.png') });
@@ -251,5 +252,112 @@ test.describe('Antigravity Frontend Verification (VITE_API_MODE=mock)', () => {
     const signOutBox = await page.getByRole('button', { name: 'Sign out' }).boundingBox();
     expect(signOutBox && signOutBox.x + signOutBox.width <= 390).toBe(true);
     await page.screenshot({ path: join(SCREENSHOTS_DIR, 'v2-guide-mobile.png') });
+  });
+
+  test('V2.1 F10 10x Curved Sail + F11 Arrival Call Blast + RBAC + Axe + Video', async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      recordVideo: { dir: RECORDINGS_DIR, size: { width: 1280, height: 800 } },
+    });
+    const page = await context.newPage();
+
+    // 1. Tourist RBAC block on /admin/calls + enable F11 consent in /account
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Tourist · Ananya Nair/i }).click();
+    await page.goto('/admin/calls');
+    await expect(page.getByTestId('rbac-forbidden')).toBeVisible();
+
+    await page.goto('/account');
+    const consentBox = page.getByTestId('f11-voice-consent-checkbox');
+    await expect(consentBox).not.toBeChecked();
+    await consentBox.check();
+    await page.getByRole('button', { name: 'Save Voice Alert Settings' }).click();
+    await expect(page.getByTestId('f11-account-voice-saved')).toBeVisible();
+
+    // 2. Admin navigates to Live Pickup (BOARDING), starts 10x Sail along curved Alleppey GeoJSON route
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Admin · Priya Varma/i }).click();
+
+    await page.route('**/*openstreetmap.org/**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
+      }),
+    );
+
+    await page.getByRole('button', { name: 'Live Pickup', exact: true }).click();
+    await expect(page.getByTestId('leaflet-map')).toBeVisible();
+    await expect(page.getByText(/Phase: BOARDING/i)).toBeVisible();
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'f10-boarding.png') });
+
+    await page.getByRole('button', { name: /Start boat sail/i }).click();
+    await page.getByRole('button', { name: 'Minimize' }).click();
+
+    await expect(page.getByTestId('f10-boat-marker')).toBeVisible();
+    await expect(page.getByTestId('f10-approaching-banner')).toBeVisible({ timeout: 10_000 });
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'f10-approaching.png') });
+
+    // Sail reaches dock & advances cleanly into COMPLETED summary (clicking Complete Voyage Summary if paused at ARRIVED)
+    await expect(page.getByText(/Phase: (ARRIVED|COMPLETED)/i)).toBeVisible({ timeout: 12_000 });
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'f10-arrived.png') });
+    const completeBtn = page.getByRole('button', { name: 'Complete Voyage Summary' });
+    if (await completeBtn.isVisible().catch(() => false)) {
+      await completeBtn.click();
+    }
+    await expect(page.getByTestId('f10-trip-complete')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Phase: COMPLETED/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Submit Rating' }).click();
+    const axeComplete = await new AxeBuilder({ page }).analyze();
+    expect(axeComplete.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'f10-completed-trip.png'), fullPage: true });
+
+    // 3. Admin Call Campaigns Console (auto-triggered on <=5m approach; masked phones, fixture statuses, Retry failed)
+    await page.getByRole('button', { name: 'Calls', exact: true }).click();
+    await expect(page.getByTestId('f11-admin-calls-view')).toBeVisible();
+    await expect(page.getByTestId('ai-mode-badge').first()).toContainText(/SIMULATION/i);
+    const table = page.getByTestId('f11-campaign-table');
+    await expect(table).toContainText('ANSWERED');
+    await expect(table).toContainText('NO_ANSWER');
+    await expect(table).toContainText('SKIPPED_QUIET_HOURS');
+    await expect(table).toContainText('+91******1234');
+    await expect(table).not.toContainText('+919876541234');
+    await page.getByRole('button', { name: /Retry failed/i }).click();
+    const axeCalls = await new AxeBuilder({ page }).analyze();
+    expect(axeCalls.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'f11-admin-campaigns.png'), fullPage: true });
+
+    // 4. Guide App "Guests Alerted (F11)" + masked phone + "Wait 3 more minutes"
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Guide · Arjun Menon/i }).click();
+    const guideCard = page.getByTestId('f11-guide-guests-alerted');
+    await expect(guideCard).toBeVisible();
+    await expect(guideCard).toContainText('Kavya Menon');
+    await expect(guideCard).toContainText('+91*****7821');
+    await guideCard.getByRole('button', { name: 'Wait 3 more minutes' }).click();
+    await expect(guideCard).toContainText(/Waiting \+3 min confirmed/i);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'f11-guide-alerts.png'), fullPage: true });
+
+    // 5. Tourist signs back in -> sees SIMULATION Incoming Call Preview + answers "1: I'm coming"
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Demo Sign In' }).click();
+    await page.getByRole('button', { name: /Tourist · Ananya Nair/i }).click();
+    const callModal = page.getByTestId('f11-incoming-call-modal');
+    await expect(callModal).toBeVisible();
+    await expect(callModal).toContainText(/SIMULATION/i);
+    const axeCallModal = await new AxeBuilder({ page }).analyze();
+    expect(axeCallModal.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    await page.screenshot({ path: join(SCREENSHOTS_DIR, 'f11-incoming-call.png') });
+    await callModal.getByRole('button', { name: /1: I'm coming/i }).click();
+    await expect(callModal).toBeHidden();
+
+    const videoPath = await page.video()?.path();
+    await context.close();
+    if (videoPath) {
+      copyFileSync(videoPath, join(RECORDINGS_DIR, 'v2-1-sail-and-calls.webm'));
+    }
   });
 });

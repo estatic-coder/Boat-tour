@@ -18,6 +18,7 @@ import {
   LanguagePicker,
   LoadingCard,
   Modal,
+  PhoneConsentField,
   SimulationBadge,
   StatusChip,
   StatusStepper,
@@ -25,6 +26,7 @@ import {
   WeatherSkyCard,
   createApiClient,
   emitAppEvent,
+  validateE164Phone,
   type ConciergeQueryResponseDto,
   type DecisionReceiptDto,
   type DepartureHealthDto,
@@ -100,6 +102,10 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
   const [travellerName, setTravellerName] = useState(user?.fullName ?? 'Ananya Nair');
   const [seats, setSeats] = useState(1);
   const [weatherGuardChoice, setWeatherGuardChoice] = useState<'RESCHEDULE' | 'REFUND'>('RESCHEDULE');
+  const [countryCode, setCountryCode] = useState('+91');
+  const [nationalPhone, setNationalPhone] = useState('');
+  const [voiceLanguage, setVoiceLanguage] = useState<LanguageCode>('en');
+  const [voiceConsent, setVoiceConsent] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'MOCK_UPI' | 'MOCK_CARD'>('MOCK_UPI');
   const [simulateDecline, setSimulateDecline] = useState(false);
   const [bookingBusy, setBookingBusy] = useState(false);
@@ -233,6 +239,10 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
     setSelectedDep(dep);
     setSeats(1);
     setWeatherGuardChoice('RESCHEDULE');
+    setCountryCode('+91');
+    setNationalPhone('');
+    setVoiceLanguage((dep.language as LanguageCode) || 'en');
+    setVoiceConsent(false);
     setCheckoutStep('seats');
     emitAppEvent('departure:selected', { departureId: dep.id, tourId: tour.id });
   };
@@ -241,6 +251,11 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
     if (!selectedDep || bookingBusy) return;
     if (!token) {
       onRequireLogin?.();
+      return;
+    }
+    const phoneCheck = validateE164Phone(countryCode, nationalPhone);
+    if (!phoneCheck.valid) {
+      setBookingError(phoneCheck.error ?? 'Invalid phone number');
       return;
     }
     setBookingBusy(true);
@@ -252,6 +267,9 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
           seats,
           paymentMethod,
           simulatePaymentFailure: simulateDecline,
+          phoneE164: phoneCheck.e164,
+          preferredLanguage: voiceLanguage,
+          voiceCallConsent: Boolean(voiceConsent && phoneCheck.e164),
         },
         pendingIdempotencyRef.current,
         user ?? undefined,
@@ -596,7 +614,7 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 variant="outline"
                 size="sm"
                 className="md:hidden"
-                aria-label="Open filter bottom sheet"
+                aria-label="Filters and schedule drawer"
                 onClick={() => setFilterSheetOpen(true)}
               >
                 <Icon name="sliders" className="w-4 h-4" />
@@ -985,6 +1003,18 @@ export const TourSearchApp: React.FC<TourSearchProps> = ({
                 </Button>
               </div>
             </div>
+
+            {/* F11 Optional Arrival Voice Alerts & Consent (unchecked by default) */}
+            <PhoneConsentField
+              countryCode={countryCode}
+              nationalPhone={nationalPhone}
+              preferredLanguage={voiceLanguage}
+              voiceConsent={voiceConsent}
+              onChangeCountryCode={setCountryCode}
+              onChangeNationalPhone={setNationalPhone}
+              onChangeLanguage={setVoiceLanguage}
+              onChangeConsent={setVoiceConsent}
+            />
 
             {/* F2 Weather Guard Choice */}
             <div className="rounded-2xl bg-[var(--bg-surface-subtle)] border border-[var(--border-soft)] p-3.5 space-y-2">

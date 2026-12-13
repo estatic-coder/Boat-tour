@@ -17,6 +17,15 @@ import {
 } from '@excursions/shared-types';
 
 import { CONTRACT_FIXTURES } from './fixtures.generated.js';
+import { maskPhoneNumber } from '../v2-1-components.js';
+import type {
+  CallResponse,
+  GuideAlertsSummaryDto,
+  IncomingCallPreviewDto,
+  VoiceCampaignCallRowDto,
+  VoiceCampaignDto,
+  VoicePreferencesDto,
+} from './v2-1-types.js';
 
 const toursFixture = CONTRACT_FIXTURES.toursSearch;
 const weatherDecisionFixture = CONTRACT_FIXTURES.weatherDecision;
@@ -68,6 +77,11 @@ interface MockState {
   guideReplacements: any[];
   shareLinks: Record<string, { shareToken: string; bookingId: string; departureId: string; expiresAt: string; url: string }>;
   recoveryMetrics: { retainedRevenuePct: number; seatsRefilled: number; refundsAvoidedInr: number; refundsIssuedInr: number; cancellations: number };
+  voicePreferences: Record<string, VoicePreferencesDto>;
+  voiceCampaigns: VoiceCampaignDto[];
+  incomingCall: IncomingCallPreviewDto | null;
+  voiceListeners: Set<() => void>;
+  graceGrantedCalls: Set<string>;
 }
 
 function makeMockQrToken(ticketId: string, departureId: string, expEpoch: number): string {
@@ -471,6 +485,63 @@ function buildInitialState(): MockState {
       refundsIssuedInr: CONTRACT_FIXTURES.recoveryMetrics.refundsIssuedInr,
       cancellations: CONTRACT_FIXTURES.recoveryMetrics.cancellations,
     },
+    voicePreferences: {
+      [DEMO_IDS.users.touristAnanya]: {
+        userId: DEMO_IDS.users.touristAnanya,
+        phoneE164: '+919876541234',
+        maskedPhone: '+91******1234',
+        preferredLanguage: 'en',
+        voiceCallConsent: false,
+        quietHoursHonor: true,
+      },
+      [DEMO_IDS.users.touristLiam]: {
+        userId: DEMO_IDS.users.touristLiam,
+        phoneE164: '+33612345678',
+        maskedPhone: '+33*****5678',
+        preferredLanguage: 'fr',
+        voiceCallConsent: true,
+        quietHoursHonor: true,
+      },
+    },
+    voiceCampaigns: [],
+    incomingCall: null,
+    voiceListeners: new Set(),
+    graceGrantedCalls: new Set(),
+  };
+}
+
+const ALLEPPEY_CURVED_SAIL_COORDS: Array<{ lat: number; lng: number; etaMinutes: number; stopId?: string }> = [
+  { lat: 9.4932, lng: 76.3308, etaMinutes: 14, stopId: 'stop-1' },
+  { lat: 9.4951, lng: 76.3334, etaMinutes: 11 },
+  { lat: 9.4964, lng: 76.3369, etaMinutes: 8, stopId: 'stop-2' },
+  { lat: 9.4987, lng: 76.3396, etaMinutes: 5 },
+  { lat: 9.5001, lng: 76.3418, etaMinutes: 3 },
+  { lat: 9.5009, lng: 76.3435, etaMinutes: 0, stopId: 'stop-3' },
+  { lat: 9.5028, lng: 76.3468, etaMinutes: 0 },
+  { lat: 9.5042, lng: 76.3504, etaMinutes: 0, stopId: 'stop-4' },
+];
+
+function buildVoiceTemplates(tourTitle: string, stopName: string, etaMinutes: number): Record<LanguageCode, string> {
+  return {
+    en: `Namaste! Your ${tourTitle} boat arrives at ${stopName} in about ${etaMinutes} minutes. Press 1 if you are coming, or 2 if you need a couple more minutes.`,
+    ml: `നമസ്കാരം! നിങ്ങളുടെ ${tourTitle} ബോട്ട് ഏകദേശം ${etaMinutes} മിനിറ്റിനുള്ളിൽ ${stopName} എത്തും. വരുന്നുവെങ്കിൽ 1 അമർത്തുക.`,
+    hi: `नमस्ते! आपकी ${tourTitle} नाव लगभग ${etaMinutes} मिनट में ${stopName} पर पहुँच रही है। आने के लिए 1 दबाएँ या समय चाहिए तो 2 दबाएँ।`,
+    fr: `Bonjour ! Votre bateau ${tourTitle} arrive à ${stopName} dans environ ${etaMinutes} minutes. Tapez 1 si vous arrivez, 2 pour demander un délai.`,
+  };
+}
+
+function recomputeCampaignCounts(campaign: VoiceCampaignDto): VoiceCampaignDto {
+  const answered = campaign.calls.filter((c) => c.status === 'ANSWERED').length;
+  const coming = campaign.calls.filter((c) => c.response === 'COMING').length;
+  const needMore = campaign.calls.filter((c) => c.response === 'NEED_MORE_TIME').length;
+  const failed = campaign.calls.filter((c) => c.status === 'NO_ANSWER' || c.status === 'BUSY' || c.status === 'FAILED').length;
+  return {
+    ...campaign,
+    totalTargeted: campaign.calls.length,
+    answeredCount: answered,
+    comingCount: coming,
+    needMoreTimeCount: needMore,
+    failedCount: failed,
   };
 }
 
@@ -480,6 +551,10 @@ function notifyPickupListeners(depId: string) {
   const snap = STATE.pickups[depId];
   if (!snap) return;
   STATE.gpsListeners[depId]?.forEach((cb) => cb({ ...snap }));
+}
+
+function notifyVoiceListeners() {
+  STATE.voiceListeners.forEach((cb) => cb());
 }
 
 function findTourAndDep(departureId: string) {
@@ -494,9 +569,12 @@ export const mockBackend = {
   resetDemo() {
     Object.values(STATE.gpsTimers).forEach((t) => clearInterval(t));
     const listeners = STATE.gpsListeners;
+    const voiceListeners = STATE.voiceListeners;
     STATE = buildInitialState();
     STATE.gpsListeners = listeners;
+    STATE.voiceListeners = voiceListeners;
     Object.keys(STATE.pickups).forEach(notifyPickupListeners);
+    notifyVoiceListeners();
     return { reset: true, seededAt: new Date().toISOString(), tours: STATE.tours.length };
   },
 
@@ -579,6 +657,9 @@ export const mockBackend = {
     paymentMethod: 'MOCK_UPI' | 'MOCK_CARD';
     idempotencyKey: string;
     simulatePaymentFailure?: boolean;
+    phoneE164?: string | null;
+    preferredLanguage?: LanguageCode;
+    voiceCallConsent?: boolean;
   }): BookingResponse {
     if (STATE.idempotencyCache[params.idempotencyKey]) {
       return STATE.idempotencyCache[params.idempotencyKey];
@@ -591,6 +672,19 @@ export const mockBackend = {
 
     if (params.simulatePaymentFailure) {
       throw new Error('Mock payment declined (seats compensated back to pool)');
+    }
+
+    if (params.phoneE164 !== undefined || params.voiceCallConsent !== undefined || params.preferredLanguage !== undefined) {
+      const existing = STATE.voicePreferences[params.user.id];
+      const nextPhone = params.phoneE164 !== undefined ? params.phoneE164 : existing?.phoneE164 ?? null;
+      STATE.voicePreferences[params.user.id] = {
+        userId: params.user.id,
+        phoneE164: nextPhone,
+        maskedPhone: maskPhoneNumber(nextPhone),
+        preferredLanguage: params.preferredLanguage ?? existing?.preferredLanguage ?? 'en',
+        voiceCallConsent: params.voiceCallConsent ?? existing?.voiceCallConsent ?? false,
+        quietHoursHonor: existing?.quietHoursHonor ?? true,
+      };
     }
 
     dep.seatsRemaining -= params.seats;
@@ -1370,5 +1464,438 @@ export const mockBackend = {
             : 'Shuttle scheduled — awaiting dispatch',
       expiresAt: link.expiresAt,
     };
+  },
+
+  // ===== V2.1 CR-011 Track B Mock Implementations (F10 + F11) =====
+  subscribeVoiceEvents(cb: () => void): () => void {
+    STATE.voiceListeners.add(cb);
+    return () => {
+      STATE.voiceListeners.delete(cb);
+    };
+  },
+
+  getVoicePreferences(userId: string): VoicePreferencesDto {
+    const existing = STATE.voicePreferences[userId];
+    if (existing) return { ...existing };
+    return {
+      userId,
+      phoneE164: null,
+      maskedPhone: 'Not provided',
+      preferredLanguage: 'en',
+      voiceCallConsent: false,
+      quietHoursHonor: true,
+    };
+  },
+
+  updateVoicePreferences(
+    userId: string,
+    patch: { phoneE164?: string | null; preferredLanguage?: LanguageCode; voiceCallConsent?: boolean },
+  ): VoicePreferencesDto {
+    const cur = this.getVoicePreferences(userId);
+    const nextPhone = patch.phoneE164 !== undefined ? patch.phoneE164 : cur.phoneE164;
+    const updated: VoicePreferencesDto = {
+      userId,
+      phoneE164: nextPhone,
+      maskedPhone: maskPhoneNumber(nextPhone),
+      preferredLanguage: patch.preferredLanguage ?? cur.preferredLanguage,
+      voiceCallConsent: patch.voiceCallConsent !== undefined ? patch.voiceCallConsent : cur.voiceCallConsent,
+      quietHoursHonor: cur.quietHoursHonor,
+    };
+    STATE.voicePreferences[userId] = updated;
+    notifyVoiceListeners();
+    return { ...updated };
+  },
+
+  startSail(departureId: string, speed: 1 | 5 | 10 = 10) {
+    const snap = STATE.pickups[departureId];
+    if (!snap) throw new Error('Departure not found');
+    if (STATE.gpsTimers[departureId]) clearInterval(STATE.gpsTimers[departureId]);
+
+    const coords =
+      departureId === DEMO_IDS.departures.alleppeyMorning
+        ? ALLEPPEY_CURVED_SAIL_COORDS
+        : (snap.routeWaypoints.length ? snap.routeWaypoints : [{ lat: snap.pickupPoint.lat, lng: snap.pickupPoint.lng, label: snap.pickupPoint.label }]).map(
+            (w, idx, arr) => ({
+              lat: w.lat,
+              lng: w.lng,
+              etaMinutes: Math.max(0, (arr.length - 1 - idx) * 3),
+              stopId: `stop-${idx + 1}`,
+            }),
+          );
+
+    const intervalMs = speed >= 10 ? 320 : speed >= 5 ? 600 : 1400;
+    let stepIdx = 0;
+
+    const emitPoint = (idx: number) => {
+      const clamped = Math.min(idx, coords.length - 1);
+      const pt = coords[clamped];
+      const arrived = clamped >= coords.length - 1;
+      const nowIso = new Date().toISOString();
+      snap.pickupStatus = arrived ? 'ARRIVED' : 'EN_ROUTE';
+      snap.etaMinutes = pt.etaMinutes;
+      snap.lastReportedLocation = {
+        lat: pt.lat,
+        lng: pt.lng,
+        headingDeg: 52,
+        speedKmh: arrived ? 0 : 18,
+        reportedAt: nowIso,
+      };
+      if (pt.etaMinutes <= 5 && pt.etaMinutes > 0) {
+        this.triggerArrivalCalls(departureId, pt.stopId ?? 'stop-3');
+      }
+      if (arrived) {
+        snap.confirmedArrivalAt = nowIso;
+        clearInterval(STATE.gpsTimers[departureId]);
+        delete STATE.gpsTimers[departureId];
+      }
+      snap.updatedAt = nowIso;
+      const found = findTourAndDep(departureId);
+      if (found) {
+        found.dep.pickupStatus = snap.pickupStatus;
+        if (arrived) found.dep.guideArrivedAt = nowIso;
+      }
+      notifyPickupListeners(departureId);
+    };
+
+    emitPoint(0);
+    STATE.gpsTimers[departureId] = setInterval(() => {
+      stepIdx += 1;
+      emitPoint(stepIdx);
+    }, intervalMs);
+
+    return { started: true, departureId, speed, stops: coords.length };
+  },
+
+  triggerArrivalCalls(departureId: string, stopId = 'stop-3'): VoiceCampaignDto {
+    const existing = STATE.voiceCampaigns.find((c) => c.departureId === departureId && c.stopId === stopId);
+    if (existing) {
+      return existing;
+    }
+
+    const found = findTourAndDep(departureId);
+    const tourTitle = found?.tour.title ?? 'Alleppey Backwater Boat Tour';
+    const stopName = found?.tour.pickupPointName ?? 'Finishing Point Jetty (Pickup)';
+    const etaMinutes = Math.max(1, STATE.pickups[departureId]?.etaMinutes ?? 4);
+    const templates = buildVoiceTemplates(tourTitle, stopName, etaMinutes);
+    const nowIso = new Date().toISOString();
+
+    const ananyaPref = this.getVoicePreferences(DEMO_IDS.users.touristAnanya);
+    const ananyaConsented = Boolean(ananyaPref.voiceCallConsent && ananyaPref.phoneE164);
+    const ananyaCallId = `call-${crypto.randomUUID().slice(0, 8)}`;
+
+    const calls: VoiceCampaignCallRowDto[] = [
+      {
+        callId: ananyaCallId,
+        bookingId: DEMO_IDS.bookings.ananyaMunnarConfirmed,
+        userId: DEMO_IDS.users.touristAnanya,
+        guestName: 'Ananya Nair',
+        maskedPhone: ananyaPref.maskedPhone,
+        language: ananyaPref.preferredLanguage,
+        status: ananyaConsented ? 'RINGING' : 'SKIPPED_NO_CONSENT',
+        attempts: ananyaConsented ? 1 : 0,
+        response: 'NONE',
+        fallbackChannel: ananyaConsented ? 'NONE' : 'PUSH',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-seed-liam',
+        userId: DEMO_IDS.users.touristLiam,
+        guestName: 'Liam Mercer',
+        maskedPhone: '+33*****5678',
+        language: 'fr',
+        status: 'ANSWERED',
+        attempts: 1,
+        response: 'COMING',
+        fallbackChannel: 'NONE',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-seed-meera',
+        userId: 'u-seed-meera',
+        guestName: 'Kavya Menon',
+        maskedPhone: '+91*****7821',
+        language: 'ml',
+        status: 'ANSWERED',
+        attempts: 1,
+        response: 'NEED_MORE_TIME',
+        fallbackChannel: 'NONE',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-seed-rohan',
+        userId: 'u-seed-rohan',
+        guestName: 'Rohan Sharma',
+        maskedPhone: '+91*****9012',
+        language: 'hi',
+        status: 'NO_ANSWER',
+        attempts: 2,
+        response: 'NONE',
+        fallbackChannel: 'SMS',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-seed-busy',
+        userId: 'u-seed-busy',
+        guestName: 'Divya Krishnan',
+        maskedPhone: '+91*****4419',
+        language: 'en',
+        status: 'BUSY',
+        attempts: 1,
+        response: 'NONE',
+        fallbackChannel: 'PUSH',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-seed-opted',
+        userId: 'u-seed-opted',
+        guestName: 'Arvind Patel',
+        maskedPhone: '+91*****3301',
+        language: 'en',
+        status: 'OPTED_OUT',
+        attempts: 0,
+        response: 'NONE',
+        fallbackChannel: 'SMS',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-seed-quiet',
+        userId: 'u-seed-quiet',
+        guestName: 'Elena Costa',
+        maskedPhone: '+44*****8820',
+        language: 'en',
+        status: 'SKIPPED_QUIET_HOURS',
+        attempts: 0,
+        response: 'NONE',
+        fallbackChannel: 'PUSH',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-seed-queued',
+        userId: 'u-seed-queued',
+        guestName: 'Suresh Iyer',
+        maskedPhone: '+91*****6109',
+        language: 'ml',
+        status: 'QUEUED',
+        attempts: 0,
+        response: 'NONE',
+        fallbackChannel: 'NONE',
+        updatedAt: nowIso,
+      },
+      {
+        callId: `call-${crypto.randomUUID().slice(0, 8)}`,
+        bookingId: 'b-seed-failed',
+        userId: 'u-seed-failed',
+        guestName: 'Claire Moreau',
+        maskedPhone: '+33*****2240',
+        language: 'fr',
+        status: 'FAILED',
+        attempts: 2,
+        response: 'NONE',
+        fallbackChannel: 'SMS',
+        updatedAt: nowIso,
+      },
+    ];
+
+    const campaignId = `camp-${crypto.randomUUID().slice(0, 8)}`;
+    const campaign = recomputeCampaignCounts({
+      campaignId,
+      departureId,
+      tourTitle,
+      stopId,
+      stopName,
+      mode: 'MOCK',
+      startedAt: nowIso,
+      completedAt: null,
+      totalTargeted: calls.length,
+      answeredCount: 0,
+      comingCount: 0,
+      needMoreTimeCount: 0,
+      failedCount: 0,
+      scriptTemplates: templates,
+      calls,
+    });
+    STATE.voiceCampaigns.unshift(campaign);
+
+    if (ananyaConsented) {
+      STATE.incomingCall = {
+        callId: ananyaCallId,
+        campaignId,
+        departureId,
+        stopId,
+        stopName,
+        tourTitle,
+        etaMinutes,
+        mode: 'MOCK',
+        providerCallId: null,
+        maskedPhone: ananyaPref.maskedPhone,
+        language: ananyaPref.preferredLanguage,
+        transcript: templates[ananyaPref.preferredLanguage],
+        status: 'RINGING',
+        response: 'NONE',
+        createdAt: nowIso,
+      };
+    }
+
+    STATE.sinkMessages.unshift({
+      id: crypto.randomUUID(),
+      channel: 'MOCK_SMS',
+      recipient: '+91*****9012',
+      subject: `SIMULATION Fallback SMS — ${tourTitle}`,
+      body: templates.hi,
+      sentAt: nowIso,
+    });
+
+    STATE.notifications.unshift({
+      id: crypto.randomUUID(),
+      user_id: DEMO_IDS.users.touristAnanya,
+      title: `Arrival Call Preview (${ananyaConsented ? 'SIMULATION RINGING' : 'NO CONSENT FALLBACK'})`,
+      body: templates[ananyaPref.preferredLanguage],
+      created_at: nowIso,
+    });
+
+    notifyVoiceListeners();
+    return campaign;
+  },
+
+  getIncomingCallPreview(): IncomingCallPreviewDto | null {
+    return STATE.incomingCall ? { ...STATE.incomingCall } : null;
+  },
+
+  dismissIncomingCall() {
+    if (STATE.incomingCall) {
+      const call = STATE.incomingCall;
+      for (const camp of STATE.voiceCampaigns) {
+        const row = camp.calls.find((c) => c.callId === call.callId);
+        if (row && row.status === 'RINGING') {
+          row.status = 'NO_ANSWER';
+          row.fallbackChannel = 'PUSH';
+          row.updatedAt = new Date().toISOString();
+          Object.assign(camp, recomputeCampaignCounts(camp));
+        }
+      }
+      STATE.notifications.unshift({
+        id: crypto.randomUUID(),
+        user_id: DEMO_IDS.users.touristAnanya,
+        title: `Missed Arrival Call (SIMULATION) — ${call.tourTitle}`,
+        body: call.transcript,
+        created_at: new Date().toISOString(),
+      });
+      STATE.incomingCall = null;
+      notifyVoiceListeners();
+    }
+    return { dismissed: true };
+  },
+
+  respondToVoiceCall(callId: string, response: Exclude<CallResponse, 'NONE'>) {
+    const nowIso = new Date().toISOString();
+    let updatedCall: VoiceCampaignCallRowDto | null = null;
+    for (const camp of STATE.voiceCampaigns) {
+      const row = camp.calls.find((c) => c.callId === callId);
+      if (row) {
+        row.status = 'ANSWERED';
+        row.response = response;
+        row.updatedAt = nowIso;
+        updatedCall = { ...row };
+        Object.assign(camp, recomputeCampaignCounts(camp));
+      }
+    }
+    if (STATE.incomingCall?.callId === callId) {
+      STATE.incomingCall = null;
+    }
+    if (response === 'NEED_MORE_TIME') {
+      STATE.alerts.unshift({
+        id: crypto.randomUUID(),
+        departure_id: DEMO_IDS.departures.alleppeyMorning,
+        alert_type: 'GUEST_NEED_MORE_TIME',
+        severity: 'WARNING',
+        message: `${updatedCall?.guestName ?? 'Guest'} (${updatedCall?.maskedPhone ?? '+91*****1234'}) pressed 2 ("I need more time") during arrival call.`,
+        created_at: nowIso,
+      });
+    }
+    notifyVoiceListeners();
+    return { callId, response, status: 'ANSWERED', updatedAt: nowIso };
+  },
+
+  listVoiceCampaigns(): VoiceCampaignDto[] {
+    return STATE.voiceCampaigns.map((c) => recomputeCampaignCounts(c));
+  },
+
+  retryFailedVoiceCalls(campaignId: string): VoiceCampaignDto {
+    const idx = STATE.voiceCampaigns.findIndex((c) => c.campaignId === campaignId);
+    if (idx === -1) throw new Error('Campaign not found');
+    const camp = STATE.voiceCampaigns[idx];
+    const nowIso = new Date().toISOString();
+    for (const row of camp.calls) {
+      if (row.status === 'FAILED' || row.status === 'BUSY' || row.status === 'NO_ANSWER') {
+        row.attempts += 1;
+        row.updatedAt = nowIso;
+        if (row.status === 'BUSY') {
+          row.status = 'ANSWERED';
+          row.response = 'COMING';
+          row.fallbackChannel = 'NONE';
+        } else {
+          row.fallbackChannel = 'SMS';
+        }
+      }
+    }
+    STATE.voiceCampaigns[idx] = recomputeCampaignCounts(camp);
+    notifyVoiceListeners();
+    return STATE.voiceCampaigns[idx];
+  },
+
+  getGuideAlertsSummary(departureId: string): GuideAlertsSummaryDto {
+    const camp = STATE.voiceCampaigns.find((c) => c.departureId === departureId) ?? STATE.voiceCampaigns[0];
+    if (!camp) {
+      return {
+        departureId,
+        stopName: 'Finishing Point Jetty (Pickup)',
+        answeredCount: 0,
+        comingCount: 0,
+        needMoreTimeCount: 0,
+        notReachedCount: 0,
+        needMoreTimeGuests: [],
+      };
+    }
+    const recomputed = recomputeCampaignCounts(camp);
+    const needGuests = recomputed.calls
+      .filter((c) => c.response === 'NEED_MORE_TIME')
+      .map((c) => ({
+        callId: c.callId,
+        bookingId: c.bookingId,
+        guestName: c.guestName,
+        maskedPhone: c.maskedPhone,
+        language: c.language,
+        graceGranted: STATE.graceGrantedCalls.has(c.callId),
+      }));
+    return {
+      departureId,
+      stopName: recomputed.stopName,
+      answeredCount: recomputed.answeredCount,
+      comingCount: recomputed.comingCount,
+      needMoreTimeCount: recomputed.needMoreTimeCount,
+      notReachedCount: recomputed.calls.filter((c) => ['NO_ANSWER', 'BUSY', 'FAILED'].includes(c.status)).length,
+      needMoreTimeGuests: needGuests,
+    };
+  },
+
+  grantWaitGrace(departureId: string, callId: string) {
+    STATE.graceGrantedCalls.add(callId);
+    const nowIso = new Date().toISOString();
+    STATE.notifications.unshift({
+      id: crypto.randomUUID(),
+      user_id: DEMO_IDS.users.touristAnanya,
+      title: 'Guide Waiting +3 Minutes',
+      body: 'Your boat guide acknowledged your request and will hold at the jetty for 3 extra minutes.',
+      created_at: nowIso,
+    });
+    notifyVoiceListeners();
+    return { departureId, callId, graceGranted: true, waitMinutes: 3 };
   },
 };

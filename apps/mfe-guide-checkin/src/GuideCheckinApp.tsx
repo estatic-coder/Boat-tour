@@ -10,6 +10,7 @@ import {
   StatusChip,
   createApiClient,
   emitAppEvent,
+  type GuideAlertsSummaryDto,
 } from '@excursions/ui-kit';
 
 export interface GuideCheckinProps {
@@ -137,6 +138,8 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   });
   const [syncSummary, setSyncSummary] = useState<string | null>(null);
   const [syncBusy, setSyncBusy] = useState(false);
+  const [alertsSummary, setAlertsSummary] = useState<GuideAlertsSummaryDto | null>(null);
+  const [graceBusyId, setGraceBusyId] = useState<string | null>(null);
 
   // Camera scanner state
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -168,6 +171,17 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
   useEffect(() => {
     void loadDepartures();
   }, [loadDepartures, refreshNonce]);
+
+  useEffect(() => {
+    if (!token || (userRole !== 'GUIDE' && userRole !== 'ADMIN')) return;
+    const targetDep = selectedDepId || departures[0]?.id;
+    if (!targetDep) return;
+    const refreshAlerts = () => {
+      void api.getGuideAlertsSummary(targetDep).then(setAlertsSummary).catch(() => undefined);
+    };
+    refreshAlerts();
+    return api.subscribeVoiceEvents(refreshAlerts);
+  }, [api, token, userRole, selectedDepId, departures, refreshNonce]);
 
   const stopCamera = useCallback(() => {
     if (scanRafRef.current) cancelAnimationFrame(scanRafRef.current);
@@ -419,6 +433,76 @@ export const GuideCheckinApp: React.FC<GuideCheckinProps> = ({
             F7 Roster Guard active: Replacement guide notices &amp; offline manifest cached automatically for emergencies.
           </span>
         </div>
+      )}
+
+      {/* F11 Guests Alerted Voice Campaign Summary Card */}
+      {alertsSummary && (
+        <section
+          data-testid="f11-guide-guests-alerted"
+          className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-5 shadow-sm space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--lagoon-text)]">
+                Arrival Call Blast · {alertsSummary.stopName}
+              </p>
+              <h3 className="font-display text-base font-bold text-[var(--text-primary)]">
+                Guests Alerted (F11)
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              <StatusChip label={`Answered: ${alertsSummary.answeredCount}`} tone="emerald" />
+              <StatusChip label={`Coming (1): ${alertsSummary.comingCount}`} tone="sky" />
+              <StatusChip label={`Need Time (2): ${alertsSummary.needMoreTimeCount}`} tone="amber" />
+              <StatusChip label={`Not Reached: ${alertsSummary.notReachedCount}`} tone="rose" />
+            </div>
+          </div>
+
+          {alertsSummary.needMoreTimeGuests.length > 0 ? (
+            <div className="space-y-2 pt-1">
+              <p className="text-[11px] font-bold text-[var(--watch-ink-on-surface)]">
+                Guests requesting extra walking time (pressed 2):
+              </p>
+              {alertsSummary.needMoreTimeGuests.map((guest) => (
+                <div
+                  key={guest.callId}
+                  className="rounded-2xl bg-[var(--watch-surface)] border border-[var(--watch-fill)]/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div>
+                    <p className="font-bold text-[var(--text-primary)]">
+                      {guest.guestName} · <span className="font-mono">{guest.maskedPhone}</span>
+                    </p>
+                    <p className="text-[11px] text-[var(--text-muted)]">Preferred language: {guest.language.toUpperCase()}</p>
+                  </div>
+                  {guest.graceGranted ? (
+                    <StatusChip label="Waiting +3 min confirmed ✓" tone="emerald" />
+                  ) : (
+                    <Button
+                      size="sm"
+                      loading={graceBusyId === guest.callId}
+                      onClick={async () => {
+                        setGraceBusyId(guest.callId);
+                        try {
+                          await api.grantWaitGrace(alertsSummary.departureId, guest.callId);
+                          const next = await api.getGuideAlertsSummary(alertsSummary.departureId);
+                          setAlertsSummary(next);
+                        } finally {
+                          setGraceBusyId(null);
+                        }
+                      }}
+                    >
+                      Wait 3 more minutes
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-[var(--text-muted)]">
+              No arrival call alerts triggered yet for this departure. Trigger from Demo Control Panel or 5-min approach.
+            </p>
+          )}
+        </section>
       )}
 
       <section className="rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] p-6 shadow-[var(--shadow-soft)] space-y-5">

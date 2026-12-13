@@ -296,8 +296,9 @@ export const Button: React.FC<
   );
 };
 
-export const Card: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = '', children }) => (
+export const Card: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className = '', children, ...rest }) => (
   <div
+    {...rest}
     className={`rounded-3xl bg-[var(--bg-surface-card)] border border-[var(--border-soft)] shadow-[var(--shadow-soft)] ${className}`}
   >
     {children}

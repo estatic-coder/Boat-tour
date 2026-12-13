@@ -10,6 +10,13 @@ import type {
   WeatherEvaluationResponse,
 } from '@excursions/shared-types';
 import { mockBackend } from './mock-server.js';
+import type {
+  CallResponse,
+  GuideAlertsSummaryDto,
+  IncomingCallPreviewDto,
+  VoiceCampaignDto,
+  VoicePreferencesDto,
+} from './v2-1-types.js';
 
 export type ApiMode = 'mock' | 'real';
 export type OpenApiSchemas = components['schemas'];
@@ -121,7 +128,15 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
     },
 
     async createBooking(
-      body: { departureId: string; seats: number; paymentMethod: 'MOCK_UPI' | 'MOCK_CARD'; simulatePaymentFailure?: boolean },
+      body: {
+        departureId: string;
+        seats: number;
+        paymentMethod: 'MOCK_UPI' | 'MOCK_CARD';
+        simulatePaymentFailure?: boolean;
+        phoneE164?: string | null;
+        preferredLanguage?: 'en' | 'ml' | 'hi' | 'fr';
+        voiceCallConsent?: boolean;
+      },
       idempotencyKey: string,
       user?: { id: string; email: string; fullName: string; role: Role },
     ) {
@@ -450,6 +465,97 @@ export function createApiClient(bffUrl?: string, token?: string | null) {
         }
       }
       return realFetch<PickupShareStatusDto>(`${base}/share/${shareToken}`);
+    },
+
+    // ===== V2.1 CR-011 Track B Endpoints (F10 + F11) =====
+    subscribeVoiceEvents(cb: () => void): () => void {
+      if (mode === 'mock') return mockBackend.subscribeVoiceEvents(cb);
+      return () => undefined;
+    },
+
+    async getVoicePreferences(userId?: string): Promise<VoicePreferencesDto> {
+      if (mode === 'mock') return mockBackend.getVoicePreferences(userId ?? '11111111-1111-4111-8111-111111111101');
+      return realFetch<VoicePreferencesDto>(`${base}/users/me/voice-preferences`, { headers: authHeaders });
+    },
+
+    async updateVoicePreferences(
+      patch: { phoneE164?: string | null; preferredLanguage?: 'en' | 'ml' | 'hi' | 'fr'; voiceCallConsent?: boolean },
+      userId?: string,
+    ): Promise<VoicePreferencesDto> {
+      if (mode === 'mock') {
+        return mockBackend.updateVoicePreferences(userId ?? '11111111-1111-4111-8111-111111111101', patch);
+      }
+      return realFetch<VoicePreferencesDto>(`${base}/users/me/voice-preferences`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify(patch),
+      });
+    },
+
+    async startSail(departureId: string, speed: 1 | 5 | 10 = 10) {
+      if (mode === 'mock') return mockBackend.startSail(departureId, speed);
+      return realFetch(`${base}/demo/sail`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ departureId, speed }),
+      });
+    },
+
+    async triggerArrivalCalls(departureId: string, stopId = 'stop-3'): Promise<VoiceCampaignDto> {
+      if (mode === 'mock') return mockBackend.triggerArrivalCalls(departureId, stopId);
+      return realFetch<VoiceCampaignDto>(`${base}/demo/trigger-arrival-calls`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ departureId, stopId }),
+      });
+    },
+
+    async getIncomingCallPreview(): Promise<IncomingCallPreviewDto | null> {
+      if (mode === 'mock') return mockBackend.getIncomingCallPreview();
+      return null;
+    },
+
+    async dismissIncomingCall() {
+      if (mode === 'mock') return mockBackend.dismissIncomingCall();
+      return { dismissed: true };
+    },
+
+    async respondToVoiceCall(callId: string, response: Exclude<CallResponse, 'NONE'>) {
+      if (mode === 'mock') return mockBackend.respondToVoiceCall(callId, response);
+      return realFetch(`${base}/voice/calls/${callId}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ response }),
+      });
+    },
+
+    async listVoiceCampaigns(): Promise<VoiceCampaignDto[]> {
+      if (mode === 'mock') return mockBackend.listVoiceCampaigns();
+      return realFetch<VoiceCampaignDto[]>(`${base}/admin/voice-campaigns`, { headers: authHeaders });
+    },
+
+    async retryFailedVoiceCalls(campaignId: string): Promise<VoiceCampaignDto> {
+      if (mode === 'mock') return mockBackend.retryFailedVoiceCalls(campaignId);
+      return realFetch<VoiceCampaignDto>(`${base}/admin/voice-campaigns/${campaignId}/retry-failed`, {
+        method: 'POST',
+        headers: authHeaders,
+      });
+    },
+
+    async getGuideAlertsSummary(departureId: string): Promise<GuideAlertsSummaryDto> {
+      if (mode === 'mock') return mockBackend.getGuideAlertsSummary(departureId);
+      return realFetch<GuideAlertsSummaryDto>(`${base}/guide/departures/${departureId}/alerts-summary`, {
+        headers: authHeaders,
+      });
+    },
+
+    async grantWaitGrace(departureId: string, callId: string) {
+      if (mode === 'mock') return mockBackend.grantWaitGrace(departureId, callId);
+      return realFetch(`${base}/guide/departures/${departureId}/wait-grace`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders },
+        body: JSON.stringify({ callId }),
+      });
     },
   };
 }
