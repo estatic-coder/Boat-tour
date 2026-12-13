@@ -1,5 +1,7 @@
+import { transaction } from './transaction.js';
+import { friendly } from './channels.js';
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
 export const event = z
@@ -13,20 +15,6 @@ export const event = z
   })
   .strict();
 type Event = z.infer<typeof event>;
-export async function transaction<T>(db: Pool, fn: (c: PoolClient) => Promise<T>) {
-  const c = await db.connect();
-  try {
-    await c.query('BEGIN');
-    const result = await fn(c);
-    await c.query('COMMIT');
-    return result;
-  } catch (e) {
-    await c.query('ROLLBACK');
-    throw e;
-  } finally {
-    c.release();
-  }
-}
 export async function flush(db: Pool, send: (e: Event) => Promise<void>) {
   return transaction(db, async (c) => {
     const { rows } = await c.query(
@@ -86,15 +74,19 @@ export async function deliver(db: Pool, cache: Redis, e: Event) {
  FROM bookings b LEFT JOIN weather_guard_preferences g ON g.booking_id=b.id WHERE b.departure_id=$1 AND b.status='CONFIRMED' ORDER BY b.user_id,b.created_at`,
         [dep, trip.language],
       );
+      const { mode, text } = await friendly(copy, trip.language);
+      const decision = z.string().uuid().safeParse(e.payload.aiDecisionId).data;
+      const receipt = decision ? '?decisionId=' + decision : '';
       for (const b of rows) {
         const cancel = e.type === 'departure.cancelled';
         const preview =
           b.fallback === 'REFUND' || !b.alternative ? 'REFUND INR ' + b.total_inr : 'RESCHEDULE ' + b.alternative;
-        const body = 'SIMULATION · ' + copy + (cancel ? ' ' + preview + ' /bookings/' + b.id + '/reschedule' : '');
-        for (const channel of ['IN_APP', 'MOCK_SMS', 'MOCK_PUSH']) {
+        const body =
+          mode + ' · ' + text + (cancel ? ' ' + preview + ' /bookings/' + b.id + '/reschedule' + receipt : '');
+        for (const channel of ['IN_APP', 'MOCK_SMS']) {
           await c.query(
             'INSERT INTO notifications(id,user_id,booking_id,channel,title,body) VALUES ($1,$2,$3,$4,$5,$6)',
-            [randomUUID(), b.user_id, b.id, channel, 'SIMULATION · Kerala Excursions', body],
+            [randomUUID(), b.user_id, b.id, channel, mode + ' · Kerala Excursions', body],
           );
         }
       }

@@ -1,3 +1,5 @@
+import type { IncomingMessage } from 'node:http';
+import { Channels } from './channels.js';
 import 'reflect-metadata';
 import { Controller, Get, Headers, Param, Post, HttpCode, HttpException, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -24,6 +26,7 @@ const kafka = new Kafka({
 });
 const producer = kafka.producer({ createPartitioner: Partitioners.DefaultPartitioner });
 const consumer = kafka.consumer({ groupId: 'split-notifications-v2' });
+const channels = new Channels();
 const topic = 'excursions.v2';
 let ready = false,
   stopped = false;
@@ -42,16 +45,32 @@ async function start() {
     await consumer.run({
       eachMessage: async ({ message }) => {
         const parsed = event.safeParse(JSON.parse(message.value?.toString() ?? 'null'));
-        if (parsed.success) await deliver(db, cache, parsed.data);
+        if (parsed.success) {
+          console.info(
+            JSON.stringify({
+              service: 'notifications',
+              eventId: parsed.data.id,
+              correlationId: message.headers?.correlationId?.toString() ?? parsed.data.id,
+            }),
+          );
+          await deliver(db, cache, parsed.data);
+        }
       },
     });
     ready = true;
+    void drain();
     while (!stopped) {
       try {
         await flush(db, async (e) => {
           await producer.send({
             topic,
-            messages: [{ key: e.key, value: JSON.stringify(e), headers: { correlationId: e.id } }],
+            messages: [
+              {
+                key: e.key,
+                value: JSON.stringify(e),
+                headers: { correlationId: (await cache.get('correlation:' + e.id).catch(() => null)) ?? e.id },
+              },
+            ],
           });
         });
       } catch {
@@ -61,6 +80,16 @@ async function start() {
     }
   } catch {
     if (!stopped) setTimeout(start, 2000);
+  }
+}
+async function drain() {
+  while (!stopped) {
+    try {
+      await channels.drain(db);
+    } catch {
+      console.warn('Notification delivery pending');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
   }
 }
 function actor(header: string) {
@@ -112,10 +141,17 @@ class App {
     await consumer.disconnect();
     await producer.disconnect();
     cache.disconnect();
+    await channels.close();
     await db.end();
   }
 }
 const app = await NestFactory.create(App, { logger: ['error', 'warn'] });
+app.use((req: IncomingMessage, _res: unknown, next: () => void) => {
+  const correlationId = z.string().uuid().safeParse(req.headers['x-correlation-id']).data;
+  if (correlationId)
+    console.info(JSON.stringify({ service: 'notification-service', correlationId, method: req.method }));
+  next();
+});
 app.enableShutdownHooks();
 await app.listen(Number(process.env.PORT ?? 3004));
 console.info('SIMULATION notification service');
